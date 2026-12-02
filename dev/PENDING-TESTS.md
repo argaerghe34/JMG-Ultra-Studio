@@ -28,14 +28,11 @@ Tested in Premiere on the Mac on 23 Nov 2026 (`68-mcp-features`, `67-mcp-ask`, A
 - Release: https://github.com/argaerghe34/JMG-Ultra-Studio/releases/tag/v1.3.44
 
 ## 1.3.45 – Advanced: Timeline Footage and Export from Bin
-Built and installed on the Mac on 2 Dec 2026 with all 930 unit tests passing, but **not run in Premiere or Resolve yet**
-(Premiere was in use; the user said "not now").
-- **Premiere, Mac:** `node dev/e2e/run.js footagetl` (45-footagetl) and `node dev/e2e/run.js 69-binexport`.
-  Expect: the footage bin holds each clip used once, as full-length subclips, the user's clips not moved; the string out
-  has every clip end to end at full length in cut order. Export from Bin: copy mode copies each file once and skips
-  ones already there; export mode queues each clip with In/Out and handles, and puts the clips' own In/Out back after.
-  The thing most worth watching: `bexQueueRange` setting In/Out, encoding, then restoring them.
-- **Premiere, Windows:** the same two tests.
+- ✅ **Premiere, Mac – passed 2 Dec 2026:** `45-footagetl` (3 clips, 0:50 in all, in "Timeline Footage e2e – Footage",
+  and the full-length string out) and `69-binexport` (2 clips copied as they are; 2 rendered through Media Encoder –
+  one between In 1 s and Out 4 s with 0.5 s handles = 4.03 s, the other whole = 10.03 s – with the clip's own In/Out
+  put back afterwards).
+- **Premiere, Windows:** `node dev/e2e/run.js footagetl` and `node dev/e2e/run.js 69-binexport`.
 - **Resolve (Mac, then Windows), when the user wants Resolve tested:** `node dev/e2e/run.js --resolve footagetl` and
   `--resolve 69-binexport` in "JMG Ultra Studio Test".
 - Release: https://github.com/argaerghe34/JMG-Ultra-Studio/releases/tag/v1.3.45

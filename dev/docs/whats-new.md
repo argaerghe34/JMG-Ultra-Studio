@@ -1,6 +1,6 @@
 ## What's new in 1.3.45
 
-Two new tools in **Advanced**, for Premiere and Resolve, on Mac and Windows. All unit tests pass (930). **Not yet tested in Premiere or Resolve** – the end-to-end tests are written and wait for a time Premiere is free (see the pending tests).
+Two new tools in **Advanced**, for Premiere and Resolve, on Mac and Windows. Tested in Premiere on the Mac, 2 Dec 2026: both tools' end-to-end tests and all 930 unit tests pass. Not yet tested on Windows or in Resolve.
 
 **Timeline Footage – every clip used in an edit, in one bin**
 - Choose a sequence you cut and press **Make the footage bin**. A new bin, **JMG Ultra Studio › "<sequence> – Footage"**, holds every clip used in the edit, each once: video, sound and photos, from every track and from nested sequences. Titles, graphics, adjustment layers and mattes are left out and listed.
