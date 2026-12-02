@@ -10,7 +10,7 @@ for (const f of ['tools-cut.md', 'tools-find.md', 'tools-finish.md', 'tools-stor
 }
 // the rail's order (js/core/app.js US.PLACES, 19 Nov 2026): Story, Edit, Deliver, Advanced, Ask – then the tools in development
 const ORDER = [[null, ['Story']], ['Story', ['Story wiki', 'Word cloud']], ['Edit', ['Quick effects', 'Markers', 'Safe Zones', 'Silence Cut', 'Beat Cut', 'Producer']],
-  ['Deliver', ['Final Check', 'Deliver']], ['Advanced', ['Selects', 'Subclip Maker', 'MC Selects', 'Take Sets', 'Podcast', 'mVFX']], ['Ask', ['Assistant']],
+  ['Deliver', ['Final Check', 'Deliver']], ['Advanced', ['Selects', 'Subclip Maker', 'Timeline Footage', 'MC Selects', 'Take Sets', 'Podcast', 'mVFX']], ['Ask', ['Assistant']],
   ['Advanced › In development', ['Colour', 'Camera Switch', 'B-roll', 'Sound Check', 'Song Splitter', 'Memory Box']]];
 const tools = ORDER.map(([group, names]) => (group ? `**${group}**\n\n` : '') + names.map(n => { if (!sections[n]) throw new Error('No guide section for ' + n); return sections[n]; }).join('\n\n')).join('\n\n');
 md = md.replace('{{TOOLS}}', tools);

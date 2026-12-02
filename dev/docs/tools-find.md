@@ -36,6 +36,13 @@ The subclips have restricted In/Out, so long clips show just that part in thumbn
 - Only clips directly in the bin are used, not clips in bins inside it.
 - If subclips with the same names are already there, you're asked first: **Replace** moves the earlier ones into **"<bin> – Subclips – earlier"** (add-ons can't delete clips – delete that bin yourself), **Add alongside** names the new ones *(2)*, *(3)*…
 
+### Timeline Footage – every clip used in an edit, in one bin
+Choose the **Sequence** you cut (the open one to start with) and press **Make the footage bin**:
+- A new bin **JMG Ultra Studio › "<sequence> – Footage"** holds every clip used in the edit, each once – video, sound and photos, from every track and from nested sequences. Titles, graphics, adjustment layers, mattes and bars are left out and listed.
+- Premiere keeps a clip in one bin only, so the bin holds **full-length copies** (subclips without fixed ends, of the same media files). Your own bins and clips aren't moved or changed. In Resolve they're new Media Pool clips of the same files; compound and multicam clips can't be looked inside from a script there, so they're listed as left out.
+- **Also make a string out** (on to start with) makes a new sequence **"String out – footage from <sequence>"**, with the same settings as your edit, in the same bin: every clip used, end to end, at its **full length** – not the parts you used, and ignoring any In/Out set on the clips – in the order they first appear in the cut. It uses your original clips, so Match Frame leads back to them. Photos get 5 seconds.
+- The result says how many clips, their total length, and anything left out and why. Running it again makes "… – Footage 2".
+
 ### Take Sets – the best take of each retake
 For pieces to camera, interviews with do-overs and podcast reads. Pick the sequence and press **Find the takes**: every set of attempts at the same line is grouped – word for word, reworded, cut short or picked up again minutes later (with AI; without it, retakes that share most of their words). Paste the **Script** if there is one: sets are named after its lines and judged against it.
 
