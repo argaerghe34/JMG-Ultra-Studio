@@ -89,6 +89,8 @@
     US.fsx.ensureDir(path.dirname(t.out));
     let id = t.audio
       ? await US.host.call('queueAudioExport', { id: t.itemId, seqId: t.seqId, out: t.out, preset: t.preset, soloAudio: t.soloAudio })
+      : t.range && t.itemId
+      ? await US.host.call('bexQueueRange', { id: t.itemId, out: t.out, preset: t.preset, start: t.range.start, end: t.range.end })   // part of a clip (Export from Bin)
       : t.range
       ? await US.host.call('queueRangeExport', { seqId: t.seqId, out: t.out, preset: t.preset, start: t.range.start, end: t.range.end })
       : t.seqId
