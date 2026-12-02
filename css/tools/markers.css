@@ -43,3 +43,4 @@
 .pad-edit select.input { width: auto; }
 .pad-edit .pad-secs { width: 64px; }
 .pad-edit .pad-key { width: 44px; text-align: center; }
+.pad-colour.on { outline: 2px solid var(--text); outline-offset: 1px; }

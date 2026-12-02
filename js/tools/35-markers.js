@@ -338,8 +338,8 @@
   /* ---------- the tab ---------- */
   US.tools.register({
     id: 'markers', name: 'Markers', short: 'Markers', icon: 'target', group: 'finish', order: 29,
-    blurb: 'Every marker in one list – search, recolour, rename, move and delete them; add them from notes, at cuts or every so often; export them.',
-    hostFns: ['sequenceInfo', 'storySequenceTiming', 'addSequenceMarkers', 'removeSequenceMarkers', 'updateMarkers', 'clipMarkers', 'addClipMarkers', 'removeClipMarkers', 'selectionList', 'setPlayhead', 'showInSource'],
+    blurb: 'Every marker in one list – search, recolour, rename, move and delete them; add them from notes, at cuts or every so often; export them. And colour the selected clips with one press.',
+    hostFns: ['sequenceInfo', 'storySequenceTiming', 'addSequenceMarkers', 'removeSequenceMarkers', 'updateMarkers', 'clipMarkers', 'addClipMarkers', 'removeClipMarkers', 'selectionList', 'setPlayhead', 'showInSource', 'clipColourFocus', 'clipColourApply'],
     create() {
       const v = ui.toolView({ icon: 'target', title: 'Markers', blurb: 'Every marker on the open sequence – or on the clips selected in the ' + (RES ? 'Media Pool' : 'Project panel') + ' – in one list. Search and filter by colour; rename, recolour, comment, move or delete them one at a time or ticked together. Add markers at the playhead, every so often, at every cut, or from pasted notes and review exports. Export them as a list, a spreadsheet or YouTube chapters.' });
       // what the list shows (its own setting: 'markers.where' is where new markers go – Settings › Markers)
@@ -600,9 +600,11 @@
         if (b) { e.preventDefault(); hit(b); }
       });
       drawPad();
+      const clipColours = US.clipColour ? US.clipColour.card() : null;
 
       v.body.append(
         ui.card(h('div.card-title', 'Marker pad', h('span.right.field-hint', 'At the playhead of the open sequence')), padBox),
+        ...(clipColours ? [clipColours.el] : []),
         ui.card(whereSeg, h('div.row', h('div.grow', search), showClipBox, ui.button('Read again', { small: true, icon: 'refresh', onClick: () => run('Reading the markers', read) })), head, bulk, listBox),
         ui.card(h('div.card-title', 'Add markers'), placeBox, h('div.row.marker-add', colourPick, h('div.grow', nameIn)),
           h('div.row.marker-add', hereBtn, everyIn, everyBtn),
@@ -610,7 +612,7 @@
           ui.field('From notes or a review export', notes, notesHint), h('div.row', notesBtn, notesFile)),
         ui.card(h('div.card-title', 'Export and tidy up'), h('div.field-hint', 'Exports the markers in the list (after the search and colours).'), outRow, tidyRow));
       drawPlace();
-      return { el: v.el, onShow() { showing = true; drawPlace(); drawPad(); read(); }, onHide() { showing = false; } };
+      return { el: v.el, onShow() { showing = true; drawPlace(); drawPad(); if (clipColours) clipColours.draw(); read(); }, onHide() { showing = false; } };
     }
   });
 

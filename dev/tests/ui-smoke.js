@@ -32,7 +32,7 @@ US.host.call = async (fn, a) => {
   }
 };
 US.ctx = { project: { name: 'Test', path: path.join(process.env.HOME, 'test.prproj') }, sequence: { id: 's1', name: 'Cut', fps: 25, duration: 30 } };
-for (const f of ['22-story-glossary', '22-story-clips', '22-story-heat', '22-story-script', '22-story-reference', '22-story-crops', '22-story-drag', '22-story-voices', '22-story-proof', '22-story-ai', '22-story-board', '22-story-export', '22-story-moments', '22-story-narrative', '22-story-questions', '22-story-context', '22-story-ask', '22-story-timeline', '22-story', '14-footage', '40-assistant-chat', '40-assistant', '41-edit', '42-recipes', '29-words', '35-markers', '36-quickfx', '39-mvfx-fusion', '39-mvfx-looks', '39-mvfx-motion', '39-mvfx-pack', '39-mvfx', '37-producer', '38-wiki']) run(`js/tools/${f}.js`);
+for (const f of ['22-story-glossary', '22-story-clips', '22-story-heat', '22-story-script', '22-story-reference', '22-story-crops', '22-story-drag', '22-story-voices', '22-story-proof', '22-story-ai', '22-story-board', '22-story-export', '22-story-moments', '22-story-narrative', '22-story-questions', '22-story-context', '22-story-ask', '22-story-timeline', '22-story', '14-footage', '40-assistant-chat', '40-assistant', '41-edit', '42-recipes', '29-words', '35-markers', '36-clipcolour', '36-quickfx', '39-mvfx-fusion', '39-mvfx-looks', '39-mvfx-motion', '39-mvfx-pack', '39-mvfx', '37-producer', '38-wiki']) run(`js/tools/${f}.js`);
 const T = US.transcript, S = US.story;
 US.tools.open = () => {}; // no app shell here; the test drives the Story screen directly
 
@@ -477,6 +477,7 @@ US.tools.open = () => {}; // no app shell here; the test drives the Story screen
     if (rows.length !== 2) errors.push(`markers: ${rows.length} rows`);
     if (mt.el.querySelectorAll('.marker-chip').length !== 2) errors.push('markers: no colour chips');
     if (/null/.test(mt.el.textContent)) errors.push('markers: “null” written in the tab');
+    if (!/Colour the selected clips/.test(mt.el.textContent) || mt.el.querySelectorAll('.clipcolour-swatches .pad-colour').length !== 16 || !/A different colour/.test(mt.el.textContent)) errors.push('markers: no “Colour the selected clips” card with 16 colours');
     const box = mt.el.querySelector('.marker-row input[type=checkbox]');
     if (box) { box.click(); await new Promise(r => setTimeout(r, 10)); if (!/1 ticked/.test(mt.el.querySelector('.marker-bulk').textContent)) errors.push('markers: no bulk bar after ticking'); }
     const search = mt.el.querySelector('input[placeholder^="Search names"]');
