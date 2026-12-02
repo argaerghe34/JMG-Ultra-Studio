@@ -1,3 +1,19 @@
+## What's new in 1.3.45
+
+Two new tools in **Advanced**, for Premiere and Resolve, on Mac and Windows. All unit tests pass (930). **Not yet tested in Premiere or Resolve** – the end-to-end tests are written and wait for a time Premiere is free (see the pending tests).
+
+**Timeline Footage – every clip used in an edit, in one bin**
+- Choose a sequence you cut and press **Make the footage bin**. A new bin, **JMG Ultra Studio › "<sequence> – Footage"**, holds every clip used in the edit, each once: video, sound and photos, from every track and from nested sequences. Titles, graphics, adjustment layers and mattes are left out and listed.
+- The bin holds **full-length copies** (subclips without fixed ends, of the same files), because Premiere keeps a clip in one bin only. Your own bins and clips aren't moved or changed.
+- **Also make a string out** (on to start with) makes a new sequence, **"String out – footage from <sequence>"**: every clip used, end to end, at its **full length** – without your edits or the In and Out points you set – in the order they first appear in the cut. Match Frame leads back to your original clips. Photos get 5 seconds.
+- Ask: *make a bin of the footage in this edit*.
+
+**Export from Bin – every clip in a bin to a folder**
+- Choose the bin (and whether to include the bins inside it) and the folder. Then **How**:
+  - **Copy the original files**: each media file copied as it is, from wherever it is now – no re-encode, same name. A file used by several clips is copied once; clashing names get " (2)"; files already there are skipped, so running it again copies only what's new.
+  - **Export (render)**: each clip rendered through Media Encoder (Resolve: its Render Queue) with a preset you choose. **Keep In and Out points** on or off, and **handles** in seconds or frames, never past the ends of the media. Your clips' In and Out aren't changed.
+- Before it starts you see how many clips, the size or render length, and the free space – a copy that won't fit doesn't start. Offline and multicam clips are left out and listed. **Stop** works at any time.
+
 ## What's new in 1.3.44
 
 Tested in Premiere on the Mac, 23 Nov 2026, with the Premiere Pro MCP 1.31.0 installed (both its halves). All unit tests and the related end-to-end tests pass. Not tested on Windows; nothing changes in Resolve. One part couldn't be tried: reading an actual Premiere transcript through the MCP, because no clip in the test project has one (see below).
