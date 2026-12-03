@@ -904,7 +904,7 @@
     const notes = [];
     const seq = await US.host.call('newSequence', { name, binPath: binBase(), likeId: src && src.itemId ? src.itemId : plan.clips[0].id });
     job.log(`Made sequence “${seq.name}”`);
-    let cursor = 0, how = '', layers = 0;
+    let cursor = 0, how = '', layers = 0, oneHalf = 0;
     const missing = new Set();
     const total = plan.clips.length;
     for (let i = 0; i < total;) {
@@ -916,9 +916,9 @@
       const g = groups[chunk[0].group];
       job.progress(i / total * 0.85, `Placing line ${i + 1} of ${total}${g && g.name ? ' · ' + g.name : ''}${fromSeq ? ' with everything in the sequence' : ''}`);
       const r = fromSeq
-        ? await US.host.call('storyPlaceFromSequence', { seqId: seq.id, srcSeqId: src.id, cursor, ranges: chunk.map(c => c.range) })
+        ? await US.host.call('storyPlaceFromSequence', { seqId: seq.id, srcSeqId: src.id, cursor, ranges: chunk.map(c => c.range), layersBin: `${binBase()}/Layers` })
         : await US.host.call('storyPlace', { seqId: seq.id, cursor, method: look.method, binPath: `${binBase()}/Story clips – ${seq.name}`, clips: chunk.map(c => ({ id: c.id, in: c.in, out: c.out, label: c.label, name: c.name })) });
-      if (fromSeq) { how = r.how; layers += r.layers || 0; (r.missing || []).forEach(n => missing.add(n)); }
+      if (fromSeq) { how = r.how; layers += r.layers || 0; oneHalf += r.oneHalf || 0; (r.missing || []).forEach(n => missing.add(n)); }
       chunk.forEach((c, k) => { c.placed = r.placed[k]; });
       cursor = r.cursor;
       i = j;
@@ -926,6 +926,7 @@
     if (src) {
       const n = plan.clips.filter(c => c.range).length;
       job.log(how === 'multicam' ? `${US.plural(n, 'line')} cut from the multicam clip “${src.name}” (its sound comes with it; switch angles as usual)` : `${US.plural(n, 'line')} with everything in “${src.name}” – ${US.plural(layers, 'layer')} (picture and every audio track)`);
+      if (oneHalf) notes.push(`${US.plural(oneHalf, 'layer')} of “${src.name}” cut at a different moment from the picture or sound with it (a split edit, or a camera over another file’s sound) went in as picture-only or sound-only subclips, kept in the bin “${binBase().split('/').join(' › ')} › Layers”.`);
       if (missing.size) notes.push(`Some layers couldn’t be copied from “${src.name}”: ${Array.from(missing).slice(0, 5).join(', ')}${missing.size > 5 ? ` and ${missing.size - 5} more` : ''}.`);
       if (n < plan.clips.length) notes.push(`${US.plural(plan.clips.length - n, 'line')} aren’t heard in “${src.name}”, so they came from their interview clip alone.`);
     }

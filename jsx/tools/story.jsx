@@ -267,7 +267,7 @@
         var id = null; try { id = c.projectItem.nodeId; } catch (e) { return false; }
         for (var i = 0; i < want.length; i++) {
             var w = want[i];
-            if (w.video === isVideo && w.index === t && w.item.nodeId === id && Math.abs(c.start.seconds - w.at) < NEAR && Math.abs(c.end.seconds - (w.at + (w.to - w.from) / (w.speed || 1))) < NEAR) return true;
+            if (w.video === isVideo && w.index === t && (w.item.nodeId === id || w.subId === id) && Math.abs(c.start.seconds - w.at) < NEAR && Math.abs(c.end.seconds - (w.at + (w.to - w.from) / (w.speed || 1))) < NEAR) return true;
         }
         return false;
     }
@@ -283,18 +283,54 @@
             }
         }
     }
-    /** Place one wanted layer: p {item, from, to, at, video, index} – video or audio only, on that track. */
+    /** Lock every track of one kind (the half that isn't wanted then has nowhere to land) -> what to put back. */
+    function lockAll(tracks) {
+        var was = [];
+        for (var t = 0; t < tracks.numTracks; t++) {
+            var tr = tracks[t], l = null;
+            try { if (typeof tr.isLocked === 'function' && typeof tr.setLocked === 'function') { l = !!tr.isLocked(); if (!l) tr.setLocked(1); } } catch (e) { l = null; }
+            was.push(l);
+        }
+        return was;
+    }
+    function unlockAll(tracks, was) {
+        for (var t = 0; t < was.length && t < tracks.numTracks; t++) if (was[t] === false) { try { tracks[t].setLocked(0); } catch (e) { } }
+    }
+    /**
+     * Place one wanted layer: p {item, from, to, at, video, index} – video or audio only, on that track. Premiere lays
+     * both halves of a clip with picture and sound; the other kind's tracks are locked meanwhile, and whatever half
+     * still lands there is taken away again. When picture and sound of a line come from different clips or are cut at
+     * different times (a split edit, a camera over another file's sound), that half could overwrite a layer already laid
+     * – such a layer is laid again from a one-half subclip (placeOneHalf).
+     */
     function placeHalf(seq, p, want) {
         var it = p.item, hadIn = 0, hadOut = 0;
         try { hadIn = it.getInPoint().seconds; hadOut = it.getOutPoint().seconds; } catch (e) { }
         var before = snapshot(seq), track = p.video ? seq.videoTracks[p.index] : seq.audioTracks[p.index];
+        var others = p.video ? seq.audioTracks : seq.videoTracks, was = lockAll(others);
         try {
             it.setInPoint(p.from, 4); it.setOutPoint(p.to, 4);
             track.overwriteClip(it, p.at);
-            removeNew(p.video ? seq.audioTracks : seq.videoTracks, p.video ? before.a : before.v, !p.video, want);
         } finally {
+            unlockAll(others, was);
             try { it.clearInPoint(); it.clearOutPoint(); if (hadIn > 0.0001) it.setInPoint(hadIn, 4); if (hadOut > hadIn + 0.05) it.setOutPoint(hadOut, 4); } catch (e) { }
         }
+        removeNew(others, p.video ? before.a : before.v, !p.video, want);
+    }
+    /**
+     * Lay a layer from a subclip with only its picture (or only its sound), so nothing else is laid with it. The
+     * subclips go in one bin, "JMG Ultra Studio/Story/Layers"; they point at the same media (Match Frame finds the
+     * moment in the subclip). -> true when laid
+     */
+    function placeOneHalf(seq, p, binPath) {
+        var it = p.item, sc = null;
+        try { sc = it.createSubClip(it.name + (p.video ? ' – picture' : ' – sound'), U.secToTicks(p.from), U.secToTicks(p.to), 0, p.video ? 1 : 0, p.video ? 0 : 1); } catch (e) { sc = null; }
+        if (!sc) return false;
+        try { sc.moveBin(U.ensureBin(binPath)); } catch (e) { }
+        p.subId = sc.nodeId;
+        var track = p.video ? seq.videoTracks[p.index] : seq.audioTracks[p.index];
+        try { track.overwriteClip(sc, p.at); } catch (e) { return false; }
+        return true;
     }
     /** Is the wanted layer there, whole? */
     function isThere(seq, p) {
@@ -302,7 +338,7 @@
         for (var k = 0; k < track.clips.numItems; k++) {
             var c = track.clips[k];
             if (Math.abs(c.start.seconds - p.at) > NEAR || Math.abs(c.end.seconds - (p.at + len)) > NEAR) continue;
-            try { if (c.projectItem && c.projectItem.nodeId === p.item.nodeId) return true; } catch (e) { }
+            try { if (c.projectItem && (c.projectItem.nodeId === p.item.nodeId || c.projectItem.nodeId === p.subId)) return true; } catch (e) { }
         }
         return false;
     }
@@ -369,15 +405,13 @@
             cursor += s1 - s0;
         }
         for (i = 0; i < want.length; i++) if (!isThere(seq, want[i])) placeHalf(seq, want[i], want);
-        // a layer cut into by another clip's unwanted half: laid again (a few rounds at most)
-        for (var round = 0; round < 3; round++) {
-            var again = [];
-            for (i = 0; i < want.length; i++) if (!isThere(seq, want[i])) again.push(want[i]);
-            if (!again.length) break;
-            for (i = 0; i < again.length; i++) placeHalf(seq, again[i], want);
-        }
+        // a layer cut into by another clip's unwanted half (a split edit, a camera over another file's sound): laid
+        // again from a subclip with only that half, which lays nothing else – laying it the same way again would only
+        // cut into the other layer once more (3 Dec 2026: picture missing over sound and sound under picture)
+        var oneHalf = 0;
+        for (i = 0; i < want.length; i++) if (!isThere(seq, want[i]) && placeOneHalf(seq, want[i], a.layersBin || 'JMG Ultra Studio/Story/Layers')) oneHalf++;
         for (i = 0; i < want.length; i++) if (!isThere(seq, want[i])) missing.push(want[i].name);
-        return { cursor: cursor, placed: placed, how: 'tracks', layers: want.length, missing: missing };
+        return { cursor: cursor, placed: placed, how: 'tracks', layers: want.length, missing: missing, oneHalf: oneHalf };
     };
 
     /* ---------- theme names above the clips (adjustment layer, or invisible label clips) ---------- */

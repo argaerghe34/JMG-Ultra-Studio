@@ -1,3 +1,7 @@
+## What's new in 1.3.46.1
+
+**Story and Ask: sequences built from your cut keep all their picture and sound.** A selects or story built from a sequence with split edits (the sound running on past a picture cut), or with one camera's picture over another file's sound, could come out with picture missing over some sound and sound missing under some picture (Premiere only). Each line now keeps every layer, cut where it was in your sequence. Where Premiere would otherwise cut into a layer, that layer goes in as a picture-only or sound-only subclip, kept in the bin **JMG Ultra Studio › Story › Layers**, and the build says how many. Unit tests pass; not yet run in Premiere (the end-to-end test waits for a time Premiere is free). Resolve wasn't affected.
+
 ## What's new in 1.3.46
 
 **Colour the selected clips** (Edit › Markers), for Premiere and Resolve, on Mac and Windows. Tested in Premiere on the Mac, 3 Dec 2026: the end-to-end test and all unit tests pass. Not yet tested on Windows or in Resolve.

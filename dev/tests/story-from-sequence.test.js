@@ -7,18 +7,20 @@ const assert = require('assert'), fs = require('fs'), path = require('path'), vm
 const { test, ROOT } = require('./harness');
 const TICKS = 254016000000;
 
-function makePremiere({ multicam = false } = {}) {
+function makePremiere({ multicam = false, locks = false } = {}) {
   let next = 1;
   const nid = () => 'n' + (next++);
   class Time { constructor(s = 0) { this.ticks = String(Math.round(s * TICKS)); } get seconds() { return Number(this.ticks) / TICKS; } }
   const coll = (arr, key) => new Proxy({ get [key]() { return arr.length; } }, { get: (o, p) => (p in o ? o[p] : /^\d+$/.test(p) ? arr[+p] : undefined) });
-  const kids = [];
+  const kids = [], subs = [];
   const root = { nodeId: 'root', type: 3, name: 'root', children: coll(kids, 'numItems') };
   function item(name, { video = true, audio = true, dur = 600 } = {}) {
     const it = { nodeId: nid(), name, type: 1, video, audio, dur, inPt: 0, outPt: dur, mc: false,
       getInPoint: () => new Time(it.inPt), getOutPoint: () => new Time(it.outPt), setInPoint(s) { it.inPt = s; }, setOutPoint(s) { it.outPt = s; },
       clearInPoint() { it.inPt = 0; }, clearOutPoint() { it.outPt = it.dur; }, isMulticamClip: () => it.mc, isSequence: () => false,
-      getProjectColumnsMetadata: () => JSON.stringify([{ ColumnID: 'Column.Intrinsic.MediaDuration', ColumnValue: String(it.dur * TICKS) }]) };
+      getProjectColumnsMetadata: () => JSON.stringify([{ ColumnID: 'Column.Intrinsic.MediaDuration', ColumnValue: String(it.dur * TICKS) }]),
+      // a subclip of the same media, with its picture and/or its sound
+      createSubClip(name, s0, s1, hard, tv, ta) { const sc = item(name, { video: !!tv && it.video, audio: !!ta && it.audio, dur: it.dur }); sc.inPt = Number(s0) / TICKS; sc.outPt = Number(s1) / TICKS; sc.subOf = it; sc.moveBin = () => true; subs.push(sc); return sc; } };
     kids.push(it); return it;
   }
   function clip(it, start, end, inPt) {
@@ -31,7 +33,7 @@ function makePremiere({ multicam = false } = {}) {
     const s = { sequenceID: id, name, timebase: String(TICKS / 25), _v: [], _a: [] };
     const track = kind => {
       const clips = [];
-      const tr = { clips: coll(clips, 'numItems'), _clips: clips, kind,
+      const tr = { clips: coll(clips, 'numItems'), _clips: clips, kind, _locked: false, isLocked() { return tr._locked; }, setLocked(v) { tr._locked = !!v; return true; },
         // lay a clip: what's under it is trimmed or split, as in Premiere
         _lay(c) {
           for (let i = clips.length - 1; i >= 0; i--) {
@@ -47,7 +49,7 @@ function makePremiere({ multicam = false } = {}) {
           const len = it.outPt - it.inPt, idx = (kind === 'v' ? s._v : s._a).indexOf(tr);
           if (kind === 'v' ? it.video : it.audio) tr._lay(clip(it, at, at + len, it.inPt));
           const other = kind === 'v' ? s._a[idx] : s._v[idx];   // the other half, on the track with the same number
-          if (other && (kind === 'v' ? it.audio : it.video)) other._lay(clip(it, at, at + len, it.inPt));
+          if (other && (kind === 'v' ? it.audio : it.video) && !(locks && other._locked)) other._lay(clip(it, at, at + len, it.inPt));
           return true;
         } };
       const rm = c => () => { const i = clips.indexOf(c); if (i >= 0) clips.splice(i, 1); return true; };
@@ -61,7 +63,7 @@ function makePremiere({ multicam = false } = {}) {
     return s;
   }
   // the edit: camera A (with its own sound) on V1/A1, a room mic on A2, the interview mic on A3, a title on V2 from 40 to 60
-  const camA = item('Cam A.mp4'), room = item('Room.wav', { video: false }), lav = item('Lav.wav', { video: false }), title = item('Title', { audio: false });
+  const camB = item('Cam B.mp4'), camA = item('Cam A.mp4'), room = item('Room.wav', { video: false }), lav = item('Lav.wav', { video: false }), title = item('Title', { audio: false });
   const src = makeSeq('src', 'Concert edit', 2, 3), out = makeSeq('out', 'Selects', 1, 1);
   src._v[0]._add(clip(camA, 0, 300, 10)); src._a[0]._add(clip(camA, 0, 300, 10));
   src._a[1]._add(clip(room, 0, 300, 0)); src._a[2]._add(clip(lav, 0, 300, 3)); src._v[1]._add(clip(title, 40, 60, 0));
@@ -84,7 +86,7 @@ function makePremiere({ multicam = false } = {}) {
         const len = it.outPt - it.inPt, idx = (kind === 'v' ? s._v : s._a).indexOf(tr);
         if (kind === 'v' ? it.video : it.audio) tr._lay(clip(it, at, at + len, it.inPt));
         const other = kind === 'v' ? s._a[idx] : s._v[idx];
-        if (other && (kind === 'v' ? it.audio : it.video)) other._lay(clip(it, at, at + len, it.inPt));
+        if (other && (kind === 'v' ? it.audio : it.video) && !(locks && other._locked)) other._lay(clip(it, at, at + len, it.inPt));
         return true;
       };
     }
@@ -92,7 +94,7 @@ function makePremiere({ multicam = false } = {}) {
   vm.createContext(ctx);
   for (const f of ['jsx/host.jsx', 'jsx/tools/story.jsx']) vm.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), ctx, { filename: f });
   const call = (fn, a) => { const r = JSON.parse(ctx.UStudio.run(fn, JSON.stringify(a))); if (!r.ok) throw new Error(r.error.detail); return r.data; };
-  return { call, src, out, camA, room, lav, title, mcItem };
+  return { Time, call, src, out, camA, camB, room, lav, title, mcItem, subs };
 }
 const lay = tr => tr._clips.map(c => [c.projectItem.name, +c._s.toFixed(2), +c._e.toFixed(2), +c._in.toFixed(2)]);
 
@@ -130,4 +132,46 @@ test('the multicam clips used in an edit, with their own sequence – most used 
   assert.strictEqual(r.self, false);
   assert.deepStrictEqual(r.multicams.map(m => [m.id, m.name, m.uses, m.seconds]), [['src', 'Concert edit', 2, 60]]);
   assert.strictEqual(P.call('storyMulticamsIn', { seqId: 'src' }).self, true);
+});
+
+// 3 Dec 2026: an Ask selects built from the editor's cut came out with picture missing over some sound and sound
+// missing under some picture. The cut had split edits (the sound running on past the picture cut) and a camera's
+// picture over another file's sound: laying each layer drags its other half along, which overwrote a layer already
+// laid, and taking that half away again left a hole.
+function splitCut(P) {
+  const { src, camA, camB, Time } = P;
+  const mk = (it, s, e, i) => { const c = { nodeId: 'k' + s + it.name, projectItem: it, name: it.name, disabled: false, _s: s, _e: e, _in: i, getSpeed: () => 1 };
+    Object.defineProperty(c, 'start', { get: () => new Time(c._s) }); Object.defineProperty(c, 'end', { get: () => new Time(c._e) });
+    Object.defineProperty(c, 'inPoint', { get: () => new Time(c._in) }); return c; };
+  for (const t of src._v.concat(src._a)) t._clips.length = 0;
+  // V1: camA 0–100, then camB 100–300. A1: camA's sound runs on to 103 (an L cut), camB's to 200, then camA's sound
+  // under camB's picture (synced, a different file)
+  src._v[0]._add(mk(camA, 0, 100, 10)); src._v[0]._add(mk(camB, 100, 300, 0));
+  src._a[0]._add(mk(camA, 0, 103, 10)); src._a[0]._add(mk(camB, 103, 200, 3)); src._a[0]._add(mk(camA, 200, 300, 210));
+  return P.call('storyPlaceFromSequence', { seqId: 'out', srcSeqId: 'src', cursor: 0, ranges: [{ start: 95, end: 110 }, { start: 190, end: 220 }] });
+}
+const base = n => n.replace(/ – (picture|sound)$/, '');
+const layB = tr => lay(tr).map(([n, ...r]) => [base(n), ...r]);
+const PICTURE = [['Cam A.mp4', 0, 5, 105], ['Cam B.mp4', 5, 15, 0], ['Cam B.mp4', 15, 45, 90]];
+const SOUND = [['Cam A.mp4', 0, 8, 105], ['Cam B.mp4', 8, 15, 3], ['Cam B.mp4', 15, 25, 90], ['Cam A.mp4', 25, 45, 210]];
+
+test('split edits and picture over another file’s sound (Premiere ignoring track locks): every layer whole, from one-half subclips where needed', () => {
+  const P = makePremiere();
+  const r = splitCut(P);
+  assert.deepStrictEqual(r.missing, [], 'nothing missing');
+  assert.deepStrictEqual(layB(P.out._v[0]), PICTURE, 'picture: whole, no holes');
+  assert.deepStrictEqual(layB(P.out._a[0]), SOUND, 'sound: whole, the split edit kept');
+  assert.ok(r.oneHalf > 0 && P.subs.length === r.oneHalf, 'the layers cut into were laid again from subclips: ' + r.oneHalf);
+  assert.ok(P.subs.every(sc => sc.video !== sc.audio), 'each subclip has only picture or only sound');
+  assert.ok(P.out._v.concat(P.out._a).every(t => !t._locked), 'no track left locked');
+});
+
+test('split edits when Premiere leaves locked tracks alone: every layer whole, no subclips needed', () => {
+  const P = makePremiere({ locks: true });
+  const r = splitCut(P);
+  assert.deepStrictEqual(r.missing, []);
+  assert.deepStrictEqual(lay(P.out._v[0]), PICTURE);
+  assert.deepStrictEqual(lay(P.out._a[0]), SOUND);
+  assert.strictEqual(r.oneHalf, 0); assert.strictEqual(P.subs.length, 0);
+  assert.ok(P.out._v.concat(P.out._a).every(t => !t._locked), 'no track left locked');
 });

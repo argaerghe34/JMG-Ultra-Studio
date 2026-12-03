@@ -46,3 +46,13 @@ Accessibility). Still to run:
 - **Resolve (Mac, then Windows), when the user wants Resolve tested:** select clips on the Edit page, press a colour
   and A different colour (needs Resolve 21.0.4+ for `GetSelectedClips`). No Resolve e2e yet.
 - Release: https://github.com/argaerghe34/JMG-Ultra-Studio/releases/tag/v1.3.46
+
+## 1.3.46.1 – Story/Ask: building from a cut with split edits
+Built and installed on 3 Dec 2026 with the unit tests passing (stand-in Premiere); **not run in Premiere** – the user
+was editing and is testing it on their own project ("Ask – Jen selects" had holes in V1 and A1).
+- **Premiere, Mac:** `node dev/e2e/run.js 66b-story-split-edit` (and `66-story-layers-frames` again). Record `oneHalf`
+  in the result: 0 means Premiere leaves locked tracks alone while laying a half (the lock does the job); more than 0
+  means it ignores locks and the one-half subclips did it. Watch for tracks left locked.
+- **Premiere, Windows:** the same.
+- Resolve: not affected (it lays picture and sound separately) – nothing to run.
+- Release: https://github.com/argaerghe34/JMG-Ultra-Studio/releases/tag/v1.3.46.1
