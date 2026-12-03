@@ -36,3 +36,13 @@ Tested in Premiere on the Mac on 23 Nov 2026 (`68-mcp-features`, `67-mcp-ask`, A
 - **Resolve (Mac, then Windows), when the user wants Resolve tested:** `node dev/e2e/run.js --resolve footagetl` and
   `--resolve 69-binexport` in "JMG Ultra Studio Test".
 - Release: https://github.com/argaerghe34/JMG-Ultra-Studio/releases/tag/v1.3.45
+
+## 1.3.46 – Markers: Colour the selected clips
+Passed in Premiere on the Mac on 3 Dec 2026 (`node dev/e2e/run.js 70-clipcolour`, with Premiere in front and allowed
+Accessibility). Still to run:
+- **Premiere, Windows:** `node dev/e2e/run.js 70-clipcolour`. The Windows route presses Edit › Label through UI
+  Automation (`winScript` in `js/tools/36-clipcolour.js`) and has never run – expect to fix it. Premiere must be the
+  front window.
+- **Resolve (Mac, then Windows), when the user wants Resolve tested:** select clips on the Edit page, press a colour
+  and A different colour (needs Resolve 21.0.4+ for `GetSelectedClips`). No Resolve e2e yet.
+- Release: https://github.com/argaerghe34/JMG-Ultra-Studio/releases/tag/v1.3.46

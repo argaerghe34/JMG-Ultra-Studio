@@ -13,12 +13,13 @@ const select = idx => US.host.rawEval(`(function(){ var s = UStudio.needSeq(${JS
   for (k = 0; k < 2; k++) { var tr = k ? s.audioTracks : s.videoTracks; for (t = 0; t < tr.numTracks; t++) for (c = 0; c < tr[t].clips.numItems; c++) tr[t].clips[c].setSelected(false, true); }
   var want = ${JSON.stringify(idx)}; for (c = 0; c < want.length; c++) s.videoTracks[0].clips[want[c]].setSelected(true, true);
   return s.getSelection().length; })()`);
-const ticked = async () => { const items = await C.readMenu(); const i = items.findIndex(x => x.checked); return i < 0 ? null : i; };
+/** The label Premiere ticks in Edit › Label – it ticks one only when a single clip is selected (read again if the menu is late). */
+const ticked = async () => { for (let k = 0; k < 4; k++) { const i = (await C.readMenu()).findIndex(x => x.checked); if (i >= 0) return i; await T.sleep(400); } return null; };
+const labelOf = async i => { await select([i]); await T.sleep(400); return ticked(); };
 try {
   await US.host.call('placeClips', { seqId, cursor: 0, clips: [{ id: clip.id, in: 2, out: 5 }, { id: clip.id, in: 10, out: 13 }, { id: clip.id, in: 20, out: 23 }] });
   await T.open(seqId); await T.sleep(800);
-  await select([1]); await T.sleep(300);
-  const middleBefore = await ticked();
+  const middleBefore = await labelOf(1);
   info.middleBefore = middleBefore;
   T.assert(middleBefore != null, 'Premiere’s Label menu ticks the label of a selected clip');
   const pick = (middleBefore + 4) % 16;
@@ -29,18 +30,19 @@ try {
   info.press = r1.summary;
   await T.sleep(500);
   T.assert(/2 selected clips made/.test(r1.summary), r1.summary);
-  T.assert(await ticked() === pick, `the selected clips are now ${C.palette()[pick].name}`);
+  for (const i of [0, 2]) { const got = await labelOf(i); T.assert(got === pick, `clip ${i + 1} is now ${C.palette()[pick].name} (#${pick}), the menu ticks #${got}`); }
+  T.assert(await labelOf(1) === middleBefore, 'the middle clip, not selected, kept its colour');
+  await select([0, 2]); await T.sleep(300);
 
   // a different colour: the next one along
   const r2 = await C.apply('next', { seqId });
   info.next = r2.summary;
   await T.sleep(500);
-  T.assert(await ticked() === (pick + 1) % 16, 'a different colour is the next along: ' + r2.summary);
+  T.assert(r2.colour.i === (pick + 1) % 16, 'a different colour is the next along: ' + r2.summary);
 
   // each selected clip on its own has it; the middle one kept its own
-  for (const i of [0, 2]) { await select([i]); await T.sleep(200); T.assert(await ticked() === (pick + 1) % 16, `clip ${i + 1} has the new colour`); }
-  await select([1]); await T.sleep(200);
-  T.assert(await ticked() === middleBefore, 'the clip that wasn’t selected kept its colour');
+  for (const i of [0, 2]) { const got = await labelOf(i); T.assert(got === (pick + 1) % 16, `clip ${i + 1} has the new colour (#${(pick + 1) % 16}), the menu ticks #${got}`); }
+  T.assert(await labelOf(1) === middleBefore, 'the clip that wasn’t selected kept its colour');
   info.colours = { pressed: C.palette()[pick].name, then: C.palette()[(pick + 1) % 16].name, middle: C.palette()[middleBefore].name };
   return info;
 } finally {

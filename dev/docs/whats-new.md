@@ -1,3 +1,10 @@
+## What's new in 1.3.46
+
+**Colour the selected clips** (Edit › Markers), for Premiere and Resolve, on Mac and Windows. Tested in Premiere on the Mac, 3 Dec 2026: the end-to-end test and all unit tests pass. Not yet tested on Windows or in Resolve.
+- Select clips in the Timeline and press one of **16 colours**: the selected clips take that colour.
+- **A different colour** gives them the next colour along – after the colour they have, or after the one you used last.
+- Resolve: the panel sets the clip colours directly. Premiere: its scripting can't colour timeline clips, so the panel presses Premiere's own **Edit › Label** – Undo works as usual. The first time, macOS asks to let Premiere use **Accessibility** (System Settings › Privacy & Security › Accessibility). If the colours are greyed out, click once on a selected clip and press again.
+
 ## What's new in 1.3.45
 
 Two new tools in **Advanced**, for Premiere and Resolve, on Mac and Windows. Tested in Premiere on the Mac, 2 Dec 2026: both tools' end-to-end tests and all 930 unit tests pass. Not yet tested on Windows or in Resolve.
