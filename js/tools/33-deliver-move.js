@@ -27,12 +27,12 @@
    * always; Resolve if its API offers it) – used as it is for Premiere and Resolve, as it carries more than ours.
    * -> [{key, label, ext, text, notes}]
    */
-  function plan(tl, { targets = [], edl = false, otio = false, native = '' } = {}) {
+  function plan(tl, { targets = [], edl = false, otio = false, native = '', probes = {}, compat = false } = {}) {
     const out = [], base = safeName(tl.name);
     for (const t of targets) {
       if (!EDITORS[t]) continue;
       if ((t === 'premiere' || t === 'resolve') && native) { out.push({ key: t, label: EDITORS[t], file: `${base} – for ${EDITORS[t]}.xml`, text: native, notes: [] }); continue; }
-      const w = N().write(tl, t === 'premiere' ? 'xmeml' : 'fcpxml');
+      const w = N().write(tl, t === 'premiere' ? 'xmeml' : 'fcpxml', { probes, compat });
       out.push({ key: t, label: EDITORS[t], file: `${base} – for ${EDITORS[t]}${w.ext}`, text: w.text, notes: w.notes });
     }
     if (edl) { const w = N().write(tl, 'edl'); out.push({ key: 'edl', label: 'EDL', file: `${base}.edl`, text: w.text, notes: w.notes }); }
@@ -60,7 +60,13 @@
     try { tl = native ? N().readXmeml(native) : N().finish(Object.assign(N().blank(), r.model)); }
     catch (e) { throw new US.UserError('HOST_SCRIPT', { title: 'The sequence couldn’t be read for the other editors.', action: 'Try again; if it keeps happening, send the log from Settings › Help.', detail: e.message }); }
     if (r.model && native) tl.lost = Object.assign({}, r.model.lost, tl.lost);
-    const files = plan(tl, { targets: o.targets || [], edl: !!o.edl, otio: !!o.otio, native });
+    // FCPXML describes every file as it really is: read from the files (not the edit's clip settings)
+    let probes = {};
+    if ((o.targets || []).some(t => t === 'fcp' || (t === 'resolve' && !native)) && US.mediaProbe) {
+      job.progress(0.6, 'Reading the media files');
+      probes = US.mediaProbe.probeAll([...new Set(Object.values(tl.media).map(m => m.path).filter(Boolean))]);
+    }
+    const files = plan(tl, { targets: o.targets || [], edl: !!o.edl, otio: !!o.otio, native, probes, compat: !!o.compat });
     const dir = US.fsx.ensureDir(o.folder || path.join(US.fsx.exportsDir(), 'Exports', `${safeName(tl.name)} – other editors ${new Date().toISOString().slice(0, 10)}`));
     for (const f of files) { f.path = path.join(dir, f.file); fs.writeFileSync(f.path, f.text); delete f.text; }
     try { fs.rmSync(path.dirname(tmp), { recursive: true, force: true }); } catch (e) { /* temp */ }
@@ -154,7 +160,7 @@
   US.actions.register({
     id: 'deliver.toEditor', tool: 'deliver', title: 'Send the sequence to another editor',
     describe: 'Saves the active sequence as files Final Cut Pro (FCPXML), DaVinci Resolve or Premiere Pro (FCP 7 XML) can open, plus an EDL or OpenTimelineIO file if asked, and says what didn’t come across (effects, titles, speed…). The sequence isn’t changed.',
-    params: { editors: { type: 'string', default: '', desc: 'Comma list of fcp, resolve, premiere (empty = the usual ones)' }, edl: { type: 'boolean', default: false, desc: 'Also an EDL' }, otio: { type: 'boolean', default: false, desc: 'Also an OpenTimelineIO file' } },
+    params: { editors: { type: 'string', default: '', desc: 'Comma list of fcp, resolve, premiere (empty = the usual ones)' }, edl: { type: 'boolean', default: false, desc: 'Also an EDL' }, otio: { type: 'boolean', default: false, desc: 'Also an OpenTimelineIO file' }, compat: { type: 'boolean', desc: 'Compatibility mode for Final Cut Pro (default: the setting in the tab)' } },
     examples: ['send this to Final Cut Pro', 'export an FCPXML', 'make an XML for Resolve', 'export an EDL'],
     match(t) {
       if (!/(send|export|move|save|make|give).*(final ?cut|fcpx?|fcpxml|resolve|davinci|premiere|other editor|another editor|xml|edl|otio)/i.test(t) || /render|subtitle|srt|caption/i.test(t)) return null;
@@ -162,7 +168,7 @@
       const e = editorIn(t) || (/fcpxml/i.test(t) ? 'fcp' : '');
       return { editors: e, edl: /\bedl\b/i.test(t), otio: /otio|opentimeline/i.test(t), _score: 2 };
     },
-    run: (p, job) => { const d = opts(); const eds = String(p.editors || '').split(',').map(s => s.trim()).filter(s => EDITORS[s]); return sendTo({ targets: eds.length ? eds : p.edl || p.otio ? [] : d.targets, edl: p.edl, otio: p.otio }, job); }
+    run: (p, job) => { const d = opts(); const eds = String(p.editors || '').split(',').map(s => s.trim()).filter(s => EDITORS[s]); return sendTo({ targets: eds.length ? eds : p.edl || p.otio ? [] : d.targets, edl: p.edl, otio: p.otio, compat: p.compat != null ? !!p.compat : !!d.compat }, job); }
   });
   US.actions.register({
     id: 'deliver.fromEditor', tool: 'deliver', title: 'Bring in a timeline from another editor', changes: true,
@@ -223,10 +229,11 @@
       ui.card(h('div.card-title', 'Send this sequence to another editor'),
         h('div.muted', 'Saves files the other editor opens as a timeline – cuts, clips, in and out points, markers, clip colours where it has them, and links to the same media files. Your sequence isn’t changed.'),
         ...Object.keys(EDITORS).map(editorToggle),
-        ui.section('Other formats', [
+        ui.section('More options', [
+          ui.toggle({ label: 'Compatibility mode (Final Cut Pro)', hint: lit('Use this if Final Cut Pro says files aren’t compatible or can’t be relinked. Details that can’t be read from the files themselves are left out, so Final Cut Pro reads them.'), value: !!o.compat, onChange: x => { o.compat = x; save(); } }),
           ui.toggle({ label: 'EDL (CMX 3600)', hint: OPEN_HOW.edl, value: o.edl, onChange: x => { o.edl = x; save(); } }),
           ui.toggle({ label: 'OpenTimelineIO (.otio)', hint: OPEN_HOW.otio, value: o.otio, onChange: x => { o.otio = x; save(); } })
-        ], { open: o.edl || o.otio }),
+        ], { open: o.edl || o.otio || !!o.compat }),
         sendBtn),
       out,
       ui.card(h('div.card-title', 'Bring in a timeline from another editor'),

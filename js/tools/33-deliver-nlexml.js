@@ -459,9 +459,37 @@
     return finish(tl);
   }
 
+  /**
+   * Media described as the files really are (opts.probes: {path: what 33-deliver-probe.js read}), not as the editor's
+   * clip settings say: Final Cut Pro won't link a clip whose file doesn't match (media type, audio channels, length) –
+   * Premiere, for one, leaves a file's sound out of its XML when its channels are switched off or remapped. With
+   * compat (compatibility mode), anything not read from the file is left out for Final Cut Pro to read itself.
+   */
+  function describeMedia(tl, probes = {}, compat = false) {
+    const media = {}, notes = [];
+    let fixed = 0, unread = 0;
+    for (const [id, m] of Object.entries(tl.media)) {
+      const p = m.path && probes[m.path];
+      const d = Object.assign({}, m, { audioSources: null, sampleRate: null, _known: !!p });
+      if (p) {
+        if (p.hasAudio !== m.hasAudio || p.hasVideo !== m.hasVideo) fixed++;
+        // channels per sound stream (Final Cut Pro counts them per stream: 4 mono streams are 4 sources of 1 channel)
+        const per = (p.streamChannels || []).length && p.streamChannels.every(c => c === p.streamChannels[0]) ? p.streamChannels[0] : null;
+        Object.assign(d, { hasVideo: p.hasVideo, hasAudio: p.hasAudio, channels: p.audioSources === 1 ? p.channels : per, audioSources: p.audioSources || null, sampleRate: p.sampleRate || null });
+        if (p.durationSec) d.durationSec = p.durationSec;
+        if (p.tcStartSec) d.tcStartSec = p.tcStartSec;
+        if (p.hasVideo && p.rate && p.width) { d.rate = { num: p.rate.n, den: p.rate.d }; d.width = p.width; d.height = p.height; }
+      } else if (m.path) unread++;
+      media[id] = d;
+    }
+    if (fixed) notes.push(fixed === 1 ? '1 file is described as it really is (the edit said it had no sound or no picture), so Final Cut Pro can link it.' : `${fixed} files are described as they really are (the edit said they had no sound or no picture), so Final Cut Pro can link them.`);
+    if (unread) notes.push(compat ? `${unread} ${unread === 1 ? 'file' : 'files'} couldn’t be read here (offline, or not MOV, MP4 or WAV): Final Cut Pro reads ${unread === 1 ? 'its' : 'their'} sound details itself.` : `${unread} ${unread === 1 ? 'file' : 'files'} couldn’t be read here (offline, or not MOV, MP4 or WAV), so ${unread === 1 ? 'it is' : 'they are'} described from the edit. If Final Cut Pro says ${unread === 1 ? 'it isn’t' : 'they aren’t'} compatible, export again with Compatibility mode.`);
+    return { tl: Object.assign({}, tl, { media }), notes };
+  }
   function writeFcpxml(tl, opts = {}) {
-    tl = unpairStereo(finish(tl));
-    const version = opts.version || '1.10', r = R(tl.rate), notes = [];
+    const desc = describeMedia(finish(tl), opts.probes || {}, !!opts.compat), compat = !!opts.compat;
+    tl = unpairStereo(desc.tl);
+    const version = opts.version || '1.10', r = R(tl.rate), notes = desc.notes.slice();
     const T = f => fmtTime(framesToSec(f, r));
     const tc0 = tl.tcStart;
     const formats = [], fmtId = (rate, w, h) => { const fd = Q(R(rate).den, R(rate).num), key = `${fd.n}/${fd.d}|${w}|${h}`; let f = formats.find(x => x.key === key); if (!f) { f = { key, id: 'r' + (formats.length + 1), fd, w, h }; formats.push(f); } return f.id; };
@@ -482,7 +510,7 @@
     const clipEl = (c, kind, attrs, anchored, extraMarkers) => {
       const a = assetId(c.media), m = tl.media[c.media], st = startOf(c);
       const end = qAdd(qSub(st, m.tcStartSec || Q(0)), framesToSec(c.len, r)); if (qNum(qSub(end, a.maxEnd)) > 0) a.maxEnd = end;
-      const srcEnable = kind === 'audio' && m.hasVideo ? 'audio' : kind === 'video' && m.hasAudio && !hasOwnAudio.get(c) ? 'video' : undefined;
+      const srcEnable = kind === 'audio' && m.hasVideo ? 'audio' : kind === 'video' && (m.hasAudio || (compat && !m._known)) && !hasOwnAudio.get(c) ? 'video' : undefined;
       const gain = kind === 'audio' ? c.gainDb : c._gain;
       const local = f => qAdd(st, framesToSec(f, r));
       const kids = [gain != null && gain !== 0 ? el('adjust-volume', { amount: `${Math.round(gain * 100) / 100}dB` }) : null, ...anchored, ...markerEls(c.markers || [], f => local(f)), ...(extraMarkers || []).map(x => x(local, c)), ...kw(c)];
@@ -512,9 +540,21 @@
     });
     if (tl.video.some((t, i) => i > 0 && t.clips.length) || tl.audio.some(t => t.clips.some(c => !absorbed.has(c)))) notes.push('Other tracks are connected clips in Final Cut Pro (lanes above and below the main storyline).');
     if (tl.video.concat(tl.audio).some(t => t.clips.some(c => c.colour))) notes.push('Clip colours are keywords (“Label: …”) – Final Cut Pro has no clip colours.');
+    /**
+     * A file read here: exactly what it holds (one sound stream: its channels and rate; several: how many, and the
+     * channels in each when they're all alike – left for Final Cut Pro to read in compatibility mode). Not read: the edit's values, or in compatibility mode only
+     * what is certain (never "no sound"), so Final Cut Pro reads the rest from the file.
+     */
+    function assetAttrs(a) {
+      const m = a.m, known = m._known, lean = compat && !known;
+      const audio = !m.hasAudio ? {} : known ? (m.audioSources === 1 ? { audioSources: '1', audioChannels: String(m.channels || 2), audioRate: String(m.sampleRate || 48000) } : { audioSources: String(m.audioSources), audioChannels: m.channels && !compat ? String(m.channels) : undefined, audioRate: m.sampleRate ? String(m.sampleRate) : undefined })
+        : lean ? {} : { audioSources: '1', audioChannels: String(m.channels || 2), audioRate: '48000' };
+      return Object.assign({ id: a.id, name: m.name || baseName(m.path), start: fmtTime(m.tcStartSec || Q(0)), duration: lean && !m.durationSec ? undefined : fmtTime(m.durationSec || a.maxEnd),
+        hasVideo: m.hasVideo ? '1' : '0', format: a.fmt || undefined, hasAudio: m.hasAudio ? '1' : lean ? undefined : '0' }, audio);
+    }
     const res = el('resources', {}, [
       ...formats.map(f => el('format', { id: f.id, frameDuration: fmtTime(f.fd), width: String(f.w), height: String(f.h) })),
-      ...Object.values(assets).map(a => el('asset', { id: a.id, name: a.m.name || baseName(a.m.path), start: fmtTime(a.m.tcStartSec || Q(0)), duration: fmtTime(a.m.durationSec || a.maxEnd), hasVideo: a.m.hasVideo ? '1' : '0', format: a.fmt || undefined, hasAudio: a.m.hasAudio ? '1' : '0', audioSources: a.m.hasAudio ? '1' : undefined, audioChannels: a.m.hasAudio ? String(a.m.channels || 2) : undefined, audioRate: a.m.hasAudio ? '48000' : undefined }, [el('media-rep', { kind: 'original-media', src: pathToUrl(a.m.path) })]))
+      ...Object.values(assets).map(a => el('asset', assetAttrs(a), [el('media-rep', { kind: 'original-media', src: pathToUrl(a.m.path) })]))
     ]);
     const seq = el('sequence', { format: seqFmt, duration: T(tl.duration), tcStart: T(tc0), tcFormat: tl.drop ? 'DF' : 'NDF', audioLayout: 'stereo', audioRate: '48k' }, [el('spine', {}, spineKids)]);
     const doc = el('fcpxml', { version }, [res, el('library', {}, [el('event', { name: opts.event || 'JMG Ultra Studio' }, [el('project', { name: tl.name }, [seq])])])]);
@@ -699,5 +739,5 @@
   function renamed(tl, name) { return Object.assign({}, tl, { name }); }
 
   US.nleXml = { parseXml, toXml, el, parseTime, fmtTime, rateOf, framesToTC, tcToFrames, pathToUrl, urlToPath, toLabel, PREMIERE_LABELS,
-    readXmeml, writeXmeml, readFcpxml, writeFcpxml, readEdl, writeEdl, readOtio, writeOtio, read, write, sniff, relink, renamed, stats, lostLines, blank, addMedia, finish, TARGETS, EXT, Q, secToFrames, framesToSec };
+    readXmeml, writeXmeml, readFcpxml, writeFcpxml, describeMedia, readEdl, writeEdl, readOtio, writeOtio, read, write, sniff, relink, renamed, stats, lostLines, blank, addMedia, finish, TARGETS, EXT, Q, secToFrames, framesToSec };
 })();
