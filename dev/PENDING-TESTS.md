@@ -56,3 +56,8 @@ was editing and is testing it on their own project ("Ask – Jen selects" had ho
 - **Premiere, Windows:** the same.
 - Resolve: not affected (it lays picture and sound separately) – nothing to run.
 - Release: https://github.com/argaerghe34/JMG-Ultra-Studio/releases/tag/v1.3.46.1
+
+## 1.3.46.2 – Deliver › Other editors: Final Cut Pro compatibility
+- Send a Premiere sequence whose clips have audio channels switched off to Final Cut Pro through the panel, and check Final Cut relinks every clip; then the same with Compatibility mode on.
+- `node dev/e2e/run.js 33e-deliver-other-editors` in Premiere; Windows and Resolve.
+- Release: https://github.com/argaerghe34/JMG-Ultra-Studio/releases/tag/v1.3.46.2

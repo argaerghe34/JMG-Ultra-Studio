@@ -1,3 +1,11 @@
+## What's new in 1.3.46.2
+
+**Deliver › Other editors: Final Cut Pro links your clips.** Final Cut could refuse to relink a project sent from Premiere ("files are not compatible") when audio channels had been switched off in Premiere, because Premiere's own export then leaves the sound out of every file's description.
+- The Final Cut Pro file now describes each clip's media as it really is, read from the file itself (MOV, MP4, WAV and BWF), so Final Cut links clips whose audio channels were switched off in Premiere.
+- New **Compatibility mode (Final Cut Pro)** under **More options**, for files Final Cut still won't link.
+
+All 944 unit tests pass. Not yet tested end to end through the panel in Final Cut, on Windows or in Resolve.
+
 ## What's new in 1.3.46.1
 
 **Story and Ask: sequences built from your cut keep all their picture and sound.** A selects or story built from a sequence with split edits (the sound running on past a picture cut), or with one camera's picture over another file's sound, could come out with picture missing over some sound and sound missing under some picture (Premiere only). Each line now keeps every layer, cut where it was in your sequence. Where Premiere would otherwise cut into a layer, that layer goes in as a picture-only or sound-only subclip, kept in the bin **JMG Ultra Studio › Story › Layers**, and the build says how many. Unit tests pass; not yet run in Premiere (the end-to-end test waits for a time Premiere is free). Resolve wasn't affected.
