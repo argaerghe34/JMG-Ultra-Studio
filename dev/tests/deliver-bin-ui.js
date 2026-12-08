@@ -34,7 +34,7 @@ US.host.call = async (fn, a) => {
 };
 US.ctx = { project: { name: 'Test', path: path.join(process.env.HOME, 'test.prproj') }, sequence: null };
 US.tools.open = () => {};
-run('js/tools/22-story-ignore.js'); run('js/tools/44-youtube.js'); run('js/tools/33-deliver.js'); run('js/tools/41-edit.js'); run('js/tools/40-assistant.js');
+run('js/tools/22-story-ignore.js'); run('js/tools/44-youtube.js'); run('js/tools/33-deliver-nlexml.js'); run('js/tools/33-deliver-move.js'); run('js/tools/33-deliver-project.js'); run('js/tools/33-deliver.js'); run('js/tools/41-edit.js'); run('js/tools/40-assistant.js');
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const fail = m => { console.error('✗ ' + m); process.exitCode = 1; };
 
@@ -48,6 +48,12 @@ const fail = m => { console.error('✗ ' + m); process.exitCode = 1; };
   const txt = d.el.textContent;
   for (const want of ['Bin export', 'Include the bins inside it', 'Song 1', 'Song 2', '1 of 2 sequences will export', 'Export the sequences', 'Start rendering straight away']) if (!txt.includes(want)) fail(`Deliver: “${want}” missing`);
   if (!calls.includes('binSequences')) fail('Deliver: the bin wasn’t read');
+  // Deliver › Other editors, with Move the whole project
+  d.onShow({ tab: 'move' });
+  await sleep(100);
+  const mt = d.el.textContent;
+  for (const want of ['Send this sequence to another editor', 'Move the whole project', 'Save the whole project', 'Rebuild a project saved in DaVinci Resolve', 'Put it all in one bin named after the project', 'Rebuild it here']) if (!mt.includes(want)) fail(`Other editors: “${want}” missing`);
+  if (/\bnull\b|undefined/.test(mt)) fail('Other editors: “null” or “undefined” on screen');
   // Ask › Edit: a plan with questions shows a card with pickers
   US.ai = { available: () => true, label: () => 'Claude', json: async () => ({ reply: 'A few things first.', done: false, steps: [], questions: [{ ask: 'Which clip?', kind: 'clip', options: [] }, { ask: 'Which track?', kind: 'track', options: [] }, { ask: 'Sound?', kind: 'choice', options: ['Picture only', 'Picture and sound'] }] }) };
   US.settings.set('editAsk.where', 'bin'); US.settings.set('editAsk.bin', 'b');

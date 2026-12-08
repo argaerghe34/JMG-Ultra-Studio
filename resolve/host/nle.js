@@ -99,7 +99,8 @@ module.exports = (R) => {
       if (!a.path || !R.exists(a.path)) throw R.err('NOTHING_FOUND', 'Not on disk: ' + a.path, 'That timeline file isn’t there any more.', 'Choose it again.');
       const name = R.uniqueTimelineName(a.name || path.basename(a.path).replace(/\.[^.]+$/, ''));
       const bin = R.ensureBin(a.binPath || 'JMG Ultra Studio/From other editors');
-      const opts = R.clean({ timelineName: name, importSourceClips: true, sourceClipsPath: a.mediaFolder && R.exists(a.mediaFolder) ? a.mediaFolder : null });
+      // linkOnly: the clips are already in the Media Pool (Move the whole project imported them into their bins)
+      const opts = R.clean({ timelineName: name, importSourceClips: !a.linkOnly, sourceClipsPath: a.mediaFolder && R.exists(a.mediaFolder) ? a.mediaFolder : null });
       const before = new Set(R.timelines().map(t => R.id(t)));
       let tl = null, why = '';
       try { tl = R.inFolder(bin, () => R.pool().ImportTimelineFromFile(a.path, opts)); } catch (e) { why = e.message; }
@@ -109,6 +110,25 @@ module.exports = (R) => {
       let clips = 0;
       for (const type of ['video', 'audio']) clips += R.trackItems(tl, type).length;
       return { seqId: R.id(tl), name: String(tl.GetName() || name), clips };
+    },
+    /**
+     * The whole project for "Move the whole project" (same result as Premiere's): every bin under Master as a list of
+     * names, every clip with its media file, every timeline with its id, and what has no file (generators, Fusion,
+     * compound and multicam clips). Reads only.
+     */
+    projectTree() {
+      R.forget();
+      const ix = R.index(), byName = new Map();
+      for (const t of R.timelines()) if (!byName.has(String(t.GetName()))) byName.set(String(t.GetName()), R.id(t));
+      const bins = ix.folders.filter(f => f.parts.length).map(f => f.parts.slice()), items = [];
+      for (const c of ix.clips) {
+        const p = R.props(c.item), type = String(p['Type'] || ''), name = String(p['Clip Name'] || tryCall(() => c.item.GetName(), '') || ''), file = String(p['File Path'] || '');
+        const bin = c.parts.slice();
+        if (/timeline/i.test(type)) { items.push({ kind: 'sequence', name, bin, seqId: byName.get(name) || '' }); continue; }
+        const why = /multicam/i.test(type) ? 'multicam clip' : /compound/i.test(type) ? 'compound clip' : /subtitle/i.test(type) ? 'subtitle' : !file ? 'no media file (generator, Fusion clip…)' : '';
+        items.push(why ? { kind: 'other', name, bin, why } : { kind: 'clip', name, bin, path: file });
+      }
+      return { name: String(tryCall(() => R.project().GetName(), '') || 'Project'), bins, items };
     }
   };
 };

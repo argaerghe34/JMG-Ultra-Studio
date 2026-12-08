@@ -101,6 +101,22 @@
   const FROM = { fcpxml: 'Final Cut Pro', xmeml: 'FCP 7 XML', edl: 'EDL', otio: 'OTIO', aaf: 'AAF' };
 
   /**
+   * Markers the editor's own import didn't bring (Resolve 21.2 drops FCPXML's – measured 19 Nov 2026), added from the
+   * file's timeline. -> how many were added (never throws: a marker problem doesn't undo the new sequence)
+   */
+  async function addMissingMarkers(tl, seqId) {
+    if (!tl || !tl.markers.length) return 0;
+    try {
+      const have = ((await US.host.call('sequenceInfo', { seqId, clips: false })) || {}).markers || [];
+      const fps = tl.rate.num / tl.rate.den, near = (a, b) => Math.abs(a - b) <= 1.5 / fps;
+      const add = tl.markers.filter(m => !have.some(x => near(Number(x.start), m.at / fps) && String(x.name || '') === String(m.name || '')))
+        .map(m => Object.assign({ start: m.at / fps, name: m.name || '', comment: m.note || '', color: MARKER_INDEX[m.colour] != null ? MARKER_INDEX[m.colour] : 0 }, m.dur ? { end: (m.at + m.dur) / fps } : {}));
+      if (add.length) await US.host.call('addSequenceMarkers', { seqId, markers: add, where: 'sequence' });
+      return add.length;
+    } catch (e) { US.log && US.log('warn', 'Markers not added to the new sequence', String(e && e.message || e), 'deliver'); return 0; }
+  }
+
+  /**
    * Bring in a timeline file as a new sequence. o: {file, mediaFolder, name, fps}
    * Premiere: converted to FCP 7 XML here (media found first), then imported. Resolve: its own import of the file (it reads
    * every format and keeps more), the converted FCP 7 XML if that fails. -> {seqId, name, clips, expected, lost, missing, summary}
@@ -138,17 +154,7 @@
       catch (e) { if (!tl) throw e; r = await US.host.call('nleImport', { path: conv(), name, mediaFolder: o.mediaFolder || '' }); how = 'converted to FCP 7 XML'; }
     } else { r = await US.host.call('nleImport', { path: conv(), name }); how = src.kind === 'xmeml' ? 'FCP 7 XML' : 'converted to FCP 7 XML'; }
     job.check();
-    // markers the editor's own import didn't bring (Resolve 21.2 drops FCPXML's – measured 19 Nov 2026): added from the file
-    let markersAdded = 0;
-    if (tl && tl.markers.length) {
-      try {
-        const have = ((await US.host.call('sequenceInfo', { seqId: r.seqId, clips: false })) || {}).markers || [];
-        const fps = tl.rate.num / tl.rate.den, near = (a, b) => Math.abs(a - b) <= 1.5 / fps;
-        const add = tl.markers.filter(m => !have.some(x => near(Number(x.start), m.at / fps) && String(x.name || '') === String(m.name || '')))
-          .map(m => Object.assign({ start: m.at / fps, name: m.name || '', comment: m.note || '', color: MARKER_INDEX[m.colour] != null ? MARKER_INDEX[m.colour] : 0 }, m.dur ? { end: (m.at + m.dur) / fps } : {}));
-        if (add.length) { await US.host.call('addSequenceMarkers', { seqId: r.seqId, markers: add, where: 'sequence' }); markersAdded = add.length; }
-      } catch (e) { US.log && US.log('warn', 'Markers not added to the new sequence', String(e && e.message || e), 'deliver'); }
-    }
+    const markersAdded = await addMissingMarkers(tl, r.seqId);
     try { await US.host.call('openSequence', { seqId: r.seqId }); } catch (e) { /* made; just not shown */ }
     const st = tl ? N().stats(tl) : null, lost = tl ? N().lostLines(tl) : [];
     return { seqId: r.seqId, name: r.name, clips: r.clips, markersAdded, expected: st ? st.clips : null, markers: st ? st.markers : null, lost, missing, found, how, kind: src.kind,
@@ -241,9 +247,10 @@
         h('div.row', h('div.grow', fileLine), ui.button('Choose file…', { small: true, kind: 'ghost', icon: 'folder', onClick: pick })),
         h('div.row', h('div.grow', mediaLine), ui.button('Media folder…', { small: true, kind: 'ghost', icon: 'folder', onClick: pickMedia })),
         inBtn),
-      inOut);
+      inOut,
+      ...(US.deliverProject ? [US.deliverProject.card()] : []));
     return el;
   }
 
-  US.deliverMove = { pane, plan, sendTo, bringIn, readTimelineFile, translationLines, listFiles, EDITORS };
+  US.deliverMove = { pane, plan, sendTo, bringIn, readTimelineFile, translationLines, listFiles, addMissingMarkers, safeName, lit, EDITORS };
 })();
