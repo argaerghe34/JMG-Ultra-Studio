@@ -20,7 +20,7 @@ strong { font-weight:650; } a { color:var(--accent); }
 table { border-collapse:collapse; width:100%; margin:12px 0; font-size:14px; } th, td { text-align:left; padding:7px 10px; border-bottom:1px solid var(--border); vertical-align:top; } th { color:var(--muted); font-weight:600; }
 footer { color:var(--muted); font-size:13px; text-align:center; padding:20px; }
 </style></head><body>
-<header><div class="wrap"><div class="mark">JU</div><div><h1>JMG Ultra Studio</h1><p>Your editing tools inside Premiere Pro and DaVinci Resolve Studio · version 1.3.46.2</p></div></div></header>
+<header><div class="wrap"><div class="mark">JU</div><div><h1>JMG Ultra Studio</h1><p>Your editing tools inside Premiere Pro and DaVinci Resolve Studio · version 1.3.47</p></div></div></header>
 <nav><a href="#quick-start">Quick start</a><a href="#install-2-minutes-">Install (2 minutes)</a><a href="#in-davinci-resolve-studio">In DaVinci Resolve Studio</a><a href="#how-it-behaves-everywhere">How it behaves everywhere</a><a href="#overnight-prep">Overnight prep</a><a href="#tools">Tools</a><a href="#what-ai-costs-claude-">What AI costs (Claude)</a><a href="#if-something-goes-wrong">If something goes wrong</a><a href="#what-s-new">What's new</a></nav>
 <main><h2 id="quick-start">Quick start</h2>
 <p>JMG Ultra Studio is a panel for Premiere Pro and DaVinci Resolve Studio. It helps you go from interviews and footage to a finished edit. This page gets you going in about five minutes.</p>
@@ -281,6 +281,10 @@ footer { color:var(--muted); font-size:13px; text-align:center; padding:20px; }
 <p>If an export or a Media Encoder step never starts, quit <strong>Adobe Media Encoder</strong> (and Premiere, if it has stopped responding), open Premiere again and retry – Premiere starts a fresh Media Encoder by itself.</p>
 <p>Files live in <code>~/Library/Application Support/JMG Ultra Studio</code> (Mac) or <code>%APPDATA%\JMG Ultra Studio</code> (Windows): settings, analysis cache, logs. Exports go to <code>Documents/JMG Ultra Studio</code>.</p>
 <h2 id="what-s-new">What's new</h2>
+<h3 id="1-3-47">1.3.47</h3>
+<p><strong>Deliver › Other editors › Move the whole project</strong> (Premiere ↔ Resolve), on Mac and Windows. Moves a whole project to the other editor, with every sequence and your bins, not just one sequence at a time.</p>
+<ul><li><strong>Save the whole project</strong> saves every sequence as an XML file into a folder, with a list of every bin and which bin each clip and sequence is in.</li><li>In the other editor, <strong>Rebuild a project saved in …</strong> makes the same bins, imports the media into them (point it at a media folder if the files moved) and brings every sequence into its bin with its markers. <strong>Put it all in one bin named after the project</strong> (on to start with) keeps it apart from what's already there.</li><li>In Resolve each timeline is linked to the clips already in the bins; if Resolve can't link one, that timeline is made again with its own copies of the clips.</li><li>Effects, titles and transitions come across as far as the editor's XML import reads them; each sequence lists what didn't. Titles, mattes, generators, multicam and merged clips have no media file, so they're listed rather than moved. Neither project is saved, and nothing already in the project you rebuild into is changed.</li></ul>
+<p>All 951 unit tests pass. Not yet tried in Premiere or Resolve (end-to-end test 33f-deliver-whole-project is ready), or on Windows.</p>
 <h3 id="1-3-46-2">1.3.46.2</h3>
 <p><strong>Deliver › Other editors: Final Cut Pro links your clips.</strong> Final Cut could refuse to relink a project sent from Premiere ("files are not compatible") when audio channels had been switched off in Premiere, because Premiere's own export then leaves the sound out of every file's description.</p>
 <ul><li>The Final Cut Pro file now describes each clip's media as it really is, read from the file itself (MOV, MP4, WAV and BWF), so Final Cut links clips whose audio channels were switched off in Premiere.</li><li>New <strong>Compatibility mode (Final Cut Pro)</strong> under <strong>More options</strong>, for files Final Cut still won't link.</li></ul>
@@ -514,5 +518,5 @@ footer { color:var(--muted); font-size:13px; text-align:center; padding:20px; }
 <p><strong>Sound Check can fix the loudness:</strong> one press makes a copy at −14 LUFS (or podcast/broadcast) and measures it again. It can also <strong>duck the music under speech</strong> on a copy.</p>
 <p><strong>AI costs up front:</strong> choose Claude Opus, Sonnet or Haiku, see this month's spending, set a monthly limit, and get asked before anything costs more than 25¢. Typical costs for your projects are in the guide.</p>
 <p><strong>Fixed:</strong> your Lumix .MOV files (now read through a quick Media Encoder copy, and the setup check says so), the Gemini key test, Story's AI stopping when Gemini was busy (Google's quicker model now answers instead), the sound check timing, and a Selects run that couldn't be stopped.</p></main>
-<footer>JMG Ultra Studio 1.3.46.2 · works offline · your footage stays on your computer unless you choose otherwise</footer>
+<footer>JMG Ultra Studio 1.3.47 · works offline · your footage stays on your computer unless you choose otherwise</footer>
 </body></html>

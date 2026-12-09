@@ -61,3 +61,8 @@ was editing and is testing it on their own project ("Ask – Jen selects" had ho
 - Send a Premiere sequence whose clips have audio channels switched off to Final Cut Pro through the panel, and check Final Cut relinks every clip; then the same with Compatibility mode on.
 - `node dev/e2e/run.js 33e-deliver-other-editors` in Premiere; Windows and Resolve.
 - Release: https://github.com/argaerghe34/JMG-Ultra-Studio/releases/tag/v1.3.46.2
+
+## 1.3.47 – Deliver › Other editors: Move the whole project
+- `node dev/e2e/run.js 33f-deliver-whole-project` in Premiere, then rebuild the saved folder in Resolve ("JMG Ultra Studio Test" only) and back; check bins, sequences, markers and the "didn't come across" lists.
+- Windows (both editors).
+- Release: https://github.com/argaerghe34/JMG-Ultra-Studio/releases/tag/v1.3.47

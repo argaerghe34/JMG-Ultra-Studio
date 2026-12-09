@@ -1,3 +1,13 @@
+## What's new in 1.3.47
+
+**Deliver › Other editors › Move the whole project** (Premiere ↔ Resolve), on Mac and Windows. Moves a whole project to the other editor, with every sequence and your bins, not just one sequence at a time.
+- **Save the whole project** saves every sequence as an XML file into a folder, with a list of every bin and which bin each clip and sequence is in.
+- In the other editor, **Rebuild a project saved in …** makes the same bins, imports the media into them (point it at a media folder if the files moved) and brings every sequence into its bin with its markers. **Put it all in one bin named after the project** (on to start with) keeps it apart from what's already there.
+- In Resolve each timeline is linked to the clips already in the bins; if Resolve can't link one, that timeline is made again with its own copies of the clips.
+- Effects, titles and transitions come across as far as the editor's XML import reads them; each sequence lists what didn't. Titles, mattes, generators, multicam and merged clips have no media file, so they're listed rather than moved. Neither project is saved, and nothing already in the project you rebuild into is changed.
+
+All 951 unit tests pass. Not yet tried in Premiere or Resolve (end-to-end test 33f-deliver-whole-project is ready), or on Windows.
+
 ## What's new in 1.3.46.2
 
 **Deliver › Other editors: Final Cut Pro links your clips.** Final Cut could refuse to relink a project sent from Premiere ("files are not compatible") when audio channels had been switched off in Premiere, because Premiere's own export then leaves the sound out of every file's description.
