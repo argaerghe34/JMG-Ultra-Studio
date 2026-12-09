@@ -46,4 +46,26 @@
         for (t = 0; t < made.audioTracks.numTracks; t++) clips += made.audioTracks[t].clips.numItems;
         return { seqId: made.sequenceID, name: made.name, clips: clips };
     };
+    /**
+     * The whole project for "Move the whole project": every bin (as a list of names from the top), every clip with its
+     * media file, every sequence with its id, and what has no file (titles, mattes, adjustment layers, multicam and
+     * merged clips). Reads only. -> {name, bins: [[names]], items: [{kind: 'clip'|'sequence'|'other', name, bin, path, seqId, why}]}
+     */
+    fn.projectTree = function () {
+        var P = U.project(), bins = [], items = [], seqOf = {}, seqs = P.sequences, i;
+        for (i = 0; i < seqs.numSequences; i++) { try { seqOf[seqs[i].projectItem.nodeId] = seqs[i].sequenceID; } catch (e) { } }
+        function is(c, m) { try { return !!c[m](); } catch (e) { return false; } }
+        function walk(item, parts) {
+            for (var k = 0; k < item.children.numItems; k++) {
+                var c = item.children[k], name = String(c.name);
+                if (c.type === 2) { var p = parts.concat([name]); bins.push(p); walk(c, p); continue; }
+                if (is(c, 'isSequence')) { items.push({ kind: 'sequence', name: name, bin: parts, seqId: seqOf[c.nodeId] || '' }); continue; }
+                var mp = ''; try { mp = String(c.getMediaPath() || ''); } catch (e) { }
+                var why = is(c, 'isMulticamClip') ? 'multicam clip' : is(c, 'isMergedClip') ? 'merged clip' : !mp ? 'no media file (title, matte, adjustment layer…)' : '';
+                items.push(why ? { kind: 'other', name: name, bin: parts, why: why } : { kind: 'clip', name: name, bin: parts, path: mp });
+            }
+        }
+        walk(P.rootItem, []);
+        return { name: String(P.name).replace(/\.prproj$/i, ''), bins: bins, items: items };
+    };
 })(UStudio);
