@@ -12,8 +12,12 @@ try {
   for (const n of [SRC, OUT]) { const old = await T.seqByName(n); if (old) await US.host.call('deleteSequence', { seqId: old.id }); }
   const src = await US.host.call('newSequence', { name: SRC, binPath: BIN, likeId: ruth.id }); made.push(src.id);
   await US.host.call('placeClips', { seqId: src.id, cursor: 0, clips: [{ id: ruth.id, in: 0, out: 60 }] });
-  // the concert picture only, over the interview from 20 to 40 s (its sound left out)
-  await US.host.call('placeClips', { seqId: src.id, clips: [{ id: cam.id, in: 5, out: 25, at: 20, v: 0, a: 0, video: true, audio: false }] });
+  // the concert picture only, over the interview from 20 to 40 s (its sound left out). The sound tracks are locked
+  // while it is laid: placeClips lays both halves and takes the unwanted one away, which leaves a hole in the sound
+  // that was there (seen in Premiere 2027 on 14 Dec 2026 – the review's ST1)
+  const lockSound = on => US.host.rawEval('(function(){ var ss=app.project.sequences; for (var i=0;i<ss.numSequences;i++) if (ss[i].sequenceID==' + JSON.stringify(src.id) + ') { var t=ss[i].audioTracks; for (var k=0;k<t.numTracks;k++) t[k].setLocked(' + (on ? 1 : 0) + '); return "ok"; } })()');
+  await lockSound(true);
+  try { await US.host.call('placeClips', { seqId: src.id, clips: [{ id: cam.id, in: 5, out: 25, at: 20, v: 0, a: 0, video: true, audio: false }] }); } finally { await lockSound(false); }
   const s0 = await US.host.call('sequenceInfo', { seqId: src.id });
   T.assert(s0.video[0].clips.length === 3 && s0.audio[0].clips.length === 1, `the cut: 3 picture clips over 1 sound clip (${s0.video[0].clips.length}, ${s0.audio[0].clips.length})`);
 

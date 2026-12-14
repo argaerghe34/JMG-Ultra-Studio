@@ -48,21 +48,36 @@ Accessibility). Still to run:
 - Release: https://github.com/argaerghe34/JMG-Ultra-Studio/releases/tag/v1.3.46
 
 ## 1.3.46.1 – Story/Ask: building from a cut with split edits
-Built and installed on 3 Dec 2026 with the unit tests passing (stand-in Premiere); **not run in Premiere** – the user
-was editing and is testing it on their own project ("Ask – Jen selects" had holes in V1 and A1).
-- **Premiere, Mac:** `node dev/e2e/run.js 66b-story-split-edit` (and `66-story-layers-frames` again). Record `oneHalf`
-  in the result: 0 means Premiere leaves locked tracks alone while laying a half (the lock does the job); more than 0
-  means it ignores locks and the one-half subclips did it. Watch for tracks left locked.
-- **Premiere, Windows:** the same.
+- ✅ **Premiere, Mac – passed 14 Dec 2026:** `66b-story-split-edit` (every line has picture and sound end to end, no gaps;
+  `oneHalf` 0 – Premiere 2027 leaves locked tracks alone while it lays a half, so the lock does the job) and
+  `66-story-layers-frames` again. The test's own set-up had to be fixed first: laying the picture-only clip cut a hole in
+  the sound under it (the review's ST1), so the sound tracks are now locked while it is laid.
+- **Premiere, Windows:** `node dev/e2e/run.js 66b-story-split-edit` and `66-story-layers-frames`. Watch for tracks left locked.
 - Resolve: not affected (it lays picture and sound separately) – nothing to run.
 - Release: https://github.com/argaerghe34/JMG-Ultra-Studio/releases/tag/v1.3.46.1
 
 ## 1.3.46.2 – Deliver › Other editors: Final Cut Pro compatibility
-- Send a Premiere sequence whose clips have audio channels switched off to Final Cut Pro through the panel, and check Final Cut relinks every clip; then the same with Compatibility mode on.
-- `node dev/e2e/run.js 33e-deliver-other-editors` in Premiere; Windows and Resolve.
+- ✅ **Premiere, Mac – passed 14 Dec 2026:** `33e-deliver-other-editors` (out to Final Cut Pro, Premiere and Resolve, with
+  EDL and OTIO, and back in from each: 2 clips and 2 markers every time, nothing lost).
+- Still to do by hand: send a Premiere sequence whose clips have audio channels switched off to Final Cut Pro through the
+  panel, and check Final Cut relinks every clip; then the same with Compatibility mode on.
+- `node dev/e2e/run.js 33e-deliver-other-editors` on Windows, and `--resolve` in Resolve.
 - Release: https://github.com/argaerghe34/JMG-Ultra-Studio/releases/tag/v1.3.46.2
 
 ## 1.3.47 – Deliver › Other editors: Move the whole project
-- `node dev/e2e/run.js 33f-deliver-whole-project` in Premiere, then rebuild the saved folder in Resolve ("JMG Ultra Studio Test" only) and back; check bins, sequences, markers and the "didn't come across" lists.
+- **Premiere, Mac – part passed 14 Dec 2026:** with the project tree cut down to the bin "Test – E2E", 23 sequences were
+  saved and rebuilt with their bins and markers (the test's sequence was empty – fixed). The full
+  `node dev/e2e/run.js 33f-deliver-whole-project` did NOT finish: the test project has 380 sequences, and with the Mac's
+  screen locked Premiere stalled after 116 (it leaves a progress window up for every export). Run it again with the screen
+  unlocked – or better, make the test cut the tree down itself (the review's TE14).
+- Then rebuild the saved folder in Resolve ("JMG Ultra Studio Test" only) and back; check bins, sequences, markers and
+  the "didn't come across" lists.
 - Windows (both editors).
 - Release: https://github.com/argaerghe34/JMG-Ultra-Studio/releases/tag/v1.3.47
+
+## 14 Dec 2026 – what a locked screen stopped
+The evening run found the Mac's screen locked. Premiere's scripted tests ran (on the test project); Resolve could not be
+driven at all (it opens on its Project Manager with a Software Update box in front, and its menus are greyed until both
+are clicked). Still owed in Resolve, with the screen unlocked: everything marked Resolve above, plus the review's PA1,
+PA2, PA3 and CU4 (`dev/reviews/`, kept on the Mac only). Resolve on the Mac also still has 1.3.39 installed – install
+the current Resolve package before testing there.

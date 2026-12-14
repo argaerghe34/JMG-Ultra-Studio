@@ -5,6 +5,7 @@
 const fs = require('fs'), path = require('path');
 const [c1] = await T.importOnce([T.media('concert', 'C001_sharp_static.mp4')], 'Test – E2E');
 const seq = await T.freshSequence('E2E Whole project', c1.id, 'Test – E2E');
+await US.host.call('placeClips', { seqId: seq.id, clips: [{ id: c1.id, in: 1, out: 4 }] });   // a new sequence is empty (found in Premiere, 14 Dec 2026)
 await US.host.call('addSequenceMarkers', { seqId: seq.id, markers: [{ start: 1, name: 'Whole' }] });
 const keep = new Set((await US.host.call('listSequences')).map(s => s.id));
 const tree = await US.host.call('projectTree', {});
