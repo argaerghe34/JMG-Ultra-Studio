@@ -55,3 +55,35 @@ test('“keep the best takes”: unchosen takes cut from a copy (last first), a 
     assert.ok(/3 takes cut/.test(done.summary), done.summary);
   } finally { US.host.call = was.call; US.ctx = was.ctx; US.story = was.story; US.ai = was.ai; US.refreshContext = was.refresh; }
 });
+
+test('“keep the best takes”: stops when the sequence changed since the takes were found (CU1); a cut that fails deletes the half-cut copy (CU10); Resolve cuts in one call (CU4)', async () => {
+  const was = { call: US.host.call, ctx: US.ctx, story: US.story, ai: US.ai, refresh: US.refreshContext, is: US.app.is };
+  let calls = [], dur = 30, failCut = false;
+  US.host.call = async (fn, a) => {
+    calls.push([fn, a]);
+    if (fn === 'sequenceInfo') return { duration: dur, video: [], audio: [] };
+    if (fn === 'lockedTracksWithClips') return [];
+    if (fn === 'cloneSequence') return { id: 'c', name: a.name };
+    if (fn === 'extractRanges') { if (failCut) throw new US.UserError('HOST_SCRIPT', { title: 'Premiere didn’t make a cut where expected.' }); return { removed: 1, duration: 10 }; }
+    return true;
+  };
+  US.ctx = { project: { name: 'P' }, sequence: { id: 's', name: 'Bakery', duration: 30, fps: 25 } };
+  US.refreshContext = async () => {};
+  US.story = { timelineTranscript: async () => { dur++; return { result: { entries: ENTRIES } }; }, namesFor: () => new Map() };   // edited while reading
+  US.ai = { available: () => false };
+  const job = { set() { return job; }, progress() {}, check() {} };
+  try {
+    await assert.rejects(US.actions.get('takes.cut').run({ script: '' }, job), e => e.code === 'BAD_INPUT' && /changed since/.test(e.title) && /Find the takes/.test(e.action));
+    assert.ok(!calls.some(c => c[0] === 'cloneSequence'), 'no copy made');
+    US.story.timelineTranscript = async () => ({ result: { entries: ENTRIES } });
+    calls = []; failCut = true;
+    await assert.rejects(US.actions.get('takes.cut').run({ script: '' }, job), e => /was deleted/.test(e.action));
+    assert.ok(calls.some(c => c[0] === 'deleteSequence' && c[1].seqId === 'c'));
+    calls = []; failCut = false; US.app.is = w => w === 'resolve';
+    const many = { sets: [], fp: null };
+    const items = Array.from({ length: 25 }, (_, i) => ({ on: true, start: i * 2, end: i * 2 + 1 }));
+    // 25 separate cuts: one call in Resolve
+    await US.takeSets.cutCopy({ id: 's', name: 'Bakery' }, many, items, job);
+    assert.strictEqual(calls.filter(c => c[0] === 'extractRanges').length, 1);
+  } finally { US.host.call = was.call; US.ctx = was.ctx; US.story = was.story; US.ai = was.ai; US.refreshContext = was.refresh; US.app.is = was.is; }
+});

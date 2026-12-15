@@ -211,7 +211,7 @@
   }
 
   US.tools.register({
-    id: 'binexport', name: 'Export from Bin', short: 'Bin export', icon: 'folder', group: 'finish', order: 46,
+    id: 'binexport', name: 'Export from Bin', short: 'Clips to folder', icon: 'folder', group: 'finish', order: 46,
     blurb: 'Every clip in a bin to a folder at once – copies of the original files, or rendered (In to Out, with handles).',
     hostFns: ['listBins', 'bexRead', 'bexQueueRange', 'encoderPresets', 'deliverPresets', 'encoderListen', 'queueItemExport', 'startEncoderBatch', 'listSequences', 'presetExtension'],
     tour: [
@@ -354,7 +354,7 @@
         o.binId = one[0].id;
       }
       const prep = await prepare(o);
-      if (!prep.plan.items.length) throw new US.UserError('NOTHING_FOUND', { title: 'None of the clips can be ' + (prep.mode === 'copy' ? 'copied.' : 'exported.'), detail: prep.plan.skipped.map(s => `${s.name}: ${s.why}`).join('\n') });
+      if (!prep.plan.items.length) throw new US.UserError('NOTHING_FOUND', { title: 'None of the clips can be ' + (prep.mode === 'copy' ? 'copied.' : 'exported.'), action: 'Press Details to see why each clip was left out.', detail: prep.plan.skipped.map(s => `${s.name}: ${s.why}`).join('\n') });
       if (prep.mode === 'copy') { const free = freeSpace(o.folder); if (free != null && free < prep.plan.bytes * 1.01) throw new US.UserError('DISK', { title: `There isn’t room: ${US.fmtBytes(prep.plan.bytes)} to copy and ${US.fmtBytes(free)} free.`, action: 'Free some space or choose another folder.' }); }
       const r = await run(prep, o, job);
       return { summary: r.summary, dir: r.dir };

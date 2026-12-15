@@ -301,7 +301,8 @@
     try { await US.host.call('colourPreviewCleanup'); } catch (e) { return; }    // keep the stills if the bin is still there
     try { for (const f of fs.readdirSync(stillsDir())) fs.unlinkSync(path.join(stillsDir(), f)); } catch (e) { /* none */ }
   }
-  US.bus.on('ready', () => setTimeout(cleanupPreview, 3000));
+  // Premiere only: Resolve has no colourPreviewCleanup command (the call would only fail quietly at every start)
+  US.bus.on('ready', () => { if (!(US.app && US.app.is && US.app.is('resolve'))) setTimeout(cleanupPreview, 3000); });
 
   /* ---------- the frame under the playhead, taken automatically from your own sequence ---------- */
   // No preview sequence: Premiere exports the frame you're looking at (with any grade already on it), and every

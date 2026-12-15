@@ -1,6 +1,6 @@
 # JMG Ultra Studio – notes for Claude
 
-A panel for Premiere Pro (CEP) and DaVinci Resolve Studio (Workflow Integration plugin), on Mac and Windows. How the code fits together and the house rules: `dev/CONVENTIONS.md`. The Resolve version: `dev/RESOLVE.md`. History and decisions: `dev/WEEKEND.md`.
+A panel for Premiere Pro (CEP) and DaVinci Resolve Studio (Workflow Integration plugin), on Mac and Windows. How the code fits together and the house rules: `dev/CONVENTIONS.md`. The Resolve version: `dev/RESOLVE.md`. History and decisions: `dev/archive/WEEKEND.md`.
 
 ## All versions move together (the user asked for this, 28 Oct 2026)
 Every change lands in **all versions at once**: Premiere on Mac and Windows, and Resolve on Mac and Windows. One

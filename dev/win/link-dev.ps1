@@ -1,6 +1,7 @@
 # Development only (Windows): points Premiere at this source folder (instead of an installed copy) and installs the
 # dev helper that opens the panel on launch, so dev\win\restart-premiere.ps1, dev\e2e and dev\cep.js work.
 # Windows version of dev/link-dev.sh. Junctions need no admin rights. Undo with dev\win\unlink-dev.ps1.
+# While linked, 'Install on Windows.bat' refuses to run (it would overwrite this folder): unlink first.
 # Usage: powershell -ExecutionPolicy Bypass -File dev\win\link-dev.ps1
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
@@ -24,7 +25,11 @@ foreach ($pair in @(@('JMGUltraStudio', $root), @('JMGUltraStudioDevHelper', (Jo
   if (Test-Junction $link) { (Get-Item $link -Force).Delete() }
   New-Item -ItemType Junction -Path $link -Target $pair[1] | Out-Null
 }
-# Premiere only loads extensions that aren't from the Adobe marketplace when this switch is on (the installer sets it too)
-$off = 9..14 | Where-Object { (Get-ItemProperty "HKCU:\Software\Adobe\CSXS.$_" -ErrorAction SilentlyContinue).PlayerDebugMode -ne '1' }
-if ($off) { Write-Output "PlayerDebugMode is off for CSXS $($off -join ', '): run 'Install on Windows.bat' once (it turns it on), then run this again."; exit 1 }
+# Premiere only loads extensions that aren't from the Adobe marketplace when this switch is on (the installer sets it
+# too, but the installer now refuses to run over this link, so it's set here)
+foreach ($v in 9..14) {
+  $key = "HKCU:\Software\Adobe\CSXS.$v"
+  if (-not (Test-Path $key)) { New-Item -Path $key -Force | Out-Null }
+  Set-ItemProperty -Path $key -Name PlayerDebugMode -Value '1' -Type String
+}
 Write-Output "Linked for development (debug port 8890, helper 8891). Restart Premiere to pick it up."

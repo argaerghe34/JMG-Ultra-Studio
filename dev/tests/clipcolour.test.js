@@ -110,3 +110,18 @@ test('Resolve: the selected timeline clips take the colour, “none” clears it
   assert.strictEqual((await C.apply('next', deps)).colour.name, 'Lime');
 });
 // the card itself is rendered by ui-smoke (jsdom): 16 colours and “A different colour” in Markers
+
+test('Windows: the read script reports each label’s tick; when none is ticked “a different colour” says it went on from the last one; Windows wording for errors', async () => {
+  const w = C.winScript('read');
+  assert.ok(/TogglePattern/.test(w) && /\(Mark \$it\)/.test(w), 'the third column is the tick');
+  US.settings.set('clipColour.last', 4);
+  const P = premiere({ checked: -1 }); P.deps.win = true;
+  const r = await C.apply('next', P.deps);
+  assert.ok(r.guessed && /didn’t say which colour/.test(r.summary));
+  const Q = premiere({ checked: 7 }); Q.deps.win = true;
+  const q = await C.apply('next', Q.deps);
+  assert.ok(!q.guessed && Q.log[2] === 'click 8');
+  const t = C.menuError(Object.assign(new Error('timeout'), { killed: true }), true);
+  assert.ok(!/macOS/.test(t.title + t.action), t.title);
+  assert.ok(/macOS/.test(C.menuError(Object.assign(new Error('timeout'), { killed: true }), false).title));
+});

@@ -173,7 +173,9 @@
   async function sentenceEnds(target, job) {
     try { const tl = await US.story.timelineTranscript(job, { seqId: target.id }); return tl.result.entries.filter(e => /[.!?]["”’]?$/.test(String(e.text).trim())).map(e => e.end); } catch (e) { return []; }
   }
-  async function makeCopy(target, setup, segs, job) {
+  /** fp: what the sequence looked like when the mics were heard (kit.fingerprint) – stops if it was edited since (CU1) */
+  async function makeCopy(target, setup, segs, job, fp = null) {
+    await kit().checkSame(fp, target, 'Listen to the mics');
     const locked = await US.host.call('lockedTracksWithClips', { seqId: target.id });
     if (locked.length) throw new US.UserError('BAD_INPUT', { title: `Some tracks are locked (${locked.join(', ')}).`, action: 'Unlock them in the Timeline, then try again.' });
     job.set({ who: 'premiere', msg: 'Making a copy of the sequence' });
@@ -209,7 +211,7 @@
     hostFns: ['sequenceInfo', 'renderAudio', 'cloneSequence', 'podSwitch', 'lockedTracksWithClips', 'openSequence', 'setPlayhead'],
     create() {
       const v = ui.toolView({ icon: 'cameras', title: 'Podcast', blurb: 'For a synced podcast sequence: the cameras stacked on video tracks, each person’s mic on its own audio track. Say whose mic is whose and what each camera shows, and Ultra Studio cuts to whoever is speaking – holding shots long enough, ignoring “mm-hm”s, going wide when people talk over each other, and cutting to a listener now and then. Every switch is listed for you to check, and the copy keeps every camera, so you can change any shot by switching a piece on or off.' });
-      let target = null, info = null, setup = null, envs = null, runs = null, bounds = [], segs = [], items = [];
+      let target = null, info = null, setup = null, envs = null, runs = null, bounds = [], segs = [], items = [], heardFp = null;
       const rules = Object.assign({}, RULES, US.settings.get('podcast.rules', {}));
       const saveRules = () => US.settings.set('podcast.rules', rules);
       const picker = ui.sourcePicker({ modes: ['sequence'], kinds: ['audio'], label: 'Sequence', onChange: () => { target = null; envs = null; draw(); } });
@@ -269,6 +271,7 @@
       const listenBtn = ui.actionButton('Listen to the mics', () => US.jobs.run({ title: 'Listening to each mic', tool: 'podcast' }, async job => {
         if (!setup || setup.mics.length < 2) throw new US.UserError('BAD_INPUT', { title: 'Name at least two mics first.' });
         if (!setup.cameras.length) throw new US.UserError('BAD_INPUT', { title: 'Say what at least one camera shows.' });
+        heardFp = await kit().fingerprint(target.id).catch(() => null);
         envs = await listen(target, setup.mics, job);
         bounds = await sentenceEnds(target, job);
         recompute();
@@ -295,7 +298,7 @@
           ui.stats(ui.stat(String(st.shots), 'shots'), ui.stat(US.fmtDur(st.average, true), 'average shot'), ui.stat(US.fmtDur(target.duration), 'long')),
           h('div.field-label', 'Every switch – untick one to stay on the shot before'),
           ui.reviewList({ items, kinds: { speaker: 'Speaker changes', wide: 'Wides', reaction: 'Reactions' }, onJump: x => kit().goTo(target, Math.max(0, x.start - 2)), onChange: () => { const f = applyTicks(segs, items); tl.draw({ duration: target.duration, regions: f.map(s => ({ start: s.start, end: s.end, color: colour(s.camera), alpha: 0.55, label: camName(s.camera) })) }); } }),
-          ui.actionButton('Make the switched copy', () => US.jobs.run({ title: 'Switching the cameras', tool: 'podcast' }, job => makeCopy(target, setup, applyTicks(segs, items), job)), { icon: 'cameras' })));
+          ui.actionButton('Make the switched copy', () => US.jobs.run({ title: 'Switching the cameras', tool: 'podcast' }, job => makeCopy(target, setup, applyTicks(segs, items), job, heardFp)), { icon: 'cameras' })));
       }
       v.body.append(ui.card(picker.el, readBtn), setupBox, rulesBox, ui.card(listenBtn, h('div.field-hint', 'Premiere renders each mic on its own (the others muted for a moment, then put back) and Ultra Studio measures them here – nothing leaves the computer. Changing a rule redraws the edit straight away.')), out);
       return { el: v.el, onShow() { picker.refresh(); } };

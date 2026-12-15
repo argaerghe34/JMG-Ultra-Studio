@@ -19,7 +19,8 @@
   const RES = () => !!(US.app && US.app.is && US.app.is('resolve'));
   const E = () => US.editAsk;
   const clip = (s, n) => { s = String(s == null ? '' : s); return s.length > n ? s.slice(0, n) + '…' : s; };
-  const fmtT = s => { s = Math.max(0, +s || 0); const m = Math.floor(s / 60), ss = Math.round(s - m * 60); return `${m}:${ss < 10 ? '0' : ''}${ss}`; };
+  // whole seconds first, so 59.6 s reads 1:00 (not 0:60)
+  const fmtT = s => { s = Math.round(Math.max(0, +s || 0)); const m = Math.floor(s / 60), ss = s - m * 60; return `${m}:${ss < 10 ? '0' : ''}${ss}`; };
   const cancelled = e => e instanceof US.UserError && (e.code === 'CANCELLED' || e.code === 'STOPPED');
   const explain = e => (US.errors && US.errors.explain ? US.errors.explain(e) : { title: String((e && e.message) || e), action: '' });
 

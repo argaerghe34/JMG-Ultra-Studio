@@ -18,6 +18,7 @@
     return out;
   }
   const isGuide = c => /^Ultra (Guide|Letterbox)/.test(c.name || ''); // overlays: never count as picture
+  const SEE_THROUGH = /\.(png|psd|tiff?|gif|webp|exr|tga|ai)$/i;    // stills that may be mostly see-through (titles, logos)
   const isHiddenGuide = c => /^Ultra Guide/.test(c.name || '');        // guides must be off for export
 
   /** The checks. seq = sequenceInfo(). Returns [{sev, kind, t, end, track, text, fix}] */
@@ -29,23 +30,43 @@
     seq.audio.forEach(tr => tr.clips.forEach(c => aClips.push(Object.assign({ track: 'A' + (tr.index + 1), muted: tr.muted }, c))));
     if (!vClips.length && !aClips.length) { add('error', 'empty', 0, 'The sequence is empty.', 'Add clips before exporting.'); return issues; }
 
-    // 1. black gaps: nowhere on any visible video track has an enabled clip
-    const vis = vClips.filter(c => !c.disabled && !c.muted && !isGuide(c));
-    for (const [a, b] of holes(union(vis.map(c => [c.start, c.end])), 0, D, fr * 0.5))
-      add('error', 'gap', a, `Black gap of ${fmtLen(b - a, fr)}`, b - a < fr * 3 ? 'Probably a leftover from trimming: close it up (select the gap, press Delete).' : 'Close the gap or put something there.', { end: b });
+    // clips that don't render (switched off, or on a hidden track) are only mentioned, never 'Fix before export'
+    const live = c => !c.disabled && !c.muted;
+    const offNote = c => (c.muted ? ' (on a hidden track)' : ' (switched off)');
+    // 1. black gaps: nowhere on any visible video track has an enabled clip of real picture. Adjustment layers are
+    // never picture; titles, graphics, generators and see-through stills (no file, or PNG/PSD/TIFF…) only might be
+    // (the sequenceInfo `kind`, when the host gives one, says which is which).
+    const vis = vClips.filter(c => live(c) && !isGuide(c));
+    const adj = c => c.kind === 'adjustment';
+    const overlay = c => !adj(c) && (c.kind ? /^(graphic|generator|title|text)$/.test(c.kind) : (!c.isSequence && !c.path) || SEE_THROUGH.test(c.path || ''));
+    const real = vis.filter(c => !adj(c) && !overlay(c)), over = union(vis.filter(overlay).map(c => [c.start, c.end]));
+    for (const [a, b] of holes(union(real.map(c => [c.start, c.end])), 0, D, fr * 0.5)) {
+      const black = holes(over, a, b, fr * 0.5);
+      for (const [x, y] of black)
+        add('error', 'gap', x, `Black gap of ${fmtLen(y - x, fr)}`, y - x < fr * 3 ? 'Probably a leftover from trimming: close it up (select the gap, press Delete).' : 'Close the gap or put something there.', { end: y });
+      const blackLen = black.reduce((n, [x, y]) => n + y - x, 0);
+      if (b - a - blackLen >= fr * 0.5) add('warn', 'gap', a, `Only a title or graphic over ${fmtLen(b - a, fr)} with no footage underneath`, 'Fine if it’s a title card; otherwise there may be black behind it.', { end: b });
+    }
     // 2. flash frames
-    for (const c of vClips) if (!isGuide(c) && c.end - c.start < fr * 2.5) add('error', 'flash', c.start, `Flash frame on ${c.track}: “${c.name}” is only ${fmtLen(c.end - c.start, fr)} long`, 'Delete it or trim the neighbours over it.', { end: c.end, track: c.track });
+    for (const c of vClips) if (!isGuide(c) && c.end - c.start < fr * 2.5) {
+      if (live(c)) add('error', 'flash', c.start, `Flash frame on ${c.track}: “${c.name}” is only ${fmtLen(c.end - c.start, fr)} long`, 'Delete it or trim the neighbours over it.', { end: c.end, track: c.track });
+      else if (c.muted) add('info', 'flash', c.start, `Short clip on ${c.track}${offNote(c)}: “${c.name}” is ${fmtLen(c.end - c.start, fr)} long`, 'It won’t export; just so you know if you show the track again.', { end: c.end, track: c.track });
+    }
     // 3. offline media
     const seenOffline = new Set();
-    for (const c of vClips.concat(aClips)) if (c.offline && !seenOffline.has(c.itemId + c.start)) { seenOffline.add(c.itemId + c.start); add('error', 'offline', c.start, `Media offline on ${c.track}: “${c.name}”`, 'Reconnect the drive or relink the file (right-click › Link Media).', { end: c.end, track: c.track }); }
+    for (const c of vClips.concat(aClips)) if (c.offline && !seenOffline.has(c.itemId + c.start)) {
+      seenOffline.add(c.itemId + c.start);
+      if (live(c)) add('error', 'offline', c.start, `Media offline on ${c.track}: “${c.name}”`, 'Reconnect the drive or relink the file (right-click › Link Media).', { end: c.end, track: c.track });
+      else add('info', 'offline', c.start, `Media offline on ${c.track}${offNote(c)}: “${c.name}”`, 'It won’t export. Relink it only if you need it again.', { end: c.end, track: c.track });
+    }
     // 4. guides still showing
     const guideTracks = seq.video.filter(tr => tr.clips.some(isHiddenGuide));
-    for (const tr of guideTracks) if (!tr.muted) add('error', 'guide', 0, `Safe Zones guide is still showing on V${tr.index + 1}`, 'Press “Hide for export” in Safe Zones (it would be burned into the export).', { track: 'V' + (tr.index + 1) });
+    for (const tr of guideTracks) if (!tr.muted && tr.clips.some(c => isHiddenGuide(c) && !c.disabled)) add('error', 'guide', 0, `Safe Zones guide is still showing on V${tr.index + 1}`, 'Press “Hide for export” in Safe Zones (it would be burned into the export).', { track: 'V' + (tr.index + 1) });
     // 5. disabled clips
     for (const c of vClips.concat(aClips)) if (c.disabled && !isGuide(c)) add('warn', 'disabled', c.start, `“${c.name}” on ${c.track} is switched off`, 'It won’t export. Right-click › Enable if you want it.', { end: c.end, track: c.track });
     // 6. repeated shots (same source moment used twice)
     const bySrc = {};
-    for (const c of vClips) { if (isGuide(c) || c.isSequence || STILL.test(c.path || '') || !c.itemId) continue; (bySrc[c.itemId] = bySrc[c.itemId] || []).push(c); }
+    for (const c of vClips) { if (isGuide(c) || !live(c) || c.isSequence || STILL.test(c.path || '') || !c.itemId) continue; (bySrc[c.itemId] = bySrc[c.itemId] || []).push(c); }
     for (const list of Object.values(bySrc)) {
       for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) {
         const a = list[i], b = list[j], ov = Math.min(a.out, b.out) - Math.max(a.in, b.in);
@@ -60,7 +81,9 @@
     const audible = aClips.filter(c => !c.disabled && !c.muted);
     if (audible.length) for (const [a, b] of holes(union(audible.map(c => [c.start, c.end])), 0, D, o.audioGap)) add(a < fr || b > D - fr ? 'info' : 'warn', 'silence', a, `No sound for ${fmtLen(b - a, fr)}`, 'Fine if intended (a pause or fade); otherwise add room tone or music.', { end: b });
     // 10. open notes (red markers or TODO / FIX)
-    for (const m of seq.markers) if (m.color === 1 || /^(todo|fix|change|note)\b/i.test(m.name || '') || /^(todo|fix)\b/i.test(m.comment || '')) add('warn', 'note', m.start, `Open note: ${m.name || m.comment || 'red marker'}`, 'Deal with it, then delete or recolour the marker.', { end: m.end });
+    // Final Check's own markers ('Check: …', added with “Add markers for these”) are not the editor's notes
+    const own = new Set(o.ownMarkers || []);
+    for (const m of seq.markers) if (!own.has(m.guid) && !/^Check: /.test(m.name || '') && (m.color === 1 || /^(todo|fix|change|note)\b/i.test(m.name || '') || /^(todo|fix)\b/i.test(m.comment || ''))) add('warn', 'note', m.start, `Open note: ${m.name || m.comment || 'red marker'}`, 'Deal with it, then delete or recolour the marker.', { end: m.end });
     // 11. locked tracks (tools that cut can't change them)
     for (const tr of seq.video.concat(seq.audio)) if (tr.locked) add('info', 'locked', 0, `${tr.name} is locked`, 'Unlock it if you meant to edit it.');
     return issues.sort((a, b) => ['error', 'warn', 'info'].indexOf(a.sev) - ['error', 'warn', 'info'].indexOf(b.sev) || a.t - b.t);
@@ -120,7 +143,9 @@
     job.set({ who: 'premiere', msg: 'Reading the sequence' });
     const seq = await US.host.call('sequenceInfo', { seqId: id });
     job.set({ who: 'studio', msg: 'Checking' }).progress(0.6);
-    const issues = scan(seq, opts());
+    let ownMarkers = [];
+    try { ownMarkers = (US.projectStore(US.ctx.project && US.ctx.project.path).get('checkMarkers', {}) || {})[id] || []; } catch (e) { /* no project store: the 'Check: ' names still tell */ }
+    const issues = scan(seq, Object.assign(opts(), { ownMarkers }));
     const n = s => issues.filter(i => i.sev === s).length;
     return { seq, issues, summary: issues.length ? `${n('error')} to fix, ${n('warn')} to look at, ${n('info')} for info` : 'No problems found' };
   }

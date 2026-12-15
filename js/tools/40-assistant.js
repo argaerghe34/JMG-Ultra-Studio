@@ -278,18 +278,27 @@
     const followBar = h('div.chat-follow.hidden');
     const hhmm = at => { try { return new Date(at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }); } catch (e) { return ''; } };
     const countdown = ms => { ms = Math.max(0, ms); const s0 = Math.round(ms / 1000), hh = Math.floor(s0 / 3600), mm = Math.floor((s0 % 3600) / 60), ss = s0 % 60; return hh ? `${hh} h ${mm} min` : mm ? `${mm} min ${ss < 10 ? '0' : ''}${ss} s` : `${ss} s`; };
+    // The rows are rebuilt only when the list of follow-ups changes; the countdowns tick in place, so a click on
+    // Cancel is never lost to a redraw between mouse-down and mouse-up.
+    let followSig = null, followFor = null;
+    const clocks = new Map();   // follow-up id -> its countdown span
+    const followClock = f => (f.state === 'running' ? 'Now' : `Back in ${countdown(f.at - C.clock.now())}`);
     function drawFollow() {
       const fs2 = cur ? (cur.followups || []).filter(f => f.state === 'pending' || f.state === 'due' || f.state === 'running') : [];
+      const sig = fs2.map(f => `${f.id}:${f.state}:${f.at}:${f.text}`).join('|');
+      if (followFor === cur && followSig === sig) { for (const f of fs2) { const el = clocks.get(f.id); if (el) el.textContent = followClock(f); } return; }
+      followFor = cur; followSig = sig; clocks.clear();
       US.clear(followBar);
       followBar.classList.toggle('hidden', !fs2.length);
       for (const f of fs2) {
         if (f.state === 'due') followBar.appendChild(h('div.chat-follow-row.due', h('span.grow', h('b', `Was due at ${hhmm(f.at)}, while the panel was closed: `), US.say(f.text)),
           ui.button('Run it now', { small: true, kind: 'primary', onClick: () => { C.runFollowUp(cur, f.id); drawFollow(); keep(); } }), ui.button('Skip', { small: true, kind: 'ghost', onClick: () => { C.cancelFollowUp(cur, f.id); drawFollow(); keep(); } })));
-        else followBar.appendChild(h('div.chat-follow-row', h('span.chat-follow-clock', f.state === 'running' ? 'Now' : `Back in ${countdown(f.at - C.clock.now())}`), h('span.grow.chat-follow-text', { title: `${f.text}\n\n${C.aloneLine({ spend: +set('riskSpend', 1) || 1 }, cur)}` }, US.say(f.text)),
+        else followBar.appendChild(h('div.chat-follow-row', (() => { const k = h('span.chat-follow-clock', followClock(f)); clocks.set(f.id, k); return k; })(), h('span.grow.chat-follow-text', { title: `${f.text}\n\n${C.aloneLine({ spend: +set('riskSpend', 1) || 1 }, cur)}` }, US.say(f.text)),
           f.state === 'running' ? null : ui.button('Cancel', { small: true, kind: 'ghost', title: 'Don’t come back to this', onClick: () => { C.cancelFollowUp(cur, f.id); drawFollow(); keep(); } })));
       }
     }
-    setInterval(() => { if (cur && (cur.followups || []).some(f => f.state === 'pending') && followBar.isConnected) drawFollow(); }, 1000);
+    // ticks only while Ask is on screen (offsetParent is null when its tab is hidden)
+    setInterval(() => { if (cur && (cur.followups || []).some(f => f.state === 'pending') && followBar.isConnected && followBar.offsetParent !== null) drawFollow(); }, 1000);
     /* the Ask button on the rail: a ring while any chat works, a dot when one finished while you were elsewhere */
     const railBtn = () => { try { return document.querySelector(TOOL === 'assistant' ? '.rail-ask, .rail-btn[data-id="assistant"]' : `.rail-btn[data-id="${TOOL}"]`); } catch (e) { return null; } };
     const away = () => !head.isConnected || head.offsetParent === null;
@@ -660,7 +669,7 @@
     }
     function showRecipes(c) {
       const rows = US.recipes.list().map(r => h('div.list-row',
-        h('div.list-main', h('div.list-title', r.name, r.starter ? ui.pill('starter', 'var(--text-2)') : null), h('div.list-sub', US.recipes.describe(r))),
+        h('div.list-main', h('div.list-title', r.name, r.starter ? ui.pill('starter', 'var(--text-2)') : null, r.missing ? ui.pill(`step ${r.missing[0] + 1} can’t run here`, 'var(--warn)') : null), h('div.list-sub', US.recipes.describe(r))),
         h('div.songs-actions',
           ui.button('Run', { small: true, kind: 'primary', onClick: () => { bubble(c, 'me', `Run “${r.name}”`); runRecipe(c, r); } }),
           r.starter ? null : ui.button('Rename', { small: true, kind: 'ghost', onClick: async () => { const nm = await ui.promptText({ title: 'Recipe name', value: r.name, ok: 'Rename' }); if (nm) { US.recipes.rename(r.id, nm); showRecipes(c); } } }),
@@ -676,11 +685,12 @@
       if (US.jobs.current || c.status !== 'idle') { ui.toast({ type: 'warn', title: 'Something else is still running.', text: 'Wait for it to finish, or press Stop.' }); return; }
       const status = h('div.plan-status', 'Starting…'), lines = h('ol.plan-steps', r.steps.map(s => h('li', s.edit != null ? `Ask: “${s.edit}”` : US.say((US.actions.get(s.action) || {}).title || s.action))));
       bubble(c, 'bot', h('div.plan', h('b', r.name), lines, status));
-      const out = await US.recipes.run(r, {
+      let out;
+      try { out = await US.recipes.run(r, {
         onStep: (i, s, phase, res) => { const li = lines.children[i]; if (!li) return; if (phase === 'start') { status.textContent = `Step ${i + 1} of ${r.steps.length}…`; li.classList.add('running'); } else { li.classList.remove('running'); li.classList.add('done'); if (res && res.summary) li.appendChild(h('div.field-hint', res.summary)); } },
         // a step in words is asked in this chat, like typing it
         onEdit: async s => { if (!aiOn()) return false; const where = { selection: ' (on the selected clips)', transcripts: ' (on the transcript lines heard in the sequence)', bin: ' (in the bin)', project: ' (in the whole project)' }[s.where] || ''; const n = c.items.length; await converse(c, s.edit + where); return c.items.slice(n).some(x => x.k === 'end'); }
-      });
+      }); } catch (e) { status.textContent = 'Nothing ran.'; ui.showError(e); return; }
       status.textContent = out.stoppedAt < 0 ? `All ${US.plural(out.of, 'step')} done.` : `Stopped at step ${out.stoppedAt + 1} of ${out.of}. Nothing after it ran.`;
     }
 

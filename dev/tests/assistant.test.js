@@ -2,7 +2,7 @@ const assert = require('assert');
 const { load, test } = require('./harness');
 global.addEventListener = global.addEventListener || (() => {});
 global.ResizeObserver = global.ResizeObserver || function () { return { observe() {} }; };
-const US = load(['time', 'transcript', 'ui', 'app', 'js/tools/22-story-ai.js', 'js/tools/22-story-captions.js', 'js/tools/22-story.js', 'js/tools/23-broll.js', 'js/tools/24-cameras.js', 'js/tools/34-colour.js', 'js/tools/40-assistant.js']);
+const US = load(['time', 'transcript', 'ui', 'app', 'js/tools/22-story-ai.js', 'js/tools/22-story-captions.js', 'js/tools/22-story.js', 'js/tools/22-story-broll.js', 'js/tools/23-broll.js', 'js/tools/24-cameras.js', 'js/tools/34-colour.js', 'js/tools/40-assistant.js']);
 const A = US.assistant;
 
 // stand-ins for other tools' actions (registered by their own files in the real panel)

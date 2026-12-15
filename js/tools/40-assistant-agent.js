@@ -18,7 +18,7 @@
   const US = window.US;
   const fs = require('fs'), path = require('path');
   const clip = (s, n) => { s = String(s == null ? '' : s); return s.length > n ? s.slice(0, n) + '…' : s; };
-  const fmtT = s => { s = Math.max(0, +s || 0); const m = Math.floor(s / 60), ss = Math.round(s - m * 60); return `${m}:${ss < 10 ? '0' : ''}${ss}`; };
+  const fmtT = s => { s = Math.round(Math.max(0, +s || 0)); const m = Math.floor(s / 60), ss = s - m * 60; return `${m}:${ss < 10 ? '0' : ''}${ss}`; };   // rounds the total first: 119.6 s is 2:00, never 1:60
   const arr = x => (Array.isArray(x) ? x : x == null || x === '' ? [] : [x]);
   const B = () => US.brollFinder;
   const MEDIA = /\.(mp4|mov|mxf|m4v|avi|mkv|mpg|mpeg|mts|m2ts|r3d|braw|wav|bwf|mp3|aif|aiff|m4a|aac|flac|jpe?g|png|tiff?|psd|gif|heic|webp)$/i;
@@ -429,14 +429,18 @@
         x.journal({ kind: 'seq', seqId, name });
       }
       const info = arr(await US.host.call('itemsInfo', { ids: list.map(c => c.it.id) })), done = [], failed = bad.slice();
+      // a picture clip's own sound (sound:true) goes on the first audio track that is free there – never over the
+      // dialogue or music already laid (Premiere would put it on the track with the picture's number)
+      const busy = list.some(c => c.tr.kind !== 'audio' && c.sound) ? arr(((await US.host.call('sequenceInfo', { seqId }).catch(() => null)) || {}).audio).map(t => arr(t.clips).map(k => [k.start, k.end])) : [];
+      const freeAudio = (from, to) => { let k = 0; while (k < busy.length && busy[k].some(([s, e]) => s < to - 0.01 && e > from + 0.01)) k++; (busy[k] = busy[k] || []).push([from, to]); return k; };
       let cursor = 0;
       for (let i = 0; i < list.length; i++) {
         x.job.check();
         const c = list[i], inf = info[i] || {}, start = (inf.rangeStart || 0) + c.from, whole = (inf.rangeEnd || inf.duration || 0) - start, len = c.length > 0 ? (whole > 0.05 ? Math.min(c.length, whole) : c.length) : (whole > 0.05 ? whole : 5);
         x.job.set({ who: editor(), msg: `Placing “${c.it.name}”` }).progress(i / list.length, `${i + 1} of ${list.length}`);
-        const audio = c.tr.kind === 'audio';
+        const audio = c.tr.kind === 'audio', at = c.at != null ? c.at : cursor;
         try {
-          const r = await US.host.call('placeClips', { seqId, clips: [{ id: c.it.id, in: start, out: start + len, at: c.at != null ? c.at : cursor, v: audio ? 0 : c.tr.index, a: audio ? c.tr.index : 0, video: !audio, audio: audio || c.sound }] });
+          const r = await US.host.call('placeClips', { seqId, clips: [{ id: c.it.id, in: start, out: start + len, at, v: audio ? 0 : c.tr.index, a: audio ? c.tr.index : c.sound ? freeAudio(at, at + len) : 0, video: !audio, audio: audio || c.sound }] });
           const got = r && r.placed && r.placed[0];
           if (got) cursor = Math.max(cursor, got.end);
           if (got) done.push(`${c.it.name}: ${fmtT(got.start)}–${fmtT(got.end)} on ${audio ? 'A' : 'V'}${c.tr.index + 1}`); else failed.push(`${c.it.name}: not placed`);

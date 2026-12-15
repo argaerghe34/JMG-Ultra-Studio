@@ -19,6 +19,19 @@
     });
   }
 
+  /*
+   * Where our song layers went last time, per sequence ([{start, end}], in this project's store): passed to
+   * labelLayers/removeLabelLayers as `prev`, so only those are replaced – never the editor's own adjustment layers (ST6).
+   */
+  const placedStore = () => US.projectStore(US.ctx.project ? US.ctx.project.path : 'none');
+  const placedFor = seqId => (placedStore().get('songs.placed', {})[seqId]) || [];
+  function rememberPlaced(seqId, sections) {
+    const s = placedStore(), all = s.get('songs.placed', {});
+    if (sections && sections.length) all[seqId] = sections.map(x => ({ start: Math.round(x.start * 1000) / 1000, end: Math.round(x.end * 1000) / 1000 }));
+    else delete all[seqId];
+    s.set('songs.placed', all); s.flush();
+  }
+
   async function analyse(target, job) {
     const run = async () => {
       const a = await kit.loadAudio(target, job.range(0, 0.3));
@@ -27,8 +40,10 @@
       const env = US.audio.envelope(a.data, a.sr, 0.5).db;
       return { segments: r.segments, model: r.model, duration: a.duration, offset: a.offset || 0, curve: Array.from(env) };
     };
-    const res = (target.kind === 'item' && target.item.path)
-      ? await US.cache.cached('songs', target.item.path, VERSION + '-' + (await US.host.call('audioClipRange', { id: target.id }))['in'].toFixed(3), run)
+    // keyed on the clip's In and Out: a moved Out point is a new listen (songs past it mustn't come back)
+    const range = target.kind === 'item' && target.item.path ? await US.host.call('audioClipRange', { id: target.id }) : null;
+    const res = range
+      ? await US.cache.cached('songs', target.item.path, `${VERSION}-${(+range['in'] || 0).toFixed(3)}-${(+range.out || 0).toFixed(3)}`, run)
       : await run();
     return regroup(res, tuning());
   }
@@ -83,7 +98,8 @@
       if (target.kind === 'item') throw new US.UserError('BAD_INPUT', { title: US.app.is('resolve') ? 'Range markers go on a timeline.' : 'Adjustment layers go on a sequence.', action: 'Choose “Active sequence” as the recording (the sequence with the concert on it), then try again.' });
       job.set({ who: 'premiere', msg: 'Laying adjustment layers above the edit' });
       const sections = layerSections(res, off);
-      const r = await US.host.call('labelLayers', { seqId: target.id, trackName: LAYER_TRACK, sections, binPath: 'JMG Ultra Studio/Song Splitter' });
+      const r = await US.host.call('labelLayers', { seqId: target.id, trackName: LAYER_TRACK, sections, prev: placedFor(target.id), binPath: 'JMG Ultra Studio/Song Splitter' });
+      if (r.placed) rememberPlaced(target.id, sections);
       if (!r.placed) throw new US.UserError('HOST_SCRIPT', { title: US.say('Premiere didn’t lay the adjustment layers.'), action: 'Check the sequence isn’t locked, then try again.', detail: (r.log || []).join('\n') });
       if (r.named === false) ui.toast({ type: 'info', title: `Name the new top track “${LAYER_TRACK}”`, text: US.say('Premiere didn’t let Ultra Studio name it. Double-click the track name in the Timeline and type Songs, so Deliver can find it again.'), timeout: 15000 });
       if (r.kind && r.kind !== 'adjustment' && r.kind !== 'marker') ui.toast({ type: 'info', title: 'Added as invisible clips', text: 'There’s no adjustment layer in this project, so the songs are invisible clips instead. They render just the same. Add one with File › New › Adjustment Layer if you’d rather.', timeout: 12000 });
@@ -100,6 +116,11 @@
       job.progress(0.3);
     }
     const notes = new Set();   // Resolve: what its rebuild couldn't bring across in a song's cut copy
+    if (opts.sequences && target.kind !== 'item') {
+      // the copies are ripple-cut: a locked track with clips would keep its full length and go out of sync in each
+      const locked = await US.host.call('lockedTracksWithClips', { seqId: target.id });
+      if (locked.length) throw new US.UserError('BAD_INPUT', { title: `Some tracks are locked (${locked.join(', ')}).`, action: 'Unlock them in the Timeline (padlock icons), then try again – otherwise the song sequences would be out of sync.' });
+    }
     if (opts.sequences) {
       for (let i = 0; i < songs.length; i++) {
         const s = songs[i];
@@ -114,7 +135,9 @@
           const ranges = [];
           if (s.end < res.duration - 0.05) ranges.push([s.end, res.duration + 1]);
           if (s.start > 0.05) ranges.push([0, s.start]);
-          if (ranges.length) for (const n of (await US.host.call('extractRanges', { seqId: copy.id, ranges })).notes || []) notes.add(`${s.name}: ${n}`);
+          let cut = { notes: [] };
+          if (ranges.length) { try { cut = await US.host.call('extractRanges', { seqId: copy.id, ranges }); } catch (e) { throw await kit.dropHalfCut(copy, e, 0, ranges.length); } }
+          for (const n of cut.notes || []) notes.add(`${s.name}: ${n}`);
         }
       }
       done.push(US.plural(songs.length, 'sequence'));
@@ -142,7 +165,7 @@
   US.tools.register({
     id: 'songs', name: 'Song Splitter', short: 'Songs', icon: 'songs', group: 'find', order: 12,
     blurb: 'Splits a concert or event into songs, applause and talk. Markers, subclips or a sequence per song.',
-    hostFns: ['renderAudio', 'addClipMarkers', 'addSequenceMarkers', 'createSubclips', 'newSequence', 'placeClips', 'cloneSequence', 'extractRanges', 'audioClipRange', 'labelLayers', 'removeLabelLayers'],
+    hostFns: ['renderAudio', 'addClipMarkers', 'addSequenceMarkers', 'createSubclips', 'newSequence', 'placeClips', 'cloneSequence', 'extractRanges', 'audioClipRange', 'labelLayers', 'removeLabelLayers', 'lockedTracksWithClips', 'deleteSequence'],
     create() {
       const v = ui.toolView({ icon: 'songs', title: 'Song Splitter', blurb: 'Point it at the sound-desk recording or your multicam sequence. It finds each song, the applause, talk and the interval.',
         help: h('div', h('ul', h('li', 'It listens for music (steady beat, tuned notes), applause (noisy, no beat) and talk (stop-start speech).'), h('li', 'Applause and longer talk between songs are the surest sign of a new song. A change of key and tempo with no gap (a segue) counts too; a key change alone (a solo, a bridge) only with “More songs”.'), h('li', 'Too many or too few? Move Fewer – More songs, or type how many songs were played: it re-sorts what it heard straight away, without listening again.'), h('li', 'It can’t recognise song titles – click a song to rename it.'), h('li', 'Long shows take about a second per 30 minutes once Premiere has rendered the sound.'))) });
@@ -180,7 +203,7 @@
         hint: RES ? 'Each song numbered (1, 2, 3…), talk and applause too, colour-coded, as range markers on the timeline. Deliver › Render ranges › Songs renders them – all, or one colour.'
           : `On a new top track called “${LAYER_TRACK}”: each song numbered (1, 2, 3…), talk and applause too, colour-coded. Deliver › Render ranges renders them – all, or one colour.` });
       const addBtn = ui.actionButton('Add to Premiere', () => US.jobs.run({ title: 'Adding songs to Premiere', tool: 'songs' }, async job => { const r = await output(target, res, { markers: optMarkers.get(), otherMarkers: optOther.get(), subclips: optSub.get(), sequences: optSeq.get(), layers: target.kind !== 'item' && optLayers.get() }, job); render(); return r; }), { icon: 'songs' });
-      const removeLayers = () => US.jobs.run({ title: 'Removing song layers', tool: 'songs' }, async () => { const r = await US.host.call('removeLabelLayers', { seqId: target.id, trackName: LAYER_TRACK }); if (US.deliver && US.deliver.layerColours) US.deliver.layerColours.put(target.id, LAYER_TRACK, []); render(); return { summary: `Removed ${US.plural(r.removed || 0, 'layer')}` }; });
+      const removeLayers = () => US.jobs.run({ title: 'Removing song layers', tool: 'songs' }, async () => { const r = await US.host.call('removeLabelLayers', { seqId: target.id, trackName: LAYER_TRACK, prev: placedFor(target.id) }); rememberPlaced(target.id, []); if (US.deliver && US.deliver.layerColours) US.deliver.layerColours.put(target.id, LAYER_TRACK, []); render(); return { summary: `Removed ${US.plural(r.removed || 0, 'layer')}` }; });
 
       const edit = fn => { fn(); res = name(res.segments, res); render(); };
       function rowFor(s, i) {

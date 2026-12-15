@@ -21,14 +21,23 @@
     AI_KEY: ['No AI key is set up.', 'Add a key in Settings, or use the built-in commands, which need no key.'],
     AI_FAILED: ['The AI service didn’t answer.', 'Check your internet connection, then try again.'],
     AI_REFUSED: ['The AI declined that request.', 'Try rephrasing it, or use one of the built-in commands.'],
-    BAD_INPUT: ['Something in the settings doesn’t look right.', 'Check the highlighted settings and try again.'],
-    NOTHING_FOUND: ['Nothing matched.', 'Try looser settings.'],
+    BAD_INPUT: ['Something in the settings doesn’t look right.', 'Check the choices above, then try again.'],
+    NOTHING_FOUND: ['Nothing matched.', 'Check what it works on and the choices above, then try again.'],
     MEMORY_BOX: ['Couldn’t reach Memory Box.', 'Check your internet connection and the Memory Box connection (address and access key), then try again.'],
     BUSY: ['Something else is still running.', 'Wait for it to finish, or press Stop in the status bar.'],
     CANCELLED: ['Stopped.', 'Nothing more was changed.'],
     UNKNOWN: ['Something went wrong.', 'Try again. If it keeps happening, open the activity log (☰) and send the details.']
   };
 
+  /*
+   * BAD_INPUT and NOTHING_FOUND are thrown with a title of their own by many tools. When that title already says what
+   * to do ("Choose a bin first.") the catalog's stock line would only repeat it, or not fit – so it's left out.
+   */
+  const SAYS_WHAT_TO_DO = /^(Choose|Pick|Select|Type|Open|Name|Say|Connect|Click|Press|Add|Tick|Read|Transcribe|Import|Turn)\b/;
+  function stockAction(code, title, a) {
+    if ((code === 'BAD_INPUT' || code === 'NOTHING_FOUND') && title && SAYS_WHAT_TO_DO.test(String(title).trim())) return '';
+    return a;
+  }
   class UserError extends Error {
     /** new US.UserError('OFFLINE', {title, action, detail}) – title/action override the catalog text */
     constructor(code, opts = {}) {
@@ -36,7 +45,7 @@
       super(opts.title || t);
       this.code = CATALOG[code] ? code : 'UNKNOWN';
       this.title = US.say(opts.title || t);
-      this.action = US.say(opts.action || a);
+      this.action = US.say(opts.action || stockAction(this.code, opts.title, a));
       this.detail = opts.detail || '';
     }
   }
@@ -231,5 +240,10 @@
   }
   cue.stop = stopCue;
 
-  US.host = { call, rawEval, loadScripts, extensionDir, cue, lastMs: 0 };
+  /**
+   * Commands the panel's own core calls (not any one tool's hostFns): Home › Check my setup checks them too.
+   * resolve: only Resolve has them (Premiere hears Media Encoder's events instead).
+   */
+  const coreFns = { both: ['revealItem', 'selectedItems', 'binList', 'binSummary'], resolve: ['renderJobStatus', 'renderStop'] };
+  US.host = { call, rawEval, loadScripts, extensionDir, cue, coreFns, lastMs: 0 };
 })();

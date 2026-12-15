@@ -108,20 +108,22 @@
 
   /* ---------- running it ---------- */
   async function readLines(target, job) {
-    if (!US.story || !US.story.timelineTranscript) throw new US.UserError('NOTHING_FOUND', { title: 'Take Sets reads Story’s transcripts.' });
+    if (!US.story || !US.story.timelineTranscript) throw new US.UserError('NOTHING_FOUND', { title: 'Take Sets reads Story’s transcripts.', action: 'Update or reinstall JMG Ultra Studio (Settings › Updates), then try again.' });
     job && job.set({ who: 'premiere', msg: 'Reading what is said in the sequence' });
     const tl = await US.story.timelineTranscript(job, { seqId: target.id });
     if (!tl.result.entries.length) throw new US.UserError('NOTHING_FOUND', { title: `No transcribed speech is heard in “${target.name}”.`, action: 'Transcribe the clips in Story › 1 Interviews first – takes are found from the words.' });
     return linesOf(tl.result.entries, US.story.namesFor ? US.story.namesFor(tl) : new Map());
   }
   async function findSets(target, job, { script = '', useAI = true } = {}) {
+    // what the sequence looked like when the takes were found: cutting stops if it was edited since (CU1)
+    const fp = await kit().fingerprint(target.id).catch(() => null);
     const lines = await readLines(target, job);
     let sets, by = 'basic';
     if (useAI && US.ai && US.ai.available()) {
       job && job.set({ who: 'ai', msg: `${US.ai.label()} is grouping the takes` });
       sets = organise(await US.ai.json(request(lines, { script })), lines); by = 'ai';
     } else sets = basic(lines);
-    return { lines, sets, by };
+    return { lines, sets, by, fp };
   }
   /** A copy of the sequence without the unchosen takes (all tracks), and a marker on each kept take. */
   async function cutCopy(target, found, items, job) {
@@ -130,13 +132,19 @@
     for (const r of asc) { const l = joined[joined.length - 1]; if (l && r[0] <= l[1]) l[1] = Math.max(l[1], r[1]); else joined.push(r.slice()); }
     const ranges = joined.reverse();
     if (!ranges.length) throw new US.UserError('NOTHING_FOUND', { title: 'No takes are set to be cut.', action: 'Choose a take in a set (or tick a cut in the list).' });
+    await kit().checkSame(found.fp, target, 'Find the takes');
     const locked = await US.host.call('lockedTracksWithClips', { seqId: target.id });
     if (locked.length) throw new US.UserError('BAD_INPUT', { title: `Some tracks are locked (${locked.join(', ')}).`, action: 'Unlock them in the Timeline, then try again – otherwise the cuts would knock them out of sync.' });
     job.set({ who: 'premiere', msg: 'Making a copy of the sequence' });
     const copy = await US.host.call('cloneSequence', { seqId: target.id, name: `${target.name} – best takes`, binPath: 'JMG Ultra Studio/Take Sets' });
     let removed = 0;
     const notes = new Set();   // Resolve: what its rebuild couldn't bring across
-    for (const part of kit().chunk(ranges, 20)) { job.check(); const r = await US.host.call('extractRanges', { seqId: copy.id, ranges: part }); removed += r.removed; for (const n of r.notes || []) notes.add(n); }
+    // Premiere: 20 cuts per call; Resolve rebuilds the timeline once per call, so all of them in one (CU4)
+    const parts = US.app.is('resolve') ? [ranges] : kit().chunk(ranges, 20);
+    let done = 0;
+    try {
+      for (const part of parts) { job.check(); const r = await US.host.call('extractRanges', { seqId: copy.id, ranges: part }); removed += r.removed; done += part.length; for (const n of r.notes || []) notes.add(n); }
+    } catch (e) { throw await kit().dropHalfCut(copy, e, done, ranges.length); }   // a half-cut copy never looks finished (CU10)
     // where each kept take now sits: its old start less what was removed before it
     const before = t => ranges.reduce((n, r) => n + Math.max(0, Math.min(r[1], t) - r[0]), 0);
     const marks = found.sets.filter(s => s.chosen >= 0).map(s => { const t = s.takes[s.chosen]; const st = t.start - before(t.start); return { start: st, end: st + (t.end - t.start), name: `Take ${s.chosen + 1} of ${s.takes.length}: ${s.name}`.slice(0, 64), comment: t.note || '', color: 0 }; });
@@ -163,7 +171,7 @@
   US.tools.register({
     id: 'takes', name: 'Take Sets', short: 'Takes', icon: 'selects', group: 'selects', order: 13,
     blurb: 'Retakes grouped by what they say, the best take of each kept, the rest cut from a copy.',
-    hostFns: ['cloneSequence', 'extractRanges', 'addSequenceMarkers', 'lockedTracksWithClips', 'openSequence', 'setPlayhead'],
+    hostFns: ['cloneSequence', 'extractRanges', 'addSequenceMarkers', 'lockedTracksWithClips', 'openSequence', 'setPlayhead', 'sequenceInfo', 'deleteSequence', 'renameItem'],
     create() {
       const v = ui.toolView({ icon: 'selects', title: 'Take Sets', blurb: 'Finds the retakes in a sequence – pieces to camera, do-overs in an interview, a podcast read – and groups each set of attempts, even reworded or minutes apart. The last complete take is chosen; pick another if you prefer, check the cuts, and get a copy with only the chosen takes. Every track is cut together, and words from two takes are never stitched together.' });
       const picker = ui.sourcePicker({ modes: ['sequence'], kinds: ['audio'], label: 'Sequence', onChange: () => { found = null; draw(); } });
@@ -201,5 +209,5 @@
     }
   });
 
-  US.takeSets = { linesOf, request, organise, basic, cuts, defaultTake, overlap, SCHEMA };
+  US.takeSets = { linesOf, request, organise, basic, cuts, defaultTake, overlap, cutCopy, SCHEMA };
 })();

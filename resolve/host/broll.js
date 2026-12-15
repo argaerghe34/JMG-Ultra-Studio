@@ -9,7 +9,8 @@ module.exports = (R) => ({
    */
   brollPlace(a) {
     const tl = R.needSeq(a.seqId), name = a.trackName || 'B-roll';
-    const empty = (type, k) => k > tl.GetTrackCount(type) || !R.list(tl.GetItemListInTrack(type, k)).length;
+    const empty = (type, k) => k > tl.GetTrackCount(type) || !R.items(tl, type, k).length;
+
     let k = tl.GetTrackCount('video') + 1;
     while (!empty('video', k) || !empty('audio', k)) k++;
     while (tl.GetTrackCount('video') < k) if (!tl.AddTrack('video')) throw R.err('HOST_SCRIPT', 'Resolve would not add video track ' + k);

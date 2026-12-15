@@ -37,16 +37,22 @@
 
   US.actions.register({
     id: 'silence.punch', tool: 'silence', title: 'Punch in on the jump cuts', changes: true,
-    describe: 'In the active sequence, every other piece of a shot that was cut (a jump cut) is pushed in a little (110 %), so the cuts read as changes of framing. Run it on a cut copy – it changes the sequence it’s run on.',
+    describe: 'In a copy of the active sequence, every other piece of a shot that was cut (a jump cut) is pushed in a little (110 %), so the cuts read as changes of framing. The original is untouched.',
     params: { scale: { type: 'number', default: 110, desc: 'How far to push in, in percent (105–130)' } },
     examples: ['punch in on the jump cuts', 'hide the jump cuts with zooms', 'add punch-ins'],
     match: t => (/\bpunch[- ]?ins?\b|\b(hide|cover|soften)\b.*\bjump ?cuts?\b.*\b(zoom|punch|scale)|\bzoom\b.*\bjump ?cuts?\b/i.test(t) && !/\bb-?roll\b/i.test(t) ? Object.assign({ _score: 2.6 }, /(\d{3})\s*%/.test(t) ? { scale: +/(\d{3})\s*%/.exec(t)[1] } : {}) : null),
     run: async (p, job) => {
       const seq = US.ctx.sequence;
       if (!seq) throw new US.UserError('NO_SEQUENCE');
-      const r = await apply(seq.id, { scale: p.scale, job });
-      if (!r.jumps) return { summary: `No jump cuts found in “${seq.name}” – pieces of the same clip meeting at a cut.` };
-      return { summary: `Pushed in ${r.done} of ${US.plural(r.jumps, 'jump cut')} to ${p.scale || 110} % on V${r.track + 1} of “${seq.name}”.${r.skipped.length ? ` ${r.skipped.length} couldn’t be changed.` : ''}` };
+      // tools that change a sequence work on a copy (house rule 4): find the jump cuts first, then copy only if there are any
+      const info = await US.host.call('sequenceInfo', { seqId: seq.id });
+      const tr = talkingTrack(info);
+      if (!tr || !plan(tr.clips, { frame: info.frame || 1 / (info.fps || 25) }).length) return { summary: `No jump cuts found in “${seq.name}” – pieces of the same clip meeting at a cut.` };
+      job && job.set && job.set({ who: 'premiere', msg: 'Making a copy of the sequence' });
+      const copy = await US.host.call('cloneSequence', { seqId: seq.id, name: `${seq.name} – punch-ins`, binPath: 'JMG Ultra Studio/Silence Cut' });
+      const r = await apply(copy.id, { scale: p.scale, job });
+      await US.host.call('openSequence', { seqId: copy.id }).catch(() => {});
+      return { summary: `Pushed in ${r.done} of ${US.plural(r.jumps, 'jump cut')} to ${p.scale || 110} % on V${r.track + 1} of “${copy.name || seq.name + ' – punch-ins'}”, a copy. The original is unchanged.${r.skipped.length ? ` ${r.skipped.length} couldn’t be changed.` : ''}` };
     }
   });
 

@@ -33,7 +33,7 @@
     const out = [];
     let cur = null, lastName = null;
     const textOf = c => c.prefix + c.words.map(x => x.text).join(' ');
-    const flush = () => { if (cur && cur.words.length) out.push({ start: cur.words[0].start, end: cur.words[cur.words.length - 1].end, text: textOf(cur) }); cur = null; };
+    const flush = () => { if (cur && cur.words.length) out.push({ start: cur.words[0].start, end: cur.words[cur.words.length - 1].end, text: textOf(cur), limit: cur.limit }); cur = null; };
     for (const e of entries) {
       // a new line always starts a new caption; a new speaker's first caption can carry their name
       flush();
@@ -46,7 +46,7 @@
           const soft = (/[.!?…]$/.test(last) && text.length > maxChars * 0.4) || (/[,;:–—]$/.test(last) && text.length > maxChars * 0.7) || w.start - cur.words[cur.words.length - 1].end > 0.8;
           if (full || soft) flush();
         }
-        if (!cur) { cur = { prefix, words: [] }; prefix = ''; }
+        if (!cur) { cur = { prefix, words: [], limit: Number.isFinite(e.limit) ? e.limit : null }; prefix = ''; }
         cur.words.push(w);
       }
     }
@@ -58,6 +58,10 @@
       if (next && c.end > next.start) c.end = next.start;
       if (c.end - c.start < S.minDur) c.end = next ? Math.min(c.start + S.minDur, next.start) : c.start + S.minDur;
       if (next && next.start - c.end < 0.25) c.end = next.start;
+      // never past the end of the clip it's heard in (an entry's limit): closing a gap or a minimum time on screen
+      // mustn't carry a line over the cut into the next shot
+      if (c.limit != null && c.end > c.limit && c.limit > c.start) c.end = c.limit;
+      delete c.limit;
       c.text = wrap(upper ? c.text.toUpperCase() : c.text, S.lines, S.chars);
     }
     return out.filter(c => c.end - c.start > 0.04);

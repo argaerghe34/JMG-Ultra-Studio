@@ -119,6 +119,8 @@
 
   /* ---------- copying ---------- */
   const run = (cmd, args, opts = {}) => new Promise((resolve, reject) => cp.execFile(cmd, args, Object.assign({ maxBuffer: 1 << 24 }, opts), (e, so, se) => (e ? reject(Object.assign(e, { stderr: String(se || '') })) : resolve(String(so || '')))));
+  // what the copy step runs and on which system – unit tests swap these to check both platforms' scripts
+  const sys = { run: (...a) => run(...a), win: isWin };
   async function unzip(zip, dir) {
     fs.mkdirSync(dir, { recursive: true });
     if (isWin) { try { await run('tar', ['-xf', zip, '-C', dir]); } catch (e) { await run('powershell', ['-NoProfile', '-Command', `Expand-Archive -LiteralPath '${zip.replace(/'/g, "''")}' -DestinationPath '${dir.replace(/'/g, "''")}' -Force`]); } }
@@ -137,16 +139,18 @@
   }
   /** Copy src over dest exactly (files no longer in src removed), keeping Resolve's own WorkflowIntegration.node. */
   async function mirror(src, dest, { admin = false } = {}) {
-    if (isWin) {
+    if (sys.win) {
       const args = [src, dest, '/MIR', '/XF', 'WorkflowIntegration.node', 'debug', '/R:2', '/W:1', '/NFL', '/NDL', '/NJH', '/NJS', '/NP'];
       if (!admin) {
-        try { await run('robocopy', args); } catch (e) { if (!(e.code >= 0 && e.code < 8)) throw e; }   // robocopy: below 8 is success
+        try { await sys.run('robocopy', args); } catch (e) { if (!(e.code >= 0 && e.code < 8)) throw e; }   // robocopy: below 8 is success
         return;
       }
       const done = path.join(os.tmpdir(), `us-update-${Date.now()}.txt`), ps1 = done.replace(/\.txt$/, '.ps1');
       const q = s => "'" + String(s).replace(/'/g, "''") + "'";
-      fs.writeFileSync(ps1, `robocopy ${args.map(q).join(' ')}\r\nSet-Content -LiteralPath ${q(done)} -Value $LASTEXITCODE\r\n`);
-      try { await run('powershell', ['-NoProfile', '-Command', `$p = ${q(ps1)}; Start-Process powershell -Verb RunAs -Wait -WindowStyle Hidden -ArgumentList ('-NoProfile -ExecutionPolicy Bypass -File "' + $p + '"')`]); }
+      // with a byte-order mark: Windows PowerShell 5.1 reads a script without one in the old code page, which garbles
+      // accented folder names (C:\Users\José)
+      fs.writeFileSync(ps1, '\uFEFF' + `robocopy ${args.map(q).join(' ')}\r\nSet-Content -LiteralPath ${q(done)} -Value $LASTEXITCODE\r\n`);
+      try { await sys.run('powershell', ['-NoProfile', '-Command', `$p = ${q(ps1)}; Start-Process powershell -Verb RunAs -Wait -WindowStyle Hidden -ArgumentList ('-NoProfile -ExecutionPolicy Bypass -File "' + $p + '"')`]); }
       catch (e) { throw new US.UserError('UPDATE', { title: 'Windows didn’t give permission to update Resolve’s plugin folder.', action: 'Press the button again and click Yes when Windows asks.' }); }
       const code = fs.existsSync(done) ? parseInt(fs.readFileSync(done, 'utf8'), 10) : NaN;
       try { fs.unlinkSync(done); fs.unlinkSync(ps1); } catch (e) { /* temp */ }
@@ -162,8 +166,8 @@
       'chmod -R a+rX "$2"'
     ].join('\n') + '\n');
     try {
-      if (!admin) { await run('/bin/bash', [sh, src, dest]); return; }
-      await run('/usr/bin/osascript', ['-e', 'on run argv', '-e',
+      if (!admin) { await sys.run('/bin/bash', [sh, src, dest]); return; }
+      await sys.run('/usr/bin/osascript', ['-e', 'on run argv', '-e',
         'do shell script "/bin/bash " & quoted form of (item 1 of argv) & " " & quoted form of (item 2 of argv) & " " & quoted form of (item 3 of argv) with prompt "JMG Ultra Studio needs your Mac password to update itself in Resolve’s plugin folder." with administrator privileges',
         '-e', 'end run', sh, src, dest]);
     } catch (e) {
@@ -171,11 +175,21 @@
       throw e;
     } finally { try { fs.unlinkSync(sh); } catch (e) { /* temp */ } }
   }
-  /** Can this user write to every file in dir (no password needed)? */
+  /**
+   * Can this user write to every file in dir (no password needed)? On Windows, access() checks only the read-only
+   * flag, not the folder's permissions, so each file is opened for writing (without changing it) instead.
+   * Resolve's own WorkflowIntegration.node and the debug switch are skipped: the copy leaves them alone.
+   */
   function writable(dir) {
     try {
       fs.accessSync(dir, fs.constants.W_OK);
-      for (const n of fs.readdirSync(dir)) { const p = path.join(dir, n), st = fs.lstatSync(p); if (st.isDirectory() ? !writable(p) : (fs.accessSync(p, fs.constants.W_OK), false)) return false; }
+      for (const n of fs.readdirSync(dir)) {
+        if (n === 'WorkflowIntegration.node' || n === 'debug') continue;
+        const p = path.join(dir, n);
+        if (fs.lstatSync(p).isDirectory()) { if (!writable(p)) return false; }
+        else if (sys.win) fs.closeSync(fs.openSync(p, 'r+'));
+        else fs.accessSync(p, fs.constants.W_OK);
+      }
       return true;
     } catch (e) { return false; }
   }
@@ -205,10 +219,19 @@
     job.progress(0.75, 'Keeping a copy of this version');
     fs.cpSync ? fs.cpSync(t.dir, keep, { recursive: true }) : await run(isWin ? 'robocopy' : '/bin/cp', isWin ? [t.dir, keep, '/E', '/NFL', '/NDL', '/NJH', '/NJS', '/NP'] : ['-R', t.dir, keep]).catch(e => { if (!(isWin && e.code < 8)) throw e; });
     job.check();
-    const admin = !writable(t.dir);
-    job.set({ who: admin ? 'You' : 'computer', msg: admin ? (isWin ? 'Click Yes when Windows asks – Resolve’s plugin folder is shared by everyone on this PC' : 'Type your Mac password when asked – Resolve’s plugin folder is shared by everyone on this Mac') : 'Putting the new version in place' }).progress(0.8);
-    try { await mirror(src, t.dir, { admin }); }
-    catch (e) {
+    let admin = !writable(t.dir);
+    const say = () => job.set({ who: admin ? 'You' : 'computer', msg: admin ? (sys.win ? 'Click Yes when Windows asks – Resolve’s plugin folder is shared by everyone on this PC' : 'Type your Mac password when asked – Resolve’s plugin folder is shared by everyone on this Mac') : 'Putting the new version in place' }).progress(0.8);
+    say();
+    try {
+      try { await mirror(src, t.dir, { admin }); }
+      catch (e) {
+        // Windows can't always tell beforehand that a folder (Resolve's, written by its installer) needs permission:
+        // if the plain copy is refused, ask Windows once and copy again
+        if (!sys.win || admin || e instanceof US.UserError) throw e;
+        admin = true; say();
+        await mirror(src, t.dir, { admin });
+      }
+    } catch (e) {
       try { await mirror(keep, t.dir, { admin }); } catch (e2) { /* the message below says how to recover */ }
       if (e instanceof US.UserError) throw e;
       throw new US.UserError('UPDATE', { title: 'Couldn’t put the new version in place – the previous one was put back.', action: `Install ${info.latest} from the release page instead.`, detail: e.message });
@@ -252,5 +275,5 @@
     return info;
   }
 
-  US.update = { compare, assetName, token, check, versions, target, install, checkAndInstall, installChosen, io, REPO };
+  US.update = { compare, assetName, token, check, versions, target, install, checkAndInstall, installChosen, io, REPO, sys, mirror, writable };
 })();

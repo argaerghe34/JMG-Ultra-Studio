@@ -136,3 +136,25 @@ test('the pad follows “New markers go on” (the host fills it in); “End it 
   assert.deepStrictEqual(M.endFields(['clip:b:g'], info, 6, 20), [{ guid: 'clip:b:g', end: 107 }], 'not past the part used');
   assert.deepStrictEqual(M.duplicates([{ guid: 't', start: 1, name: 'X' }, { guid: 'clip:a:c', start: 1, name: 'X', itemId: 'a' }, { guid: 'clip:a:d', start: 1, name: 'X', itemId: 'a' }]), ['clip:a:d'], 'a marker on the timeline and the clip (“Both”) isn’t a duplicate');
 });
+
+test('timecode counts frames: 23.976 and 29.97 (drop-frame too) read and write as Premiere shows them', () => {
+  const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-3, `${a} ≠ ${b}`);
+  near(M.parseTime('01:00:00:00', 23.976), 3603.6);
+  near(M.parseTime('01:00:05:00', 23.976) - 3603.6, 5.005);
+  near(M.parseTime('00:59:56:09', 23.976), 86313 * 1001 / 24000);   // what Premiere shows at one hour
+  near(M.parseTime('00;10;00;00', 29.97), 599.9994);            // Premiere's drop-frame form, semicolons throughout
+  near(M.parseTime('01:00:00;00', 29.97), 3599.9964);
+  near(M.parseTime('01:00:00:00', 29.97), 3603.6);               // non-drop
+  near(M.parseTime('01:00:00:00', 29.97, true), 3599.9964);      // the sequence is drop-frame
+  assert.strictEqual(M.secToTC(600, 29.97, true), '00;10;00;00');
+  assert.strictEqual(M.secToTC(3600, 29.97, true), '01;00;00;00');
+  assert.strictEqual(M.secToTC(1800 * 1001 / 30000, 29.97, true), '00;01;00;02');   // frame 1800: ;00 and ;01 are skipped
+  assert.strictEqual(M.secToTC(3603.6, 23.976), '01:00:00:00');
+  assert.strictEqual(M.secToTC(3600, 23.976), '00:59:56:10');
+  assert.strictEqual(M.secToTC(62.48, 25), '00:01:02:12');
+  // notes against a 23.976 sequence starting at 01:00:00:00 land where they say, early ones too
+  const z = M.fromText('01:00:01:00 Early\n01:30:00:00 Later', { fps: 23.976, zero: 3603.6 });
+  near(z[0].start, 1.001); near(z[1].start, 1801.8);
+  assert.strictEqual(M.toText([{ start: 5.005, end: null, name: 'Fix', color: 0 }], { fps: 23.976, zero: 3603.6 }).split('\t')[0], '01:00:05:00');
+  assert.strictEqual(M.toText([{ start: 0, end: null, name: 'Top', color: 0 }], { fps: 29.97, zero: 3599.9964, drop: true }).split('\t')[0], '01;00;00;00');
+});

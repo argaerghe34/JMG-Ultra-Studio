@@ -122,3 +122,14 @@ test('mvfxLook with onlyPicture: our own mVFX tracks are left alone; the picture
   assert.strictEqual(r.done, 1); assert.deepStrictEqual(r.skipped.map(s => s.why), ['a title or overlay of ours']);
   assert.strictEqual(S.tl.GetItemListInTrack('video', 1)[0].GetLUT(1), lut);
 });
+
+test('mvfxClip: an image sequence that comes in at the project’s rate (24) is set to the rate its frames were drawn at (PA9)', async () => {
+  const S = withTimeline(), dir = path.join(S.dir, 'nm-rate'); fs.mkdirSync(dir);
+  for (let i = 1; i <= 50; i++) fs.writeFileSync(path.join(dir, `nm-rate_${String(i).padStart(4, '0')}.png`), 'x');
+  const imp = S.F.pool.ImportMedia, made = [];
+  S.F.pool.ImportMedia = items => imp(items).map(it => { const props = it._props, rate = { fps: 24 }; it._props = () => Object.assign(props(), { FPS: rate.fps }); const set = it.SetClipProperty; it.SetClipProperty = (k, v) => (k === 'FPS' ? ((rate.fps = Number(v)), true) : set(k, v)); made.push(it); return it; });
+  const r = await S.run('mvfxClip', { seqId: S.seqId, first: path.join(dir, 'nm-rate_0001.png'), frames: 50, fps: 25, start: 1, seconds: 2, name: 'x' });
+  assert.strictEqual(made[0].GetClipProperty('FPS'), 25);
+  assert.ok(r.log.some(l => /frame rate set to 25 \(came in at 24\)/.test(l)), r.log.join('; '));
+  assert.ok(Math.abs(r.end - r.start - 2) < 0.05, 'two seconds long: ' + (r.end - r.start));
+});

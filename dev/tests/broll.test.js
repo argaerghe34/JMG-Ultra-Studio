@@ -1,6 +1,6 @@
 const assert = require('assert');
 const { load, test } = require('./harness');
-const US = load(['js/tools/23-broll.js']);
+const US = load(['js/tools/22-story-broll.js', 'js/tools/23-broll.js']);
 const B = US.broll;
 
 // an interview cut from two people: Ruth (r) 0–5, 5–9 (jump), Sam (s) 9–14, Ruth again 14–20 (cut back), a gap, Ruth 22–40

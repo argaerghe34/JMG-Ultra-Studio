@@ -229,7 +229,7 @@ module.exports = (R, fns) => {
         const tl = R.timelineById(id);
         if (!tl) return { id, missing: true };
         let clips = 0;
-        for (const type of ['video', 'audio']) for (let k = 1, n = tl.GetTrackCount(type) || 0; k <= n; k++) clips += R.list(tl.GetItemListInTrack(type, k)).filter(Boolean).length;
+        for (const type of ['video', 'audio']) for (let k = 1, n = tl.GetTrackCount(type) || 0; k <= n; k++) clips += R.items(tl, type, k).length;
         const fps = R.fps(tl), marks = tryCall(() => R.readMarkers(tl, f => f / fps, fps), []) || [];
         return { id, name: String(tl.GetName() || ''), duration: Math.round(R.tlDuration(tl) * 1000) / 1000, clips, markers: marks.length, guids: marks.map(m => m.guid) };
       });
@@ -249,13 +249,27 @@ module.exports = (R, fns) => {
     },
 
     /* ---------- Ask: the timeline itself, its tracks and the selection (as jsx/tools/edit.jsx) ---------- */
-    /** a: {seqId, name, inPoint, outPoint} -> {done, failed, was:{name}} – Resolve gives add-ons no way to set In and Out. */
+    /**
+     * a: {seqId, name, inPoint, outPoint (seconds from the timeline's start)} -> {done, failed, was:{name}}
+     * Timeline marks are offsets from the timeline's first frame, the Out frame included – as sequenceInfo and Deliver
+     * read them (measured in Resolve 21.2: In 2 s / Out 6 s on a 25 fps timeline are 50 and 149; absolute frames from
+     * 01:00:00:00 read back an hour late). Only the point asked for changes; the other is kept, as in Premiere.
+     */
     seqSet(a) {
       const tl = R.needSeq(a.seqId), out = { done: [], failed: [], was: { name: String(tl.GetName() || '') } };
       if (a.name != null && String(a.name) !== '') { if (tryCall(() => tl.SetName(String(a.name)), false)) out.done.push('name'); else out.failed.push('name: Resolve would not rename it (is there another timeline with that name?)'); }
-      if ((a.inPoint != null && +a.inPoint >= 0) || (a.outPoint != null && +a.outPoint >= 0)) {
-        const fps = R.fps(tl), f = s => tl.GetStartFrame() + Math.round(+s * fps);
-        if (typeof tl.SetMarkInOut === 'function' && tryCall(() => tl.SetMarkInOut(a.inPoint != null && +a.inPoint >= 0 ? f(a.inPoint) : tl.GetStartFrame(), a.outPoint != null && +a.outPoint >= 0 ? f(a.outPoint) : tl.GetEndFrame()), false)) out.done.push('in', 'out');
+      const wantIn = a.inPoint != null && a.inPoint !== '' && +a.inPoint >= 0, wantOut = a.outPoint != null && a.outPoint !== '' && +a.outPoint >= 0;
+      if (wantIn || wantOut) {
+        const fps = R.fps(tl), last = Math.max(0, Math.round(R.tlDuration(tl) * fps) - 1);
+        const mk = tryCall(() => tl.GetMarkInOut(), {}) || {}, m = mk.video || mk.audio || {};
+        const has = v => v != null && v !== '' && isFinite(Number(v));
+        const clamp = v => Math.max(0, Math.min(last, Math.round(v)));
+        let fin = wantIn ? clamp(+a.inPoint * fps) : has(m.in) ? clamp(Number(m.in)) : 0;
+        let fout = wantOut ? clamp(+a.outPoint * fps - 1) : has(m.out) ? clamp(Number(m.out)) : last;
+        // the point asked for wins when the two cross: the other moves to meet it
+        if (fout < fin) { if (wantIn && !wantOut) fout = fin; else fin = fout; }
+        const done = [wantIn ? 'in' : '', wantOut ? 'out' : ''].filter(Boolean);
+        if (typeof tl.SetMarkInOut === 'function' && tryCall(() => tl.SetMarkInOut(fin, fout), false)) out.done.push(...done);
         else out.failed.push('in and out: this Resolve doesn’t let add-ons set them – set them on the Edit page');
       }
       return out;

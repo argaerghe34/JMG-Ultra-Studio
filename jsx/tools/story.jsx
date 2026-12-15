@@ -534,30 +534,52 @@
     /* ---------- highlights on a string-out ---------- */
     function trackByName(seq, name) { for (var t = 0; t < seq.videoTracks.numTracks; t++) { try { if (seq.videoTracks[t].name === name) return t; } catch (e) { } } return -1; }
     function isLabelItem(pi) { if (!pi) return false; if (isAdj(pi)) return true; try { return pi.name === LABEL_CLIP_NAME; } catch (e) { return false; } }
-    /** Remove our label clips (adjustment layer / label clip) from a track; anything else stays. -> count */
-    function clearLabelClips(track) {
+    /**
+     * A clip we placed: our own label clip always; an adjustment layer only when it sits exactly where one of the
+     * sections we placed last time sat (a.prev: [{start, end}]), so the editor's own grade or look layers are never
+     * taken. Without a.prev (older saves, Song Splitter), an adjustment layer counts only when it carries a name of its
+     * own (ours are named after the theme), not the adjustment layer's.
+     */
+    function isOurClip(ti, a) {
+        var pi = null, k;
+        try { pi = ti.projectItem; } catch (e) { }
+        if (!pi || !isLabelItem(pi)) return false;
+        try { if (pi.name === LABEL_CLIP_NAME) return true; } catch (e) { }
+        var st = 0, en = 0;
+        try { st = ti.start.seconds; en = ti.end.seconds; } catch (e) { return false; }
+        var named = false;
+        try { named = ti.name !== pi.name; } catch (e) { }
+        if (a && a.prev && a.prev.length) {
+            // where one of ours started (its end too, unless Premiere wouldn't take the exact length – then its name)
+            for (k = 0; k < a.prev.length; k++) if (Math.abs(a.prev[k].start - st) < 0.05 && (Math.abs(a.prev[k].end - en) < 0.05 || named)) return true;
+            return false;
+        }
+        return named;
+    }
+    /** Remove our label clips from a track; anything else stays (the editor's own adjustment layers too). -> count */
+    function clearLabelClips(track, a) {
         var n = 0;
-        for (var k = track.clips.numItems - 1; k >= 0; k--) { var ti = track.clips[k], pi = null; try { pi = ti.projectItem; } catch (e) { } if (isLabelItem(pi)) { ti.remove(false, false); n++; } }
+        for (var k = track.clips.numItems - 1; k >= 0; k--) { var ti = track.clips[k]; if (isOurClip(ti, a)) { ti.remove(false, false); n++; } }
         return n;
     }
-    /** Our highlight track: one named a.trackName, else the index we used last time (if it only holds our clips). */
+    /** Our highlight track: one named a.trackName, else the index we used last time (if every clip on it is ours). */
     function highlightTrack(seq, a) {
         var idx = trackByName(seq, a.trackName || 'Selects');
         if (idx < 0 && a.trackIndex != null && a.trackIndex < seq.videoTracks.numTracks) {
-            var tr = seq.videoTracks[a.trackIndex], ours = true;
-            for (var k = 0; k < tr.clips.numItems; k++) { var pi = null; try { pi = tr.clips[k].projectItem; } catch (e) { } if (!isLabelItem(pi)) ours = false; }
+            var tr = seq.videoTracks[a.trackIndex], ours = tr.clips.numItems > 0;
+            for (var k = 0; k < tr.clips.numItems; k++) if (!isOurClip(tr.clips[k], a)) ours = false;
             if (ours) idx = a.trackIndex;
         }
         return idx;
     }
     /**
-     * Highlight selected lines on a string-out. a: {seqId, sections:[{name, start, end, label}], trackName:'Selects', trackIndex?, binPath, create}.
+     * Highlight selected lines on a string-out. a: {seqId, sections:[{name, start, end, label}], trackName:'Selects', trackIndex?, prev?:[{start, end}], binPath, create}.
      * Re-running replaces the old highlights on that track. -> {kind, how, track, named, placed, renamed, removed, log}
      */
     fn.storyHighlights = function (a) {
         var seq = U.needSeq(a.seqId), log = [], name = a.trackName || 'Selects', removed = 0;
         var idx = highlightTrack(seq, a);
-        if (idx >= 0) removed = clearLabelClips(seq.videoTracks[idx]);
+        if (idx >= 0) removed = clearLabelClips(seq.videoTracks[idx], a);
         else {
             idx = topFreeTrack(seq);
             try { var q = U.openAndQE(seq); q.getVideoTrackAt(idx).setName(name); } catch (e) { log.push('track name: ' + e); }
@@ -567,10 +589,10 @@
         var named = false; try { named = seq.videoTracks[idx].name === name; } catch (e) { }
         return { kind: L.kind, how: L.how, track: idx, named: named, placed: r.placed, renamed: r.renamed, removed: removed, log: log };
     };
-    /** a: {seqId, trackName, trackIndex?} -> {removed} */
+    /** a: {seqId, trackName, trackIndex?, prev?:[{start, end}]} -> {removed} */
     fn.storyRemoveHighlights = function (a) {
         var seq = U.needSeq(a.seqId), idx = highlightTrack(seq, a);
-        return { removed: idx >= 0 ? clearLabelClips(seq.videoTracks[idx]) : 0, track: idx };
+        return { removed: idx >= 0 ? clearLabelClips(seq.videoTracks[idx], a) : 0, track: idx };
     };
 
     /**

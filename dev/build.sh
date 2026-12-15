@@ -13,7 +13,12 @@ node dev/check-jsx.js
 # stray control characters (e.g. a \b that became a backspace) break regular expressions silently
 BAD=$(find js jsx css index.html -type f -exec perl -ne 'if (/[\x00-\x08\x0b\x0c\x0e-\x1f]/) { print "$ARGV\n"; close ARGV; }' {} +)
 if [ -n "$BAD" ]; then echo "$BAD"; echo "Control characters in the files above – not building."; exit 1; fi
-node dev/tests/run.js > /dev/null || { echo "Unit tests failed – not building."; node dev/tests/run.js | grep '✗' ; exit 1; }
+# exit 0 is not enough: the run must also print its "N passed, 0 failed" line (a hung test can't slip through)
+TESTLOG="$(mktemp)"
+if ! node dev/tests/run.js > "$TESTLOG" 2>&1 || ! grep -Eq '^[0-9]+ passed, 0 failed$' "$TESTLOG"; then
+  echo "Unit tests failed – not building."; grep '✗' "$TESTLOG"; tail -2 "$TESTLOG"; rm -f "$TESTLOG"; exit 1
+fi
+rm -f "$TESTLOG"
 
 rm -rf "$OUT" "$ROOT/dist/JMG-Ultra-Studio-$VER.zip"
 mkdir -p "$EXT"

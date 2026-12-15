@@ -1,5 +1,23 @@
 # Windows report – JMG Ultra Studio 1.3.1 → 1.3.2
 
+> **Read this first (updated 15 Dec 2026).** This report is from **27–28 Oct 2026 (1.3.2)**: the last time anything
+> was run on Windows. Nothing since 1.3.2 has been tested on a PC – not Premiere, not Resolve, not the installers.
+> The unit tests have grown from 243 to about 950 since, and every release from 1.3.43.1 on lists a Windows run as
+> still to do in `dev/PENDING-TESTS.md` – that file, not this one, says what is owed. Issues **#8–#11** below are still
+> open. Changed since this report and never run on Windows (checked by reading only):
+> - `Install on Windows.bat` refuses to run over a development link (`dev\win\link-dev.ps1`, or a folder with `.git`
+>   or `dev\build.sh`) – it says to run `dev\win\unlink-dev.ps1` first. Its update-in-place copy gives up on a locked
+>   file after a few seconds (`/R:2 /W:1`) and passes the paths to PowerShell through the environment (apostrophes and
+>   accents in the folder name).
+> - `dev\win\link-dev.ps1` now turns PlayerDebugMode on itself (the installer won't run while linked).
+> - The Resolve `Install on Windows.bat` (and its uninstaller) asks for permission with its own path in the
+>   environment (an apostrophe in the folder no longer breaks it), says so if Windows doesn't give permission, stops
+>   if Resolve.exe is older than 19.1, and refuses to replace the development copy (`.ultra-studio-dev`).
+> - Settings › Check for updates in Resolve: Windows can't tell beforehand that Resolve's plugin folder needs
+>   permission, so a refused copy now asks Windows (elevated robocopy) and copies again; the elevated script is
+>   written with a byte-order mark so accented user folders survive Windows PowerShell 5.1. Unit-tested with
+>   stand-in commands only (`dev/tests/update.test.js`).
+
 **Date:** 27–28 Oct 2026 · **By:** Claude on the PC, following `dev/WINDOWS-TESTING.md`
 **PC:** Windows 11 Pro 10.0.26200 · Premiere Pro **26.5.2** (same as the Mac) · Media Encoder 2026 · 2 screens, **100 %** scaling (96 dpi)
 **Tested:** `main` @ `c2ddc14` (1.3.1), the `v1.3.1` release zip, then branch `windows-fixes` (1.3.2).
@@ -24,7 +42,7 @@
 - **Check my setup in real Premiere:** **8 of 8 passed** (“All 89 Premiere commands loaded”, sound analysis ~480× real time, picture analysis 2/2, export presets found). Screenshot: `dev/screenshots/windows-check-my-setup.png`.
 
 ## Phase C – automated Premiere tests
-- **`dev/win/link-dev.ps1`, `unlink-dev.ps1`, `restart-premiere.ps1`:** work. link-dev now only checks PlayerDebugMode (the installer turns it on) instead of writing the registry.
+- **`dev/win/link-dev.ps1`, `unlink-dev.ps1`, `restart-premiere.ps1`:** work. (At the time link-dev only checked PlayerDebugMode; since 15 Dec it sets it, because the installer now refuses to run over the link.)
 - **Windows test project:** `dev/test-project-win/UltraStudioTest-win.prproj` (made with `app.newProject`).
 - **`node dev/e2e/run.js` (35 tests):** first run 25 of 34. **Final full run on 1.3.2: 35 of 35 passed, none needing a retry.** Selects A analysed 110 s of footage at 8.9× real time; Overnight did all 4 steps.
 

@@ -24,6 +24,13 @@ function check(file, ecmaVersion) {
   try { ast = acorn.parse(src, { ecmaVersion, allowReserved: true, locations: true }); }
   catch (e) { bad++; console.log(`✗ ${path.relative(root, file)}:${e.loc ? e.loc.line + ':' + e.loc.column : ''} ${e.message}`); return; }
   if (ecmaVersion !== 3) return;
+  // ES5-only helpers ExtendScript hasn't got (as dev/tests/jsx-premiere.test.js checks): array helpers by name (strings
+  // have indexOf in ES3, so .indexOf only on an array literal), Object.keys & co., Array.isArray/from, String trim/pad…
+  const ES5 = /\.(forEach|map|filter|reduce|reduceRight|some|every|find|findIndex|includes|trim|trimStart|trimEnd|startsWith|endsWith|padStart|repeat)\s*\(|\b(Object\.(keys|values|entries|assign|create)|Array\.(isArray|from))\s*\(|\]\s*\.\s*indexOf\s*\(/;
+  src.split('\n').forEach((line, i) => {
+    const code = line.replace(/\/\/.*$/, '').replace(/'(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"/g, '""');
+    if (ES5.test(code)) { bad++; console.log(`✗ ${path.relative(root, file)}:${i + 1} ES5-only call (ExtendScript is ES3): ${line.trim().slice(0, 100)}`); }
+  });
   walkAst(ast, n => {
     let name = null;
     if (n.type === 'Property' && !n.computed && n.key.type === 'Identifier') name = n.key.name;

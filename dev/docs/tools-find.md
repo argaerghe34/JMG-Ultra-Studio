@@ -96,3 +96,33 @@ The words and phrases said most in your interviews, drawn as a cloud: the bigger
 - **Order**: **As said**, or **Mix the voices** – taking turns between the people saying it, so one voice doesn't run on.
 - **Add to Story as a theme** puts every line it's said in into a theme of yours.
 - Ask: *word cloud*, or *build every time they say "community"*.
+
+### B-roll finder – free stock footage, found for you
+In **Advanced › B-roll finder**, type what you need, one request per line – *aerial of London at dusk*, *hands typing on a laptop*. Each request gets its own set of options and, later, its own folder.
+
+1. **Where to look**: Pexels and Pixabay (each needs a free key, pasted here once), Wikimedia Commons (no key) and YouTube (through the **Download** tab's downloader). The Internet Archive and NASA can be ticked too.
+2. **Only free-to-use footage** is on to start with: everything shown may be used in your film, some with a credit. Off, it also shows YouTube videos you'd need permission for – clearly marked, and never ticked for you. You can also choose a shape (16:9, 9:16, square…), the longest clip, and how many options to show per request. With AI on, **Let the AI word the searches** turns each request into two or three search phrases; only the text of your requests is sent.
+3. Press **Find B-roll**: the options show with a preview that plays from the site, the length, the size and the licence in plain words. **Nothing is downloaded yet** – untick the ones you don't want.
+4. Press **Download**: only the ticked clips go into a folder named after each request (choose where with **Choose folder…**), with a *Sources and licences.csv* beside them – every clip's page, author and licence, for your credits. Switch on **Also add to a bin in the project** to import them into *JMG Ultra Studio › B-roll › the request* as well.
+
+In Ask, *“find B-roll of a busy market at night”* opens it with the request filled in.
+
+### Auto Sync – cameras and sound recorders, lined up
+In **Advanced › Auto Sync**, give it the clips of every camera and recorder – select them, pick a bin, or a sequence with one camera per video track and one recorder per audio track (they needn't be in the right place).
+
+1. **Match by**: **Sound** (the cameras' own microphones are enough, however poor), **Timecode** (only for cameras and recorders set to the same clock) or **Both** (timecode first, sound for the rest).
+2. **The new sequence**: keep the cameras' own sound, keep it muted, or leave it out (recorders always keep theirs); and **A colour for each camera**.
+3. Press **Sync into a new sequence**. Your clips and sequences aren't changed: the new sequence (in *JMG Ultra Studio › Auto Sync*) has each camera and recorder on its own tracks, lined up. Takes that share no sound become separate groups, one after the other, each with a marker.
+
+The report says how every clip was placed and how sure it is. Clips it couldn't place – silent, or nothing in common – go at the end after a *Not synced* marker, each with the reason; drag them into place yourself. Everything runs on this computer.
+
+### Download – videos from online links
+In **Advanced › Download**, paste links, one per line – YouTube, Vimeo, Instagram, TikTok, Facebook, X, Reddit, LinkedIn, Dailymotion and most other video sites.
+
+- **Where they go**: a folder and a bin in your project (a new bin called *Web downloads*, or one you pick), or a folder only.
+- **Quality**: **Best for editing** (H.264 MP4 up to 1080p – plays and scrubs smoothly, no converting), **Highest quality** (up to 4K, converted to H.264 – takes longer) or **Sound only** (M4A, for music and voice-overs). **Whole playlist when a link is one** is off unless you switch it on.
+- The first time, press **Set up the downloader**: it fetches the two free tools it uses – yt-dlp, and ffmpeg to join picture and sound – once, into Ultra Studio's own folder. Sites change often: **Update the downloader** when downloads start failing.
+- Press **Download and import** (or **Download** for a folder only).
+- A video that needs a signed-in account asks how to sign in – a browser you're signed in to, or a cookies file – or you can skip it.
+
+Only download videos you own or have permission to use.

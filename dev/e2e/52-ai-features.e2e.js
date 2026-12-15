@@ -10,7 +10,7 @@ const fs = require('fs'), path = require('path'), os = require('os');
 const S = US.story, P = US.storyProof;
 T.assert(US.ai && US.ai.available(), 'AI is set up in Settings');
 T.assert(US.chat, 'Ask’s chat is loaded');
-const DIR = path.join(os.tmpdir(), 'us-e2e-voices-v2'), BIN = 'Test – Voices';
+const DIR = path.join(fs.realpathSync(US.host.extensionDir()), 'dev', 'test-project', 'exports', 'voices'), BIN = 'Test – Voices';   // as 50-voices-names-proof
 const ivs = ['Samantha', 'Karen', 'Rishi'].map(w => ({ who: w, m4a: path.join(DIR, `Interview ${w}.m4a`), srt: path.join(DIR, `Interview ${w} – transcript.json`) }));
 T.assert(ivs.every(x => fs.existsSync(x.m4a) && fs.existsSync(x.srt)), 'the interviews from 50-voices-names-proof are there (run it first)');
 const items = await T.importOnce(ivs.map(x => x.m4a), BIN);

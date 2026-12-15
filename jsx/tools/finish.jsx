@@ -8,7 +8,7 @@
         var seq = U.needSeq(a.seqId), it = U.needItem(a.itemId);
         var dur = U.ticksToSec(seq.end);
         if (dur <= 0) throw U.err('BAD_INPUT', 'Sequence is empty', 'This sequence is empty.', 'Add some clips first, then put the guide on.');
-        // reuse our track (named "Guides", or "Letterbox" for bars) if there is one – old clips on it are replaced –
+        // reuse our track (named "Guides", or "Letterbox" for bars) if there is one – its old guide clips are replaced –
         // otherwise add a fresh track on top. a.prefix: name prefix of the clips that belong on it.
         var trackName = a.trackName || 'Guides', prefix = a.prefix || GUIDE_PREFIX;
         var top = -1, t, c;
@@ -18,8 +18,9 @@
             if (isOurs) top = t;
         }
         if (top >= 0) {
+            // only our own clips go; a title or logo the editor put on this track stays where it is
             var trg = seq.videoTracks[top];
-            for (c = trg.clips.numItems - 1; c >= 0; c--) trg.clips[c].remove(false, false);
+            for (c = trg.clips.numItems - 1; c >= 0; c--) if (String(trg.clips[c].name).indexOf(prefix) === 0) trg.clips[c].remove(false, false);
             if (trg.clips.numItems) top = -1; // something else is on it: use a new track
         }
         if (top < 0) {
@@ -50,16 +51,33 @@
     fn.guideStatus = function (a) {
         var seq = U.needSeq(a.seqId), out = [];
         for (var t = 0; t < seq.videoTracks.numTracks; t++) {
-            var tr = seq.videoTracks[t], n = 0;
-            for (var c = 0; c < tr.clips.numItems; c++) if (String(tr.clips[c].name).indexOf(GUIDE_PREFIX) === 0) n++;
-            if (n) out.push({ track: t, count: n, hidden: tr.isMuted() });
+            var tr = seq.videoTracks[t], n = 0, off = 0, other = 0;
+            for (var c = 0; c < tr.clips.numItems; c++) {
+                if (String(tr.clips[c].name).indexOf(GUIDE_PREFIX) === 0) { n++; if (clipOff(tr.clips[c])) off++; }
+                else other++;
+            }
+            if (n) out.push({ track: t, count: n, hidden: tr.isMuted() || off === n, shared: other > 0 });
         }
         return out;
     };
-    /** Show/hide every guide track (the eye icon). Hidden tracks don't export. */
+    function clipOff(ti) { try { return !!ti.disabled; } catch (e) { return false; } }
+    /**
+     * Show/hide the guides. A track holding only guides is switched with its eye (hidden tracks don't export); on a
+     * track the editor also put titles or logos on, only the guide clips are disabled, so the rest still exports.
+     */
     fn.showGuides = function (a) {
         var seq = U.needSeq(a.seqId), st = fn.guideStatus(a), n = 0;
-        for (var i = 0; i < st.length; i++) { seq.videoTracks[st[i].track].setMute(a.show ? 0 : 1); n++; }
+        for (var i = 0; i < st.length; i++) {
+            var tr = seq.videoTracks[st[i].track];
+            for (var c = 0; c < tr.clips.numItems; c++) {
+                var ti = tr.clips[c];
+                if (String(ti.name).indexOf(GUIDE_PREFIX) !== 0) continue;
+                // shown: every guide clip on; hidden on a shared track: just the guide clips off
+                try { ti.disabled = a.show ? false : !!st[i].shared; } catch (e) { }
+            }
+            tr.setMute(a.show || st[i].shared ? 0 : 1);
+            n++;
+        }
         return n;
     };
     /** Remove guide clips (leaves the empty track). */

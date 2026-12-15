@@ -8,7 +8,7 @@
   const resolve = US.app.is('resolve');
   // labels are written the Premiere way; US.say puts them in Resolve's words ("Read the transcripts")
   const STEPS = [
-    { id: 'transcripts', label: 'Read Premiere’s transcripts', hint: resolve ? 'Story · the interviews in this project' : 'Story · saves the project first' },
+    { id: 'transcripts', label: 'Read Premiere’s transcripts', hint: resolve ? 'Story · the interviews in this project' : 'Story · saves the project first (not when the Premiere MCP reads them)' },
     { id: 'themes', label: 'Find themes', hint: 'Story · themes you added yourself are kept' },
     { id: 'moments', label: 'Find moments', hint: 'Story · bloopers, funny, off camera, poignant' },
     { id: 'log', label: 'Write the interview log', hint: 'Story · a Word document: each interview’s themes, strongest lines and moments (with AI, a short summary too)' },
@@ -17,7 +17,7 @@
     { id: 'look', label: 'Describe the footage', hint: 'A few small stills of each clip are looked at and described in words, so Ask can find shots by what’s in them. Who looks is in Settings › AI › Footage – Claude or Gemini (stills leave this computer; switch it on there for this project) or a model on this computer. Each clip is done once. No Media Encoder: clips the panel can’t read wait for the Selects step’s copies.' },
     { id: 'understand', label: 'Look at and listen to all the footage', hint: 'What each clip shows over time (shots, reactions, gestures) and what can be heard (music, applause, laughter, wind, a raised voice), so Ask, Story and Selects know what’s in the footage. Who does it is in Settings › Vision & listening models: on this computer (nothing leaves) or, only if you chose it for this project, the cloud – within the AI limit below. Each clip is done once.' },
     { id: 'delivery', label: 'Listen to the delivery of the interviews', hint: 'Story · how each interview line is said (a score, a few words) and the words the transcript got wrong – Hebrew, Yiddish, names, sarcasm. Only for a project with Listen to delivery switched on (Story › 1 Interviews): on this computer, or – only if you chose Cloud for it there – Gemini, stopping before it goes over the AI limit below. Each interview is done once.' },
-    { id: 'englishListen', label: 'Translate by listening the interviews with no usable transcript', hint: 'Story · for interviews whose transcript isn’t in their language (Hebrew written down as nonsense) or has no words: the original words and their English made from the sound, with the listening model chosen in Settings › Listening models for Story – on this computer, or Gemini if you chose Cloud there, stopping before it goes over the AI limit below. AI transcription and translation: check before publishing.' },
+    { id: 'englishListen', label: 'Translate interviews with no usable transcript, by listening', hint: 'Story · for interviews whose transcript isn’t in their language (Hebrew written down as nonsense) or has no words: the original words and their English made from the sound, with the listening model chosen in Settings › Listening models for Story – on this computer, or Gemini if you chose Cloud there, stopping before it goes over the AI limit below. AI transcription and translation: check before publishing.' },
     { id: 'recipe', label: 'Then run a recipe', hint: 'One of your recipes (Ask › Recipes) – edit steps are left for the morning, as they need checking' },
     { id: 'selects', label: 'Analyse all the footage for Selects', hint: resolve ? 'Resolve makes small copies of clips the panel can’t read; afterwards Selects grades any bin instantly' : 'Makes Media Encoder copies of clips the panel can’t read; afterwards Selects grades any bin instantly' }
   ];
@@ -39,6 +39,20 @@
     return footageOf(out);
   }
 
+  /** What is left of tonight's one AI limit: the running budget (US.ai), or the whole limit when none is running. */
+  function limitLeft(o) { const l = US.ai && US.ai.budgetLeft ? US.ai.budgetLeft() : null; return l != null ? l : Math.max(0, +o.limit || 0); }
+  /** Which ticked steps may spend on cloud AI tonight. -> {claude, look, understand, delivery, any} */
+  function cloudSpend(o) {
+    const has = id => o.steps.includes(id), D = US.delivery, dcloud = !!(D && D.settings().where === 'cloud');
+    const c = {
+      claude: !!(o.useAI && US.ai && US.ai.available() && US.ai.provider() === 'claude'),
+      look: !!(has('look') && US.footage && US.footage.looker().where === 'cloud'),
+      understand: !!(has('understand') && US.understand && US.understand.route() === 'cloud'),
+      delivery: !!((has('delivery') && D && D.settings().on && dcloud) || (has('englishListen') && US.storyListen && dcloud && US.storyListen.waiting().length))
+    };
+    c.any = c.claude || c.look || c.understand || c.delivery;
+    return c;
+  }
   const RUNNERS = {
     async transcripts(job) { return US.story.readPremiereTranscripts(job); },
     async themes(job, o) { return US.actions.get('story.themes').run({ useAI: o.useAI && US.ai && US.ai.available() }, job); },
@@ -54,18 +68,19 @@
     },
     async look(job) {
       const F = US.footage, items = F.describable(await F.listClips(job));
-      if (!items.length) throw new US.UserError('NOTHING_FOUND', { title: 'There’s no footage in this project yet.' });
+      if (!items.length) throw new US.UserError('NOTHING_FOUND', { title: 'There’s no footage in this project yet.', action: 'Import your footage, then try again.' });
       return F.describe(job, items, { ask: false });
     },
     async understand(job) {
-      if (!US.understand) throw new US.UserError('NOTHING_FOUND', { title: 'Seeing and hearing isn’t available.' });
-      return US.understand.runAll(job, { heavy: true });
+      if (!US.understand) throw new US.UserError('NOTHING_FOUND', { title: 'Seeing and hearing isn’t available.', action: 'Update or reinstall JMG Ultra Studio (Settings › Updates), then try again.' });
+      // the cloud stops before what is left of tonight's limit (Claude at its price, Gemini at Google's paid rate)
+      return US.understand.runAll(job, { heavy: true, limitUsd: US.understand.route() === 'cloud' ? limitLeft(o) : null });
     },
     async delivery(job, o) {
-      if (!US.delivery) throw new US.UserError('NOTHING_FOUND', { title: 'Listen to delivery isn’t available.' });
+      if (!US.delivery) throw new US.UserError('NOTHING_FOUND', { title: 'Listen to delivery isn’t available.', action: 'Update or reinstall JMG Ultra Studio (Settings › Updates), then try again.' });
       if (!US.delivery.settings().on) throw new US.UserError('NOTHING_FOUND', { title: 'Listen to delivery is switched off for this project.', action: 'Switch it on in Story › 1 Interviews.' });
       // the cloud stops before tonight's limit (counted at Google's paid rate); this computer costs nothing
-      return US.delivery.runAll(job, { heavy: true, limitUsd: US.delivery.settings().where === 'cloud' ? +o.limit || 0 : null });
+      return US.delivery.runAll(job, { heavy: true, limitUsd: US.delivery.settings().where === 'cloud' ? limitLeft(o) : null });
     },
     async englishListen(job, o) {
       const LI = US.storyListen;
@@ -73,7 +88,7 @@
       const keys = LI.waiting();
       if (!keys.length) return { summary: 'No interview needs translating by listening' };
       // the cloud's yes was given when Overnight prep started; it stops before tonight's limit (at Google's paid rate)
-      return LI.run(job, { keys, confirmed: true, limitUsd: US.delivery.settings().where === 'cloud' ? +o.limit || 0 : null });
+      return LI.run(job, { keys, confirmed: true, limitUsd: US.delivery.settings().where === 'cloud' ? limitLeft(o) : null });
     },
     async recipe(job, o) {
       const r = US.recipes && US.recipes.list().find(x => x.id === o.recipe);
@@ -93,16 +108,18 @@
     }
   };
 
-  /** Keep the computer awake while it runs, ending with the panel's process (Premiere's or Resolve's) if anything goes wrong.
-      Mac: caffeinate. Windows: a hidden PowerShell holding SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED). */
+  /** Keep the computer – and its screen – awake while it runs (a locked screen stalls Premiere's scripted exports and
+      imports), ending with the job, or with the panel's process (Premiere's or Resolve's) if anything goes wrong.
+      Mac: caffeinate -d -i. Windows: a hidden PowerShell holding SetThreadExecutionState(ES_CONTINUOUS |
+      ES_SYSTEM_REQUIRED | ES_DISPLAY_REQUIRED). */
   function stayAwake() {
     const cp = require('child_process');
     let p = null;
     try {
-      if (process.platform === 'darwin') p = cp.spawn('caffeinate', ['-i', '-w', String(process.pid)], { stdio: 'ignore' });
+      if (process.platform === 'darwin') p = cp.spawn('caffeinate', ['-d', '-i', '-w', String(process.pid)], { stdio: 'ignore' });
       else if (process.platform === 'win32') {
         const ps = `Add-Type -Namespace UltraStudio -Name Power -MemberDefinition '[DllImport("kernel32.dll")] public static extern uint SetThreadExecutionState(uint f);'; ` +
-          `[UltraStudio.Power]::SetThreadExecutionState(0x80000001) | Out-Null; while (Get-Process -Id ${process.pid} -ErrorAction SilentlyContinue) { Start-Sleep -Seconds 30 }`;
+          `[UltraStudio.Power]::SetThreadExecutionState(0x80000003) | Out-Null; while (Get-Process -Id ${process.pid} -ErrorAction SilentlyContinue) { Start-Sleep -Seconds 30 }`;
         p = cp.spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-Command', ps], { stdio: 'ignore', windowsHide: true });
       }
     } catch (e) { p = null; }
@@ -120,14 +137,18 @@
     // cloud listening to delivery: the same – its own yes, with the estimate and tonight's limit
     if (o.steps.includes('delivery') && US.delivery && US.delivery.settings().on && US.delivery.settings().where === 'cloud' && US.storyDelivery && !(await US.storyDelivery.confirmCloud({ overnight: true, limit: +o.limit || 0 }))) throw new US.UserError('CANCELLED');
     if (o.steps.includes('englishListen') && US.storyListen && US.delivery && US.delivery.settings().where === 'cloud' && US.storyListen.waiting().length && !(await US.storyListen.confirmCloud(US.storyListen.waiting().map(US.storyListen.target), { overnight: true, limit: +o.limit || 0 }))) throw new US.UserError('CANCELLED');
-    if (o.useAI && US.ai && US.ai.available() && US.ai.provider() === 'claude') {
-      // agreed now, while someone is there; nothing asks later
-      const ok = await ui.confirm({ title: `Allow up to $${(+o.limit).toFixed(2)} of Claude tonight?`, text: 'Overnight prep won’t stop to ask. AI steps that would go over this limit are skipped and listed in the morning report. ' + (o.steps.includes('look') && US.footage && US.footage.looker().where === 'cloud' ? 'The text of transcript lines is sent and, for Describe the footage, a few small stills of each clip – no video or sound.' : 'Only the text of transcript lines is sent.'), ok: 'Allow and start' });
+    // one limit for the whole night, whichever step spends it: themes with Claude, Describe the footage with a cloud
+    // model, Look and listen in the cloud, Listen to delivery in the cloud
+    const C = cloudSpend(o);
+    if (C.claude || C.look || C.understand) {
+      // agreed now, while someone is there; nothing asks later (cloud listening to delivery asked its own question above)
+      const what = [C.claude ? 'the text of transcript lines' : '', C.look ? `a few small stills of each clip (Describe the footage, ${US.footage.looker().label})` : '', C.understand ? 'stills and sound of the footage (Look at and listen to all the footage)' : ''].filter(Boolean);
+      const ok = await ui.confirm({ title: `Allow up to $${(+o.limit || 0).toFixed(2)} of ${C.claude && !C.look && !C.understand ? 'Claude' : 'AI'} tonight?`, text: `Overnight prep won’t stop to ask. AI steps that would go over this limit are skipped or stop early, and the morning report says so. Sent: ${what.join('; ')}${C.understand ? '' : ' – no video or sound'}.`, ok: 'Allow and start' });
       if (!ok) throw new US.UserError('CANCELLED');
-      US.ai.setBudget(+o.limit);
     }
+    if (C.any) US.ai.setBudget(+o.limit || 0);
     const release = stayAwake(), t0 = Date.now();
-    const report = { project: US.ctx.project.name, started: t0, finished: null, steps: [], ai: o.useAI ? US.ai && US.ai.label() : '' };
+    const report = { project: US.ctx.project.name, started: t0, finished: null, steps: [], ai: o.useAI || C.any ? (US.ai && US.ai.label()) || '' : '' };
     try {
       for (let i = 0; i < steps.length; i++) {
         const s = steps[i], s0 = Date.now();
@@ -135,6 +156,8 @@
         job.set({ msg: `${i + 1} of ${steps.length}: ${s.label}` });
         try {
           const r = await RUNNERS[s.id](job, o);
+          // Gemini is counted at Google's paid rate against tonight's limit too (Claude is taken off as it's spent)
+          if (r && r.paidUsd > 0 && US.ai && US.ai.budgetLeft && US.ai.budgetLeft() != null) US.ai.setBudget(Math.max(0, US.ai.budgetLeft() - r.paidUsd));
           report.steps.push({ id: s.id, label: s.label, ok: true, summary: (r && r.summary) || 'Done', secs: (Date.now() - s0) / 1000, file: (r && r.file) || undefined });
         } catch (e) {
           const x = US.errors.explain(e);
@@ -179,21 +202,23 @@
   }
   function setupCard() {
     const o = settings(), save = () => US.settings.set('overnight', o);
-    const toggles = STEPS.map(s => ui.toggle({ label: s.label, hint: s.hint, value: o.steps.includes(s.id), onChange: x => { o.steps = x ? Array.from(new Set(o.steps.concat(s.id))) : o.steps.filter(y => y !== s.id); save(); } }));
+    const toggles = STEPS.map(s => ui.toggle({ label: s.label, hint: s.hint, value: o.steps.includes(s.id), onChange: x => { o.steps = x ? Array.from(new Set(o.steps.concat(s.id))) : o.steps.filter(y => y !== s.id); save(); showLimit(); } }));
     const footage = ui.select({ options: Object.entries((US.vision && US.vision.FOOTAGE) || {}).map(([k, f]) => ({ value: k, label: f.label })), value: o.footage, onChange: x => { o.footage = x; save(); } });
     const aiOn = US.ai && US.ai.available();
     const limit = ui.select({ options: [0.5, 1, 2, 5, 10].map(v => ({ value: String(v), label: `Up to $${v.toFixed(2)}` })), value: String(o.limit), onChange: x => { o.limit = +x; save(); } });
     const limitF = ui.field('AI limit for the night', limit, 'Asked once when you press Start; nothing asks later.');
-    const useAI = aiOn ? ui.toggle({ label: `Use ${US.ai.label()} for themes, moments and interview summaries`, value: o.useAI, hint: 'Sharper themes and checked moments. Off: Ultra Studio’s own grouping, free.', onChange: x => { o.useAI = x; save(); limitF.classList.toggle('hidden', !x || US.ai.provider() !== 'claude'); } }) : null;
-    limitF.classList.toggle('hidden', !(aiOn && o.useAI && US.ai.provider() === 'claude'));
+    // shown whenever a ticked step may spend on cloud AI (not only themes with Claude)
+    function showLimit() { let any = false; try { any = cloudSpend(o).any; } catch (e) { any = !!(aiOn && o.useAI); } limitF.classList.toggle('hidden', !any); }
+    const useAI = aiOn ? ui.toggle({ label: `Use ${US.ai.label()} for themes, moments and interview summaries`, value: o.useAI, hint: 'Sharper themes and checked moments. Off: Ultra Studio’s own grouping, free.', onChange: x => { o.useAI = x; save(); showLimit(); } }) : null;
+    showLimit();
     const recipes = US.recipes ? US.recipes.list() : [];
     const recipeSel = ui.select({ options: [{ value: '', label: 'Choose a recipe…' }].concat(recipes.map(r => ({ value: r.id, label: r.name }))), value: o.recipe || '', onChange: x => { o.recipe = x; save(); } });
     return ui.section('Overnight prep – get this project ready while you’re away', [
-      h('div.field-hint', 'Runs the long jobs one after another, keeps the computer awake, and leaves a report here. Your edit isn’t changed (a recipe makes new sequences, never changes yours). Leave Premiere open with this project.'),
+      h('div.field-hint', 'Runs the long jobs one after another, keeps the computer and its screen awake while it runs (a locked screen can stall Premiere), and leaves a report here. Your edit isn’t changed (a recipe makes new sequences, never changes yours). Leave Premiere open with this project.'),
       ...toggles, ui.field('Recipe to run', recipeSel, 'For example “Podcast episode” on the open sequence.'), ui.field('Kind of footage (for Selects)', footage), useAI, limitF,
       ui.actionButton('Start overnight prep', () => US.jobs.run({ title: 'Overnight prep', tool: 'home' }, job => run(job, settings())), { icon: 'check' })
     ], { open: false });
   }
 
-  US.overnight = { STEPS, RUNNERS, run, footageOf, reportCard, setupCard, settings };
+  US.overnight = { STEPS, RUNNERS, run, footageOf, reportCard, setupCard, settings, cloudSpend, limitLeft, stayAwake };
 })();

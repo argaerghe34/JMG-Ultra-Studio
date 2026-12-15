@@ -74,7 +74,7 @@ test('re-ranking is instant (slider moves never re-analyse)', () => {
   // best of three, so a busy machine (Premiere rendering next to the tests) doesn't fail it
   let ms = Infinity;
   for (let k = 0; k < 3; k++) { const t0 = Date.now(); US.vision.score(big, Object.assign({}, st, { focus: 70 - k })); ms = Math.min(ms, Date.now() - t0); }
-  assert.ok(ms < 900, `re-rank of ${big.length} clips took ${ms} ms`);
+  assert.ok(ms < require('./timing').limit(900), `re-rank of ${big.length} clips took ${ms} ms (TEST_SLOW=2 for a slow machine)`);
   console.log(`      (re-ranked ${big.length} clips in ${ms} ms)`);
 });
 

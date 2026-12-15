@@ -58,7 +58,7 @@
   }
   // keys saved before usage was tracked per key: known from now on
   try { for (const [n, p] of Object.entries(KEY_PROVIDER)) { const k = readSecrets()[n]; if (k) { const l = ledger(); if (!(l.keys && l.keys[keyId(k)])) noteKey(p, k); } } } catch (e) { /* no keys */ }
-  function record(model, usage, feature, cost, key) {
+  function record(model, usage, feature, cost, key, paid = 0) {
     try {
       const l = ledger(), k = monthKey(), m = l.months[k] || { calls: 0, cost: 0, tokensIn: 0, tokensOut: 0, byFeature: {}, byModel: {} };
       const tin = (usage.input_tokens || usage.promptTokenCount || 0) + (usage.cache_read_input_tokens || 0) + (usage.cache_creation_input_tokens || 0);
@@ -68,13 +68,13 @@
         const id = keyId(key), provider = /^gemini/.test(model) ? 'gemini' : 'claude';
         const K = l.keys[id] || (l.keys[id] = { provider, last4: String(key).slice(-4), added: null, name: '', calls: 0, cost: 0, tokensIn: 0, tokensOut: 0, first: null, last: null, months: {} });
         const KM = K.months[k] || (K.months[k] = { calls: 0, cost: 0, tokensIn: 0, tokensOut: 0 });
-        for (const x of [K, KM]) { x.calls++; x.cost += cost; x.tokensIn += tin; x.tokensOut += tout; }
+        for (const x of [K, KM]) { x.calls++; x.cost += cost; x.tokensIn += tin; x.tokensOut += tout; if (paid) x.paid = (x.paid || 0) + paid; }
         K.last = Date.now(); if (!K.first) K.first = K.last;
         if (!l.trackedSince) l.trackedSince = K.last;
       }
-      m.calls++; m.cost += cost; m.tokensIn += tin; m.tokensOut += tout;
+      m.calls++; m.cost += cost; m.tokensIn += tin; m.tokensOut += tout; if (paid) m.paid = (m.paid || 0) + paid;
       m.cacheRead = (m.cacheRead || 0) + (usage.cache_read_input_tokens || 0); m.cacheWrite = (m.cacheWrite || 0) + (usage.cache_creation_input_tokens || 0);
-      const f = m.byFeature[feature || 'Other'] || (m.byFeature[feature || 'Other'] = { calls: 0, cost: 0 }); f.calls++; f.cost += cost;
+      const f = m.byFeature[feature || 'Other'] || (m.byFeature[feature || 'Other'] = { calls: 0, cost: 0 }); f.calls++; f.cost += cost; if (paid) f.paid = (f.paid || 0) + paid;
       const b = m.byModel[model] || (m.byModel[model] = { calls: 0, cost: 0 }); b.calls++; b.cost += cost;
       l.months[k] = m; US.fsx.writeJSON(ledgerFile, l);
       const cr = usage.cache_read_input_tokens || 0, cw = usage.cache_creation_input_tokens || 0;
@@ -106,7 +106,9 @@
   /** Claude's count for a picture: one token per 28×28 pixels (a 512×288 still is about 200). */
   const imageTokens = im => Math.max(1, Math.ceil((+im.w || 512) / 28) * Math.ceil((+im.h || 512) / 28));
   const imageNote = im => `[still${im.note ? ': ' + im.note : ''}${im.w ? ` – ${im.w}×${im.h}` : ''}; the picture itself isn’t kept here]`;
-  const stillsProjects = () => US.settings.get('ai.stillsProjects', {}) || {};
+  // the per-project choices are read from the file each time: another panel (Premiere's, Resolve's) may have changed them
+  const freshMap = k => (US.settings.fresh ? US.settings.fresh(k, {}) : US.settings.get(k, {})) || {};
+  const stillsProjects = () => freshMap('ai.stillsProjects');
   /** May small stills from the open project go to Claude or Gemini? (Never for a project kept on this computer.) */
   const stillsOn = () => !projectOffline() && !!stillsProjects()[projectOf().key];
   function setStills(on) { const m = Object.assign({}, stillsProjects()); if (on) m[projectOf().key] = projectOf().name; else delete m[projectOf().key]; US.settings.set('ai.stillsProjects', m); }
@@ -121,14 +123,14 @@
   const mediaBytes = m => +m.bytes || Math.floor(String(m.data).length * 3 / 4);
   const fmtBytes = n => (n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB');
   const mediaNote = m => `[${m.kind === 'video' ? 'video' : 'sound'}${m.note ? ': ' + m.note : ''} – ${m.seconds ? Math.round(m.seconds) + ' s, ' : ''}${fmtBytes(mediaBytes(m))}; the ${m.kind === 'video' ? 'video' : 'sound'} itself isn’t kept here]`;
-  const mediaProjects = () => US.settings.get('ai.mediaProjects', {}) || {};
+  const mediaProjects = () => freshMap('ai.mediaProjects');
   /** May sound and stills of the open project's footage go to a cloud model? (Never for a project kept on this computer.) */
   const mediaOn = () => !projectOffline() && !!mediaProjects()[projectOf().key];
   function setMedia(on) { const m = Object.assign({}, mediaProjects()); if (on) m[projectOf().key] = projectOf().name; else delete m[projectOf().key]; US.settings.set('ai.mediaProjects', m); }
   /* A second, separate choice (Story › Listen to delivery): the sound of this project's interviews, with their transcript
      lines, to a cloud model that judges how each line is said. Its own yes per project, on this computer, asked with
      the estimate; saying yes to one never switches the other on. Checked inside media() (purpose: 'delivery'). */
-  const deliveryProjects = () => US.settings.get('ai.deliveryProjects', {}) || {};
+  const deliveryProjects = () => freshMap('ai.deliveryProjects');
   /** May the sound of the open project's interviews go to a cloud model for Listen to delivery? */
   const deliveryOn = () => !projectOffline() && !!deliveryProjects()[projectOf().key];
   function setDelivery(on) { const m = Object.assign({}, deliveryProjects()); if (on) m[projectOf().key] = projectOf().name; else delete m[projectOf().key]; US.settings.set('ai.deliveryProjects', m); }
@@ -152,6 +154,15 @@
 
   /** Ask once per job before spending more than the user's threshold; enforce the optional monthly cap. */
   const approvedJobs = new Map();
+  // a yes given outside any job ('none') covers only what follows straight after it, not the rest of the session
+  const NONE_APPROVAL_MS = 2 * 60e3;
+  function approvedFor(key) {
+    const a = approvedJobs.get(key);
+    if (!a) return 0;
+    if (key === 'none' && Date.now() - a.at > NONE_APPROVAL_MS) { approvedJobs.delete(key); return 0; }
+    return a.usd;
+  }
+  function noteApproved(key, usd) { approvedJobs.set(key, { usd, at: Date.now() }); }
   // whose request it is: the job that's running, or – for work that runs beside other work (the Assistant's chats) – the
   // owner the request names itself: as = {id, title, about}
   const whoKey = as => (as && as.id) || (US.jobs.current ? US.jobs.current.id : 'none');
@@ -171,6 +182,15 @@
     if (!unattended.has(key) || !(estUsd > 0) || !(actualUsd >= 0)) return;
     unattended.set(key, unattended.get(key) + Math.max(0, estUsd - actualUsd));
   }
+  /** The optional monthly limit (also for a Gemini key the editor says is billed). */
+  function capCheck(usd, feature) {
+    const cap = +US.settings.get('aiMonthlyCap', 0), spent = thisMonth().cost;
+    if (cap > 0 && spent + usd > cap) throw new US.UserError('AI_FAILED', { title: `This would go over your monthly AI limit ($${cap.toFixed(2)}; $${spent.toFixed(2)} used so far).`, action: 'Raise the limit in Settings, or switch to a cheaper model.', detail: `estimate $${usd.toFixed(3)} for ${feature || 'request'}` });
+  }
+  /** Settings › Cost: “My Gemini key is billed” – Gemini then counts at Google's paid rate (spending and the monthly limit). */
+  const geminiBilled = () => US.settings.get('ai.geminiBilled', false) === true;
+  /** Gemini at Google's paid rate, from its usage (tokens in and out). */
+  function geminiPaid(model, um) { const p = mediaPrice(model); um = um || {}; return ((um.promptTokenCount || 0) * p.in + ((um.candidatesTokenCount || 0) + (um.thoughtsTokenCount || 0)) * p.out) / 1e6; }
   async function checkSpend(est, feature, as) {
     const cap = +US.settings.get('aiMonthlyCap', 0);
     const spent = thisMonth().cost;
@@ -178,11 +198,11 @@
     if (fromBudget(est.usd, feature, as)) return;
     const ask = +US.settings.get('aiConfirmAbove', 0.25);
     if (!(ask > 0) || est.usd <= ask || !US.ui) return;
-    const key = whoKey(as), had = approvedJobs.get(key) || 0;
+    const key = whoKey(as), had = approvedFor(key);
     if (had && est.usd <= had * 3) return;                              // already approved for this job
     const ok = await US.ui.confirm({ title: `Use about ${fmtUSD(est.usd)} of Claude?`, text: `${feature || 'This request'} will send about ${est.inputTokens.toLocaleString()} tokens of text to ${est.name}. Estimated cost ${fmtUSD(est.usd)} (you’ve used $${spent.toFixed(2)} this month). You can change when Ultra Studio asks in Settings.`, ok: 'Go ahead' });
     if (!ok) throw new US.UserError('CANCELLED', { title: 'AI request cancelled.', action: 'Nothing was sent.' });
-    approvedJobs.set(key, est.usd);
+    noteApproved(key, est.usd);
   }
   /** For jobs that make several requests (e.g. Moments in batches): ask once for the whole total, then don't ask per request. */
   async function approveTotal(usd, feature) {
@@ -195,7 +215,7 @@
       const ok = await US.ui.confirm({ title: `Use about ${fmtUSD(usd)} of Claude?`, text: `${feature || 'This job'} will cost about ${fmtUSD(usd)} with ${est.name} in total (you’ve used $${spent.toFixed(2)} this month).`, ok: 'Go ahead' });
       if (!ok) throw new US.UserError('CANCELLED', { title: 'AI request cancelled.', action: 'Nothing was sent.' });
     }
-    const job = US.jobs.current; approvedJobs.set(job ? job.id : 'none', Math.max(usd, 1e-9));
+    const job = US.jobs.current; noteApproved(job ? job.id : 'none', Math.max(usd, 1e-9));
   }
 
   /* ---------- what was sent: a local, per-project record of the exact text each request carried ---------- */
@@ -352,6 +372,9 @@
   function httpError(provider, r) {
     const msg = (r.json && (r.json.error && (r.json.error.message || r.json.error.type))) || r.text.slice(0, 300);
     const detail = `${provider} ${r.status}: ${msg}`;
+    const said = msg + ' ' + String(r.text || '').slice(0, 2000);
+    if (/API key not valid|API_KEY_INVALID/i.test(said)) return new US.UserError('AI_KEY', { title: `Your ${provider} key was turned down.`, action: 'Copy it again from the provider’s website and paste it in Settings › AI › API keys.', detail });
+    if (/credit balance/i.test(said)) return new US.UserError('AI_FAILED', { title: 'Your Anthropic account has no credit left.', action: 'Add credit at console.anthropic.com › Billing, or switch to Gemini in Settings.', detail });
     if (r.status === 401 || r.status === 403) return new US.UserError('AI_KEY', { title: `Your ${provider} key was turned down.`, action: 'Check the key in Settings (copy it again from the provider’s website).', detail });
     if (r.status === 429) return new US.UserError('AI_FAILED', { title: `${provider} says you’ve hit your usage limit for now.`, action: 'Wait a minute and try again, or use the built-in commands.', detail });
     if (r.status === 404) return new US.UserError('AI_FAILED', { title: `That ${provider} model isn’t available to your key.`, action: 'Pick another model in Settings, or switch to the other AI.', detail });
@@ -452,6 +475,7 @@
     };
     const ask = (m, ms) => postJSON('generativelanguage.googleapis.com', `/v1beta/models/${encodeURIComponent(m)}:generateContent`, { 'x-goog-api-key': key }, body, ms);
     const gEst = { usd: 0, inputTokens: Math.ceil((system.length + user.length + turnsText(turns).length) / 3.6) };
+    if (geminiBilled()) capCheck(geminiPaid(model, { promptTokenCount: gEst.inputTokens, candidatesTokenCount: 1500 }), feature);
     await preview({ provider: 'gemini', name: geminiName(model), feature, req: asked, est: gEst, as });
     const logged = sentLog.begin({ provider: 'gemini', model, feature, req: asked, est: gEst, as });
     let r, used = model;
@@ -467,7 +491,8 @@
     { const u = r.json.usageMetadata || {}; sentLog.end(logged, { ok: true, model: r.json.modelVersion || used, usd: 0, tokensIn: u.promptTokenCount || 0, tokensOut: (u.candidatesTokenCount || 0) + (u.thoughtsTokenCount || 0) }); }
     // the “-latest” names follow Google's newest model: remember which one answered, so Settings can say
     if (r.json.modelVersion) noteGemini(used, r.json.modelVersion);
-    if (r.json.usageMetadata) record(r.json.modelVersion || used, r.json.usageMetadata, feature, 0, key); // within Google's free allowance
+    // within Google's free allowance: no charge, with what it would cost at the paid rate kept beside it (a billed key: that's the cost)
+    if (r.json.usageMetadata) { const paid = geminiPaid(r.json.modelVersion || used, r.json.usageMetadata); record(r.json.modelVersion || used, r.json.usageMetadata, feature, geminiBilled() ? paid : 0, key, paid); }
     if (onUsage) { try { onUsage({ provider: 'gemini', model: r.json.modelVersion || used, name: geminiName(r.json.modelVersion || used), usd: 0, tokensIn: (r.json.usageMetadata || {}).promptTokenCount || 0, tokensOut: ((r.json.usageMetadata || {}).candidatesTokenCount || 0) + ((r.json.usageMetadata || {}).thoughtsTokenCount || 0) }); } catch (e) { /* the caller's sums */ } }
     const cand = (r.json.candidates || [])[0];
     if (!cand) throw new US.UserError('AI_REFUSED', { detail: JSON.stringify(r.json.promptFeedback || r.json).slice(0, 500) });
@@ -511,11 +536,30 @@
       if (data) req.write(data); req.end();
     });
   }
-  /** The models the local AI has (names to choose from). */
+  /* Ollama also lists models that run in Ollama's own cloud (gpt-oss:120b-cloud, …): asked at localhost, it passes the
+     text on to its servers. Those never count as “on this computer”: they aren't offered, and a request to one is refused. */
+  /** Does a model's name say it runs in Ollama's cloud? */
+  const isCloudModel = name => /(^|[-:])cloud(:latest)?$/i.test(String(name || '').trim());
+  const cloudModelError = model => new US.UserError('AI_FAILED', { title: `“${model}” runs in Ollama’s cloud, not on this computer.`, action: 'Choose a model that runs on this computer in Settings › AI › On this computer.', detail: 'Ollama passes requests to its cloud models on to ollama.com.' });
+  const remoteSeen = new Map();   // model -> {remote, at}: what Ollama said about it (asked once in a while)
+  /** Ollama's own word on a model: true when it runs elsewhere (remote_host / remote_model), false, or null when not said
+      (LM Studio, older Ollama: then its name decides). */
+  async function localRemote(model) {
+    const c = remoteSeen.get(model);
+    if (c && Date.now() - c.at < 10 * 60e3) return c.remote;
+    let remote = null;
+    // Ollama's list of models marks the ones that run in its cloud (remote_host / remote_model)
+    try { const r = await httpLocal('GET', '/api/tags', null, 6000); if (r.status === 200 && r.json && Array.isArray(r.json.models)) { const m = r.json.models.find(x => x && (x.name === model || x.model === model || String(x.name || '').replace(/:latest$/, '') === String(model).replace(/:latest$/, ''))); if (m) remote = !!(m.remote_host || m.remote_model); } } catch (e) { /* not Ollama, or not running */ }
+    if (remote !== null) remoteSeen.set(model, { remote, at: Date.now() });
+    return remote;
+  }
+  /** The models the local AI has (names to choose from) – only those that run on this computer. */
   async function localModels() {
-    try { const r = await httpLocal('GET', '/v1/models', null, 8000); if (r.json && Array.isArray(r.json.data)) return r.json.data.map(m => m.id).filter(Boolean); } catch (e) { /* try Ollama's own list */ }
-    try { const r = await httpLocal('GET', '/api/tags', null, 8000); if (r.json && Array.isArray(r.json.models)) return r.json.models.map(m => m.name).filter(Boolean); } catch (e) { /* not running */ }
-    return [];
+    let names = null, remote = new Set();
+    // Ollama's list says which ones run in its cloud (remote_host / remote_model)
+    try { const r = await httpLocal('GET', '/api/tags', null, 8000); if (r.json && Array.isArray(r.json.models)) { names = r.json.models.map(m => m.name).filter(Boolean); for (const m of r.json.models) if (m && m.name && (m.remote_host || m.remote_model)) remote.add(m.name); } } catch (e) { /* not Ollama */ }
+    if (!names) { try { const r = await httpLocal('GET', '/v1/models', null, 8000); if (r.json && Array.isArray(r.json.data)) names = r.json.data.map(m => m.id).filter(Boolean); } catch (e) { /* not running */ } }
+    return (names || []).filter(n => !remote.has(n) && !isCloudModel(n));
   }
   /** What a model in Ollama can take (['completion', 'vision', …]), or null when the app doesn't say (LM Studio, older Ollama). */
   async function localCaps(model) {
@@ -568,6 +612,9 @@
     const model = wanted || localModel();
     if (!model) throw new US.UserError('AI_KEY', { title: 'Choose a local model first.', action: 'Settings › AI › On this computer: pick the model (Ollama or LM Studio must be running).' });
     localTarget(url);   // this computer only – checked before anything is logged or sent
+    // …and a model that really runs here: not one of Ollama's cloud models (by its name, and by what Ollama says of it)
+    if (isCloudModel(model)) throw cloudModelError(model);
+    if (!url && (await localRemote(model)) === true) throw cloudModelError(model);
     const sys = blocksText(system) + (schema ? '\n\nReply with JSON only, matching this JSON Schema:\n' + JSON.stringify(schema) : '');
     const stills = imagesOf(user).concat(mediaOf(user));
     const content = stills.length ? user.map(b => (isImage(b) ? { type: 'image_url', image_url: { url: `data:${b.image.mime || 'image/jpeg'};base64,${b.image.data}` } } : isMedia(b) ? { type: 'input_audio', input_audio: { data: b.media.data, format: /mp3|mpeg/.test(b.media.mime || '') ? 'mp3' : 'wav' } } : { type: 'text', text: typeof b === 'string' ? b : b.text || '' })).filter(x => x.image_url || x.input_audio || x.text) : blocksText(user);
@@ -598,10 +645,52 @@
     }
     return { text };
   }
-  /** "Nothing leaves this computer" for the open project: only the local model (or no AI) is used for it. */
-  const offlineProjects = () => US.settings.get('ai.offlineProjects', {}) || {};
-  const projectOffline = () => !!offlineProjects()[projectOf().key];
-  function setProjectOffline(on) { const m = Object.assign({}, offlineProjects()); if (on) m[projectOf().key] = projectOf().name; else delete m[projectOf().key]; US.settings.set('ai.offlineProjects', m); }
+  /* "Nothing leaves this computer" for the open project: only the local model (or no AI) is used for it.
+     Kept in several places, and any one of them is enough (it fails closed): this computer's settings, by the project's
+     path; the project's own data that travels with it (US.projectStore, “ai.offline”), so a moved project or the same
+     project on the other computer keeps it; and by the project's name without a version ending (“Interview doc v2” →
+     “interview doc”), on this computer and in a note in the project's “JMG Ultra Studio” folder, so a Save As keeps it. */
+  const offlineProjects = () => freshMap('ai.offlineProjects');
+  const offlineNames = () => freshMap('ai.offlineNames');
+  const OFFLINE_NOTE = 'Nothing leaves this computer.json';
+  /** A project's name without its version ending: "Interview doc v2", "Interview doc_copy", "Interview doc (3)" -> "interview doc". */
+  function nameStem(name) {
+    let s = String(name || '').trim().toLowerCase().replace(/\.(prproj|drp)$/, ''), prev;
+    do { prev = s; s = s.replace(/(?:[\s_.\-]+(?:\d+|copy|final|new)|[\s_.\-]*(?:\(\d+\)|v\d+[a-z]?|version\s*\d+))$/, '').trim(); } while (s && s !== prev);
+    return s || String(name || '').trim().toLowerCase();
+  }
+  const projIdent = () => (US.ctx && US.ctx.project && (US.ctx.project.path || US.ctx.project.name)) || '';
+  const storeOf = ident => { try { return ident && US.projectStore ? US.projectStore(ident) : null; } catch (e) { return null; } };
+  const noteFile = st => { try { const f = st && st.sharedFile && st.sharedFile(); return f ? path.join(path.dirname(f), OFFLINE_NOTE) : ''; } catch (e) { return ''; } };
+  let offlineSeen = null;   // {ident, on, at}: the slower places are looked at once every two seconds
+  function projectOffline() {
+    const pr = projectOf();
+    if (pr.key === 'no-project') return false;
+    if (offlineProjects()[pr.key]) return true;
+    const ident = projIdent(), now = Date.now();
+    if (offlineSeen && offlineSeen.ident === ident && now - offlineSeen.at < 2000) return offlineSeen.on;
+    const st = storeOf(ident), stem = nameStem(pr.name);
+    let on = !!(st && st.get('ai.offline', false) === true) || !!offlineNames()[stem];
+    if (!on) { const f = noteFile(st), n = f ? US.fsx.readJSON(f, null) : null; on = !!(n && n.names && n.names[stem]); }
+    offlineSeen = { ident, on, at: now };
+    return on;
+  }
+  function setProjectOffline(on) {
+    const pr = projectOf(), stem = nameStem(pr.name), st = storeOf(projIdent());
+    offlineSeen = null;
+    const m = Object.assign({}, offlineProjects()); if (on) m[pr.key] = pr.name; else delete m[pr.key]; US.settings.set('ai.offlineProjects', m);
+    const n = Object.assign({}, offlineNames()); if (on) n[stem] = pr.name; else delete n[stem]; US.settings.set('ai.offlineNames', n);
+    if (st) st.set('ai.offline', !!on);
+    const f = noteFile(st);
+    if (f) {
+      try {
+        const note = US.fsx.readJSON(f, null) || { names: {} }; note.names = note.names || {};
+        if (on) note.names[stem] = pr.name; else delete note.names[stem];
+        note._about = 'JMG Ultra Studio: projects in this folder set to “nothing leaves this computer” (by name, so a Save As keeps it). Don’t edit by hand.';
+        if (Object.keys(note.names).length) US.fsx.writeJSON(f, note); else if (US.fsx.exists(f)) require('fs').unlinkSync(f);
+      } catch (e) { if (US.log) US.log('warn', 'Couldn’t note “nothing leaves this computer” next to the project – it is kept on this computer and with the project’s data', String(e && e.message || e), 'ai'); }
+    }
+  }
 
   function provider() {
     const pref = US.settings.get('aiProvider', 'auto');
@@ -614,6 +703,14 @@
     return hasC ? 'claude' : hasG ? 'gemini' : 'none';
   }
 
+  /** Why no AI can be used, in plain words (code AI_KEY, so features fall back to their basic version as before). */
+  function noAIError() {
+    const pref = US.settings.get('aiProvider', 'auto');
+    if (projectOffline()) return new US.UserError('AI_KEY', { title: 'This project keeps everything on this computer, and no model on this computer is chosen.', action: 'Choose a model in Settings › AI › On this computer – or use the basic version without AI.' });
+    if (pref === 'off') return new US.UserError('AI_KEY', { title: 'AI is switched off in Settings.', action: 'Switch it back on in Settings › AI – or use the basic version without AI.' });
+    if (pref === 'local') return new US.UserError('AI_KEY', { title: 'No model on this computer is chosen.', action: 'Choose one in Settings › AI › On this computer.' });
+    return new US.UserError('AI_KEY');
+  }
   function parseJSON(text) {
     const t = String(text || '').trim().replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/, '');
     try { return JSON.parse(t); } catch (e) {
@@ -689,6 +786,7 @@
     const price = mediaPrice(M.model), secs = sounds.reduce((n, b) => n + (+b.media.seconds || 0), 0);
     const estIn = Math.ceil(blocksText(system).length / 3.6 + blocksText(user).length / 3.6) + imagesOf(user).length * MEDIA_PRICES.tokens.still[1] + Math.ceil(secs * MEDIA_PRICES.tokens.audioPerSec[1]);
     const est = { usd: 0, inputTokens: estIn, paidUsd: estIn * price.in / 1e6 };
+    if (geminiBilled()) capCheck(est.paidUsd, feature);
     await preview({ provider: 'gemini', name: M.label, feature, req: asked, est, as, purpose });
     const logged = sentLog.begin({ provider: 'gemini', model: M.model, feature, req: asked, est, as });
     let r;
@@ -699,7 +797,7 @@
     const paidUsd = ((um.promptTokenCount || 0) * up.in + ((um.candidatesTokenCount || 0) + (um.thoughtsTokenCount || 0)) * up.out) / 1e6;
     sentLog.end(logged, { ok: true, model: used, usd: 0, paidRateUsd: paidUsd, mediaBytes: bytes, mediaSeconds: secs, tokensIn: um.promptTokenCount || 0, tokensOut: (um.candidatesTokenCount || 0) + (um.thoughtsTokenCount || 0) });
     if (r.json.modelVersion) noteGemini(M.model, r.json.modelVersion);
-    if (r.json.usageMetadata) record(used, r.json.usageMetadata, feature, 0, key);   // as every Gemini request: nothing is billed within Google's free allowance
+    if (r.json.usageMetadata) record(used, r.json.usageMetadata, feature, geminiBilled() ? paidUsd : 0, key, paidUsd);   // as every Gemini request: nothing is billed within Google's free allowance (a billed key: the paid rate)
     if (onUsage) { try { onUsage({ provider: 'gemini', model: used, name: geminiName(used), usd: 0, paidUsd, bytes }); } catch (e) { /* the caller's sums */ } }
     const cand = (r.json.candidates || [])[0];
     if (!cand) throw new US.UserError('AI_REFUSED', { detail: JSON.stringify(r.json.promptFeedback || r.json).slice(0, 500) });
@@ -779,13 +877,13 @@
     provider,
     available: () => provider() !== 'none',
     label: () => ({ claude: MODELS[claudeModel()].name, gemini: geminiName(US.settings.get('geminiModel', GEMINI_DEFAULT)), local: `${localModel()} (on this computer)`, none: 'No AI' }[provider()]),
-    localModels, localStatus, localCaps, pullLocal, removeLocal, LOCAL_URL, projectOffline, setProjectOffline,
+    localModels, localStatus, localCaps, pullLocal, removeLocal, LOCAL_URL, projectOffline, setProjectOffline, isCloudModel, nameStem, geminiBilled, _errors: { httpError, noAIError },
     stillsOn, setStills, imageTokens, _stills: { isImage, imagesOf, imageNote, toContent, partsOf },
     geminiName, geminiModels, GEMINI_DEFAULT, GEMINI_FAST_DEFAULT,
     /** Plain text answer. */
     async text({ system, user, maxTokens, effort, fast, feature }) {
       const p = provider();
-      if (p === 'none') throw new US.UserError('AI_KEY');
+      if (p === 'none') throw noAIError();
       return (p === 'claude' ? claude({ system, user, maxTokens, effort, feature }) : p === 'local' ? local({ system, user, maxTokens, feature }) : gemini({ system, user, maxTokens, fast, feature })).then(r => r.text);
     },
     /** JSON answer matching a JSON Schema (objects need additionalProperties:false and required for Claude). */
@@ -794,7 +892,7 @@
         this request (a choices() id); onUsage({provider, model, name, usd, tokensIn, tokensOut}): what it really cost. */
     async json({ system, user, turns, schema, maxTokens, effort, fast, feature, as, use, onUsage }) {
       const u = use ? US.ai.resolveUse(use) : { provider: provider(), model: '' }, p = u.provider, model = u.model || undefined;
-      if (p === 'none') throw new US.UserError('AI_KEY');
+      if (p === 'none') throw noAIError();
       // pictures only leave this computer when the editor has said so for this project; a local model may always look
       if (p !== 'local' && imagesOf(user).length && !stillsOn()) throw new US.UserError('AI_FAILED', { title: 'Stills from this project aren’t allowed to leave this computer.', action: 'Settings › AI › Footage: switch on “Small stills may be sent” for this project, or choose a model on this computer to look at footage.' });
       const r = p === 'claude' ? await claude({ system, user, turns, schema, maxTokens, effort, feature, as, model, onUsage }) : p === 'local' ? await local({ system, user, turns, schema, maxTokens, feature, as, onUsage, model }) : await gemini({ system, user, turns, schema, maxTokens, fast, feature, as, model, onUsage });

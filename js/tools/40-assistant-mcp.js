@@ -189,11 +189,31 @@
     const ui = US.ui, h = US.h, box = h('div.mcp-settings');
     const set = (k, v) => { US.settings.set('mcp.' + k, v); };
     const restart = () => { if (M()) M().stop(); known.clear(); };
-    let st = null, busy = false;
+    let st = null, busy = false, rec = [], detailsOpen = false;
     async function look(force) {
       busy = true; draw();
       try { st = await M().status({ force }); } catch (e) { st = { error: String(e.message || e) }; }
+      // an earlier change the MCP is waiting to have checked (it refuses every new change until then) – reads only (AI13)
+      rec = [];
+      if (st && st.live && (st.live.uxp || st.live.cep) && typeof M().recovery === 'function') { try { rec = (await M().recovery()).filter(x => x && x.required); } catch (e) { rec = []; } }
       busy = false; draw();
+    }
+    /** A closed Details section that stays as the editor left it when the box is drawn again. */
+    function details(kids) {
+      const sec = ui.section('Details', kids, { open: detailsOpen });
+      sec.querySelector('.section-head').addEventListener('click', () => { detailsOpen = !detailsOpen; });
+      return sec;
+    }
+    async function checkEarlier(found) {
+      const what = found.what ? `It found: ${found.what}.` : 'It can’t say which change it was.';
+      const ok = await US.ui.confirm({ title: 'Clear the earlier change?', text: `A change made through the Premiere MCP was interrupted, so it can’t tell whether it happened. ${what} Look at the timeline (and Edit › Undo in Premiere) to see whether it did. Clearing it only lets the MCP make changes again – nothing is undone or redone.`, ok: 'Clear it' });
+      if (!ok) return;
+      busy = true; draw();
+      let r;
+      try { r = await M().acknowledgeRecovery(found); } catch (e) { r = { ok: false, text: String(e.message || e) }; }
+      US.log(r.ok ? 'ok' : 'warn', r.ok ? 'Cleared the Premiere MCP’s earlier change' : 'The Premiere MCP’s earlier change wasn’t cleared', r.text || '', 'settings');
+      US.ui.toast(r.ok ? { type: 'ok', title: 'Cleared', text: 'The Premiere MCP can make changes again.' } : { type: 'warn', title: 'It wasn’t cleared', text: 'The MCP looked again: the activity log (☰) has what it said.' });
+      await look(true);
     }
     function line(label, ok, text) { return h('div.row', h('span', { style: { width: '1.2em', color: ok ? 'var(--ok, #3a3)' : 'var(--warn, #c80)' } }, ok ? '✓' : '•'), h('b', label + ': '), h('span.grow', text)); }
     function draw() {
@@ -201,7 +221,7 @@
       if (!M()) { box.append(ui.note('The Premiere MCP connection isn’t in this copy.', 'warn')); return; }
       const cfg = M().config(), cep = M().cepInstalled();
       box.append(h('div.field-hint', 'The Premiere Pro MCP (npm premiere-pro-mcp) lets Ask reach about 400 things Premiere can do that Ultra Studio’s own commands don’t: Premiere’s own transcripts, effects and keyframes, marker colours, scene edits, exact timeline checks. Ultra Studio starts its own copy of it. Only text goes to the AI; the tools that would send pictures or sound anywhere are never offered.'));
-      if (!cfg) { box.append(ui.note('No Premiere MCP is set up on this computer. Install it (npm install -g premiere-pro-mcp) and add it to Claude Code; Ultra Studio then finds it by itself.', 'info')); return; }
+      if (!cfg) { US.append(box, [ui.note('No Premiere MCP is set up on this computer.', 'info'), details([h('div.field-hint', 'Install it (npm install -g premiere-pro-mcp) and add it to Claude Code; Ultra Studio then finds it by itself.')])]); return; }
       box.append(
         ui.toggle({ label: 'Use the Premiere MCP', hint: 'Off: Ask, Story and the edit checks work without it, as before.', value: M().enabled(), onChange: x => { set('enabled', x); restart(); look(true); } }),
         ui.field('What it may do', ui.segmented({ options: [{ value: 'look', label: 'Look only', title: 'Read the project and timeline; nothing is changed through the MCP' }, { value: 'edit', label: 'Look and edit', title: 'Changes are shown to you to approve first, every time' }], value: M().level(), onChange: x => { set('level', x); restart(); look(true); } }),
@@ -210,16 +230,23 @@
         ui.toggle({ label: 'Story reads Premiere’s transcripts through it', hint: 'Live, with the speaker names – the project isn’t saved for it. Off: Story saves the project and reads the transcripts from the file.', value: US.settings.get('mcp.storyTranscripts', true) !== false, onChange: x => set('storyTranscripts', x) }));
       if (!M().enabled()) return;
       const s = st || {};
-      box.append(h('div.field-label', 'Status'),
+      // US.append, not box.append: the lines that don't apply are null, and the DOM's own append writes “null”.
+      US.append(box, [h('div.field-label', 'Status'),
         line('Found', true, `set up ${cfg.from === 'Settings' ? 'in Settings' : 'for Claude Code'}${s.version ? ` · version ${s.version}` : ''}`),
         busy ? h('div.field-hint', 'Looking…') : null,
-        st && !busy ? line('UXP plugin', !!(s.live && s.live.uxp), s.live && s.live.uxp ? 'connected' : 'not answering – in Premiere, Window › UXP Plugins › MCP for Adobe Premiere Pro') : null,
-        st && !busy ? line('CEP panel', !!(s.live && s.live.cep), s.live && s.live.cep ? 'connected' : cep ? 'installed, not answering – restart Premiere' : 'not installed – about 300 of its tools need it') : null,
         st && !busy && !s.error ? line('Tools', s.usable > 0, `${s.usable} of ${s.tools} can run here`) : null,
         s.error && !busy ? ui.note('It didn’t start: ' + s.error, 'warn') : null,
+        ...(!busy ? rec.map(found => h('div',
+          ui.note(`An earlier change through the MCP was interrupted (Premiere quit or took too long), so it refuses new changes until that’s checked. Nothing is wrong with the project.${found.what ? ` The change: ${found.what}.` : ''}`, 'warn'),
+          M().level() === 'edit'
+            ? h('div.row', h('span.grow'), ui.button('Check the earlier change…', { small: true, onClick: () => checkEarlier(found) }))
+            : h('div.field-hint', 'Switch “What it may do” to Look and edit to clear it.'))) : []),
+        st && !busy ? details([
+          line('UXP plugin', !!(s.live && s.live.uxp), s.live && s.live.uxp ? 'connected' : 'not answering – in Premiere, Window › UXP Plugins › MCP for Adobe Premiere Pro'),
+          line('CEP panel', !!(s.live && s.live.cep), s.live && s.live.cep ? 'connected' : cep ? 'installed, not answering – restart Premiere' : 'not installed – about 300 of its tools need it')]) : null,
         h('div.row', h('span.grow'),
           !cep ? ui.button('Install the CEP panel…', { small: true, onClick: installCep }) : null,
-          ui.button(busy ? 'Testing…' : 'Test', { small: true, kind: 'primary', disabled: busy, onClick: () => look(true) })));
+          ui.button(busy ? 'Testing…' : 'Test', { small: true, kind: 'primary', disabled: busy, onClick: () => look(true) }))]);
     }
     async function installCep() {
       const ok = await US.ui.confirm({ title: 'Install the MCP’s CEP panel?', text: 'This runs the MCP’s own installer (premiere-pro-mcp --install-cep): it adds a panel to Premiere (Window › Extensions › MCP for Adobe Premiere Pro) and switches on Adobe’s setting that lets panels like Ultra Studio run. It unlocks about 300 more of the MCP’s tools. Premiere needs restarting afterwards.', ok: 'Install' });

@@ -1,7 +1,9 @@
 #!/bin/bash
 # Development only: the hand-over. Builds the package, installs it the way Jacob would (the Mac installer), checks the
 # installed copy in Premiere with Home › Check my setup, then leaves Premiere closed and the Mac as he left it.
-# It also builds the DaVinci Resolve package (dist/JMG-Ultra-Studio-Resolve-<version>.zip) for the release.
+# It also builds the DaVinci Resolve package (dist/JMG-Ultra-Studio-Resolve-<version>.zip) for the release, and installs
+# it into Resolve on this Mac with its own installer – only when Resolve is closed (Resolve is never quit from here),
+# its plugin folder can be written without a password and no development link is in place; otherwise it says so.
 # Run the full e2e suite first (it needs the dev links): dev/with-premiere.sh node dev/e2e/run.js
 # Usage: dev/monday.sh            (prints a summary; exit 1 if any step fails)
 set -u
@@ -55,6 +57,29 @@ grep "is installed" "$TMP/install.log"
 [ -L "$E/JMGUltraStudio" ] && fail "the installed copy is still a link"
 cp "$ROOT/.debug" "$E/JMGUltraStudio/.debug"                   # only for the check below
 
+say "3b/7 Installing the Resolve package with its Mac installer (only if Resolve is closed)"
+RPKG="$ROOT/dist/JMG Ultra Studio for Resolve $VER"
+RPLUG="/Library/Application Support/Blackmagic Design/DaVinci Resolve/Workflow Integration Plugins"
+RDEST="$RPLUG/com.jmgphotography.ultrastudio"
+rver() { grep -o '<Version>[^<]*' "$RDEST/manifest.xml" 2>/dev/null | cut -d'>' -f2; }
+RESOLVE_NOTE=""
+if [ ! -f "$RPKG/Install on Mac.command" ]; then
+  RESOLVE_NOTE="NOT installed in Resolve: no installer in $RPKG"
+elif [ -n "$(pids_of 'Resolve')" ]; then
+  RESOLVE_NOTE="NOT installed in Resolve: Resolve is open (it is never quit from here) – quit it and run \"$RPKG/Install on Mac.command\""
+elif [ -f "$RDEST/.ultra-studio-dev" ]; then
+  RESOLVE_NOTE="NOT installed in Resolve: Resolve uses the development link – dev/resolve/unlink-dev.sh first, then the installer"
+elif [ ! -d "/Library/Application Support/Blackmagic Design/DaVinci Resolve" ]; then
+  RESOLVE_NOTE="NOT installed in Resolve: DaVinci Resolve isn't on this Mac"
+elif ! { [ -d "$RPLUG" ] && [ -w "$RPLUG" ] && { [ ! -e "$RDEST" ] || [ -w "$RDEST" ]; }; }; then
+  RESOLVE_NOTE="NOT installed in Resolve: its plugin folder needs the Mac password – run \"$RPKG/Install on Mac.command\" by hand"
+else
+  bash "$RPKG/Install on Mac.command" < /dev/null > "$TMP/install-resolve.log" 2>&1
+  if [ "$(rver)" = "$VER" ]; then RESOLVE_NOTE="Installed in Resolve: $VER"
+  else cat "$TMP/install-resolve.log"; RESOLVE_NOTE="NOT installed in Resolve: its installer failed (installed there: $(rver || true))"; fi
+fi
+say "$RESOLVE_NOTE"
+
 say "4/7 Checking the installed copy in Premiere"
 [ -d "$E/JMGUltraStudioDevHelper" ] || ln -s "$ROOT/dev/helper" "$E/JMGUltraStudioDevHelper"
 bash "$ROOT/dev/restart-premiere.sh" "$CEP" > "$TMP/start.log" 2>&1 || { cat "$TMP/start.log"; fail "Premiere / panel did not start"; }
@@ -95,3 +120,4 @@ rm -f "$E/JMGUltraStudio/.debug"
 rm -rf "$HOME/Library/Application Support/JMG Ultra Studio dev"          # parked copies and dev notes
 ls -la "$E" | grep -i ultra
 say "Done: JMG Ultra Studio $VER installed and checked. Premiere is closed."
+say "Resolve: $RESOLVE_NOTE (installed there now: $(rver || echo none))"

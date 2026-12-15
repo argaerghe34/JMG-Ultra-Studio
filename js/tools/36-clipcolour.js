@@ -77,12 +77,16 @@
       '$names = @(); foreach ($it in $items) { if ($it.Current.Name -and $it.Current.Name -ne "Select Label Group") { $names += $it } }',
       kind === 'click'
         ? `$names[${Number(index)}].GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); "ok"`
-        : '$out = ""; foreach ($it in $names) { $out += $it.Current.Name + "`t" + $it.Current.IsEnabled.ToString().ToLower() + "`t`n" }; $edit.GetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern).Collapse(); $out'
+        // the tick on the clips' current label: a menu item's toggle state, else its MSAA state (0x10 = checked)
+        : 'function Mark($it) { try { $t = $it.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern); if ($t.Current.ToggleState -eq [System.Windows.Automation.ToggleState]::On) { return "x" } } catch { }; try { $l = $it.GetCurrentPattern([System.Windows.Automation.LegacyIAccessiblePattern]::Pattern); if (($l.Current.State -band 16) -ne 0) { return "x" } } catch { }; return "" }\n' +
+          '$out = ""; foreach ($it in $names) { $out += $it.Current.Name + "`t" + $it.Current.IsEnabled.ToString().ToLower() + "`t" + (Mark $it) + "`n" }; $edit.GetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern).Collapse(); $out'
     ].join('\n');
   }
   /** A failed menu script as something the editor can act on. */
-  function menuError(e) {
+  function menuError(e, win = process.platform === 'win32') {
     const s = String((e && (e.stderr || e.message)) || e || '');
+    if (win && e && e.killed) return new US.UserError('HOST_SCRIPT', { title: 'Premiere’s Label menu didn’t answer in time.', action: 'Close any open menu or dialog in Premiere, click once on a selected clip in the Timeline, then press the colour again.', detail: s });
+    if (win && /NOMENU/.test(s)) return new US.UserError('HOST_SCRIPT', { title: 'Couldn’t reach Edit › Label in Premiere’s menus.', action: 'Use Edit › Label (or right-click › Label) in the Timeline for now – Windows may not let the panel open Premiere’s menus.', detail: s });
     if (e && e.killed) return new US.UserError('HOST_SCRIPT', { title: 'macOS is asking whether Premiere may control System Events.', action: 'Answer that prompt with Allow (it may be behind Premiere), then press the colour again. It asks only once.', detail: s });
     if (/-1743|not authori[sz]ed to send Apple events/i.test(s)) return new US.UserError('HOST_SCRIPT', { title: 'macOS didn’t let Premiere use System Events.', action: 'System Settings › Privacy & Security › Automation: under Adobe Premiere Pro, switch on System Events. Then press the colour again.', detail: s });
     if (/-1719|-25211|assistive access|accessibility/i.test(s)) return new US.UserError('HOST_SCRIPT', { title: 'Premiere needs Accessibility to press its own Label menu.', action: 'System Settings › Privacy & Security › Accessibility: switch on Adobe Premiere Pro (add it with + if it isn’t listed). Then press the colour again.', detail: s });
@@ -130,11 +134,14 @@
     if (!items.some(x => x.enabled)) throw new US.UserError('HOST_SCRIPT', { title: 'Premiere’s Label menu is greyed out.', action: 'Click once on one of the selected clips in the Timeline, then press the colour again.' });
     const now = items.findIndex(x => x.checked);
     i = colour === 'next' ? nextIndex(now >= 0 ? now : null, 16, last) : Number(colour);
+    // Windows may not say which label is ticked: then "a different colour" can only go on from the last one used here
+    const win = deps.win != null ? deps.win : process.platform === 'win32';
+    const guessed = colour === 'next' && now < 0 && win;
     if (!(i >= 0 && i < 16)) throw new US.UserError('BAD_INPUT', { title: 'Choose one of the colours shown.' });
     try { await run('click', i); } catch (e) { throw menuError(e); }
     US.settings.set('clipColour.last', i);
     const c = palette(false)[i];
-    return { done: focus.selected, colour: c, summary: `${US.plural(focus.selected, 'selected clip')} made ${c.name.toLowerCase()}` };
+    return { done: focus.selected, colour: c, guessed, summary: `${US.plural(focus.selected, 'selected clip')} made ${c.name.toLowerCase()}${guessed ? ' (Premiere didn’t say which colour they had, so this is the one after the last colour used here)' : ''}` };
   }
 
   /** The card in Markers: a swatch per colour and "A different colour". */
@@ -153,7 +160,7 @@
     }
     draw();
     const el = ui.card(h('div.card-title', 'Colour the selected clips', h('span.right.field-hint', 'In the open sequence')),
-      h('div.field-hint', 'Select clips in the Timeline, then press a colour. ' + (isRes() ? 'They take Resolve’s clip colour.' : 'Premiere’s own Edit › Label does it, so it can be undone with Undo. The first time, macOS asks to let Premiere use Accessibility.')),
+      h('div.field-hint', 'Select clips in the Timeline, then press a colour. ' + (isRes() ? 'They take Resolve’s clip colour.' : 'Premiere’s own Edit › Label does it, so it can be undone with Undo. ' + (process.platform === 'darwin' ? 'The first time, macOS asks to let Premiere use Accessibility.' : 'If it says the Label menu is greyed out, click once on a selected clip in the Timeline first.'))),
       grid,
       h('div.row', ui.button('A different colour', { small: true, kind: 'primary', icon: 'refresh', title: 'Give the selected clips the next colour along', onClick: () => go('next') }), h('div.grow')),
       status);

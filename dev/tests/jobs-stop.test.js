@@ -27,7 +27,7 @@ test('three quick clicks: stopped at once, the waiting work cut off, the next jo
   assert.ok(US.jobs.current, 'two clicks: not yet');
   assert.strictEqual(US.jobs.cancel(), 0);
   assert.strictEqual(await p, undefined);
-  assert.ok(Date.now() - t0 < 1000, 'ended at once, not after the 3 s wait');
+  assert.ok(Date.now() - t0 < Math.min(require('./timing').limit(1000), 2900), 'ended at once, not after the 3 s wait');
   assert.strictEqual(heard, 1, 'AI requests and Premiere calls were told to stop');
   assert.strictEqual(US.jobs.current, null);
   const next = await US.jobs.run({ title: 'next', tool: 't' }, async () => ({ summary: 'ok' }));

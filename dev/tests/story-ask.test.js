@@ -34,6 +34,11 @@ test('how long they asked for, and a short title', () => {
   assert.strictEqual(A.wantedLength('two minutes on faith'), 120);
   assert.strictEqual(A.wantedLength('a 1.5 min teaser'), 90);
   assert.strictEqual(A.wantedLength('every story about Grandma'), 0);
+  assert.strictEqual(A.wantedLength('stories about growing up in the 1960s'), 0, 'a decade is not a length');
+  assert.strictEqual(A.wantedLength('what did they say about the 80s'), 0);
+  assert.strictEqual(A.wantedLength('a 45s opener'), 45);
+  assert.strictEqual(A.wantedLength('the 1960s, in 90 seconds'), 90, 'the decade skipped, the length found');
+  assert.strictEqual(A.wantedLength('a 2 m teaser'), 120);
   assert.strictEqual(A.title('every story about Grandma, in the order it happened please'), 'Every story about Grandma, in the order…');
 });
 
@@ -67,6 +72,11 @@ test('asking and following up: the same cached opening, the earlier answer and t
   const themes = S.askThemes(first.ask.id);
   assert.strictEqual(themes.length, 1);
   assert.deepStrictEqual(themes[0].lineIds, ['a2', 'a3']);
+  // Story narrowed to Ruth afterwards: a follow-up would replay answers about other interviews, so it is refused
+  await S.setScope(job, { kind: 'interviews', keys: ['ruth'] });
+  US.ai = { available: () => true, label: () => 'Claude', json: async () => { throw new Error('not asked'); } };
+  try { await assert.rejects(S.askInterviews(job, { request: 'only the funny ones', askId: first.ask.id }), e => /other interviews/.test(e.title || e.message)); }
+  finally { US.ai = was; await S.setScope(job, { kind: 'all' }); }
 });
 
 test('builds: “keep clips in the order they were filmed” sorts each group by interview and time; otherwise the given order', () => {
@@ -75,6 +85,34 @@ test('builds: “keep clips in the order they were filmed” sorts each group by
   const as = o => S.planBuild(groups, Object.assign({ handles: 0, itemFor: () => 'item' }, o)).clips.map(c => c.lineId);
   assert.deepStrictEqual(as({}), ['b2', 'a4', 'a2', 'b1']);
   assert.deepStrictEqual(as({ inOrder: true, orderOf: order }), ['a2', 'a4', 'b1', 'b2']);
+});
+
+test('building an answer with the line before it: a clip led by the interviewer’s question is kept whole, not dropped as an interviewer line', () => {
+  S._useState({ transcripts: [JSON.parse(JSON.stringify(RUTH)), JSON.parse(JSON.stringify(SAM))] });
+  const a = { result: { groups: [{ name: 'Grandmothers', label: 1, items: [{ from: 'a2', to: 'a4', lead: 'a1', note: 'Friday baking' }, { from: 'b1', to: 'b2', lead: '', note: 'Odessa' }] }] } };
+  const gs = S.askGroups(a, { lead: true });
+  assert.deepStrictEqual(gs[0].lineIds, ['a1', 'b1'], 'the first clip is keyed by its lead, the question');
+  const bitten = S.applyBites(gs, Object.assign({}, S.biteRules(), { noInterviewer: true }));
+  assert.strictEqual(bitten.dropped, 0);
+  assert.deepStrictEqual(bitten.groups[0].lineIds, ['a1', 'b1'], 'both clips are built');
+  assert.deepStrictEqual(bitten.groups[0].trims.a1, { start: 0, end: 20 }, 'the whole clip, question included');
+});
+
+test('a timeline clip takes another recording’s transcript only by item, path, or a unique name whose own file isn’t here', () => {
+  const fs = require('fs'), os = require('os'), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'us-lookup-'));
+  const card1 = path.join(dir, 'card1', 'C0001.MP4'); fs.mkdirSync(path.dirname(card1)); fs.writeFileSync(card1, '');
+  const card2 = path.join(dir, 'card2', 'C0001.MP4');
+  const t1 = { key: 'k1', name: 'C0001.MP4', path: card1, itemId: 'i1', lines: [] };
+  let find = S.transcriptLookup([t1]);
+  assert.strictEqual(find({ path: card1, itemId: 'zz' }), t1, 'same file');
+  assert.strictEqual(find({ path: '/elsewhere/x.mp4', itemId: 'i1' }), t1, 'same project item');
+  assert.strictEqual(find({ path: card2, itemId: 'i2', name: 'C0001.MP4' }), null, 'card 2’s C0001 is another recording: card 1’s file is still here');
+  const moved = { key: 'k2', name: 'C0002.MP4', path: '/Volumes/Gone/C0002.MP4', itemId: '', lines: [] };
+  find = S.transcriptLookup([t1, moved]);
+  assert.strictEqual(find({ path: path.join(dir, 'card2', 'C0002.MP4'), itemId: 'i3' }), moved, 'media moved: the name still finds it');
+  const twin = { key: 'k3', name: 'C0002.MP4', path: '/Volumes/Gone2/C0002.MP4', itemId: '', lines: [] };
+  assert.strictEqual(S.transcriptLookup([moved, twin])({ path: '/x/C0002.MP4' }), null, 'two transcripts with that name: neither is guessed');
+  fs.rmSync(dir, { recursive: true, force: true });
 });
 
 test('narrative: the client’s notes go after the cached listing; alternatives come back unused, known and unique', () => {

@@ -14,6 +14,7 @@
   async function analyse(target, job) {
     job.set({ who: 'premiere', msg: 'Checking the sequence' });
     const locked = await US.host.call('lockedTracksWithClips', { seqId: target.id });
+    const fp = await fingerprint(target);
     job.progress(0.05);
     const a = await kit.loadAudio(target, job);
     job.check();
@@ -21,13 +22,15 @@
     const env = US.audio.envelope(a.data, a.sr, 0.02, 0.03);
     const stats = US.dsp.levelStats(env.db);
     job.progress(1);
-    return { target, env, stats, duration: a.duration, locked, curve: env.db.map(v => Math.max(0, v - stats.floor + 3)) };
+    return { target, env, stats, duration: a.duration, locked, fp, curve: env.db.map(v => Math.max(0, v - stats.floor + 3)) };
   }
 
   function pausesFor(an, s) {
     return US.dsp.findPauses(an.env, { threshold: s.threshold == null ? an.stats.auto : s.threshold, minPause: s.minPause, padding: s.padding, duration: an.duration });
   }
 
+  /** What the sequence looks like now (kit.fingerprint) – null when it can't be read or isn't a sequence */
+  const fingerprint = target => target.kind === 'sequence' || !target.kind ? kit.fingerprint(target.id).catch(() => null) : Promise.resolve(null);
   /** Just what cutting needs, when only words are cut (no sound analysed): {target, locked, duration} */
   async function prepare(target) { return { target, locked: await US.host.call('lockedTracksWithClips', { seqId: target.id }), duration: target.duration, words: true }; }
   /**
@@ -35,6 +38,11 @@
    * ticked fillers and false starts (words: review-list items). Overlaps are joined.
    */
   async function cutCopy(an, s, job, { words = [], pauses = true } = {}) {
+    // the pauses and words were found on the sequence as it was then: stop if it was edited since (CU1)
+    if (pauses && an.env) await kit.checkSame(an.fp, an.target, 'Find the pauses');
+    if (words.length) await kit.checkSame(words.fp, an.target, 'Find fillers and false starts');
+    // locks can change after the analysis too
+    if (!an.words) { const lk = await US.host.call('lockedTracksWithClips', { seqId: an.target.id }).catch(() => null); if (Array.isArray(lk)) an.locked = lk; }
     if (an.locked.length) throw new US.UserError('BAD_INPUT', { title: `Some tracks are locked (${an.locked.join(', ')}).`, action: 'Unlock them in the Timeline (padlock icons), then try again – otherwise the cuts would knock them out of sync.' });
     const r = pauses && an.env ? pausesFor(an, s) : { cuts: [], removed: 0 };
     const merged = US.speechCleanup.ranges(words, r.cuts), nWords = words.filter(x => x.on).length;
@@ -45,16 +53,22 @@
     // times count from the start of the sequence (Premiere ignores a 01:00:00:00 start timecode here – checked)
     const ranges = merged.slice().sort((a, b) => b[0] - a[0]);
     r.removed = merged.reduce((n, x) => n + x[1] - x[0], 0);
-    const parts = kit.chunk(ranges, 20);
+    // Premiere: 20 cuts per call (one call can't run too long). Resolve rebuilds the timeline after the first cut of
+    // each call, so all of them go in one call (CU4)
+    const parts = US.app.is('resolve') ? [ranges] : kit.chunk(ranges, 20);
+    // word cuts are rounded inwards to whole frames, so a cut never takes a frame of the word either side (CU12)
+    const round = nWords ? 'inward' : undefined;
     let removed = 0, done = 0, dur = an.duration;
-    const notes = new Set();   // Resolve: what its rebuild couldn't bring across
-    for (const part of parts) {
-      job.check();
-      job.progress(0.1 + 0.85 * done / ranges.length, `Cutting pauses ${done + 1}–${done + part.length} of ${ranges.length} (from the end)`);
-      const res = await US.host.call('extractRanges', { seqId: copy.id, ranges: part });
-      removed += res.removed; dur = res.duration; done += part.length;
-      for (const n of res.notes || []) notes.add(n);
-    }
+    const notes = new Set();   // Resolve: what its rebuild couldn't bring across; Premiere: tracks that weren't cut
+    try {
+      for (const part of parts) {
+        job.check();
+        job.progress(0.1 + 0.85 * done / ranges.length, `Cutting pauses ${done + 1}–${done + part.length} of ${ranges.length} (from the end)`);
+        const res = await US.host.call('extractRanges', Object.assign({ seqId: copy.id, ranges: part }, round ? { round } : {}));
+        removed += res.removed; dur = res.duration; done += part.length;
+        for (const n of res.notes || []) notes.add(n);
+      }
+    } catch (e) { throw await kit.dropHalfCut(copy, e, done, ranges.length); }
     // check: the copy should be shorter by what we meant to remove (each cut snaps to whole frames)
     const fps = an.target.fps || 25, want = r.removed, slack = (2 / fps) * ranges.length + 0.05;
     if (Math.abs(removed - want) > slack) US.log('error', `Silence Cut: removed ${removed.toFixed(3)} s, expected ${want.toFixed(3)} s`, `${ranges.length} cuts, fps ${fps}`, 'silence');
@@ -109,18 +123,18 @@
 
   /** Fillers and false starts heard in a sequence (Story's transcripts of its clips). -> review items */
   async function findWords(target, job, opts) {
-    if (!US.story || !US.story.timelineTranscript) throw new US.UserError('NOTHING_FOUND', { title: 'Fillers come from Story’s transcripts.' });
+    if (!US.story || !US.story.timelineTranscript) throw new US.UserError('NOTHING_FOUND', { title: 'Fillers come from Story’s transcripts.', action: 'Update or reinstall JMG Ultra Studio (Settings › Updates), then try again.' });
     job && job.set({ who: 'premiere', msg: 'Reading the words in the sequence' });
     const tl = await US.story.timelineTranscript(job, { seqId: target.id });
     if (!tl.result.entries.length) throw new US.UserError('NOTHING_FOUND', { title: `No transcribed speech is heard in “${target.name}”.`, action: 'Transcribe the clips in Story › 1 Interviews first – fillers are found from the words.' });
-    const names = US.story.namesFor ? US.story.namesFor(tl) : new Map();
-    return US.speechCleanup.find(tl.result.entries, opts).map(x => Object.assign(x, { title: `${US.speechCleanup.KIND[x.kind]}: “${x.text}”`, sub: `${x.context}${x.exact ? '' : ' · timing estimated (no word timings) – check before cutting'}`, speaker: names.get && x.speaker ? names.get(x.speaker) : '' }));
+    const names = US.story.namesFor ? US.story.namesFor(tl) : new Map(), fp = await fingerprint(target);
+    return Object.assign(US.speechCleanup.find(tl.result.entries, opts).map(x => Object.assign(x, { title: `${US.speechCleanup.KIND[x.kind]}: “${x.text}”`, sub: `${x.context}${x.exact ? '' : ' · timing estimated (no word timings) – check before cutting'}`, speaker: names.get && x.speaker ? names.get(x.speaker) : '' })), { fp });
   }
 
   US.tools.register({
     id: 'silence', name: 'Silence Cut', short: 'Silence', icon: 'silence', group: 'cut', order: 20,
     blurb: 'Removes pauses from interviews and talking heads. Always works on a copy.',
-    hostFns: ['renderAudio', 'cloneSequence', 'extractRanges', 'addSequenceMarkers', 'lockedTracksWithClips', 'sequenceInfo', 'editApply'],
+    hostFns: ['renderAudio', 'cloneSequence', 'extractRanges', 'addSequenceMarkers', 'lockedTracksWithClips', 'sequenceInfo', 'editApply', 'deleteSequence', 'openSequence'],
     create() {
       const v = ui.toolView({ icon: 'silence', title: 'Silence Cut', blurb: 'Finds the pauses in a sequence and cuts them out of a copy. Your original sequence is never changed.',
         help: h('div', h('p', 'How it works:'), h('ul',

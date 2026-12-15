@@ -17,7 +17,7 @@ test('which pieces: every other piece of a shot cut together; a new shot, a gap 
 
 test('applied to the lowest video track with pieces (B-roll above left alone), through the clip’s own Motion', async () => {
   const was = US.host.call, calls = [];
-  US.host.call = async (fn, a) => { calls.push([fn, a]); if (fn === 'sequenceInfo') return { frame: 0.04, video: [{ index: 0, clips: V1 }, { index: 1, clips: [c('Broll.mov', 3, 6, 0, 3)] }] }; if (fn === 'editApply') return { done: a.targets.length, skipped: [] }; return {}; };
+  US.host.call = async (fn, a) => { calls.push([fn, a]); if (fn === 'sequenceInfo') return { frame: 0.04, video: [{ index: 0, clips: V1 }, { index: 1, clips: [c('Broll.mov', 3, 6, 0, 3)] }] }; if (fn === 'editApply') return { done: a.targets.length, skipped: [] }; if (fn === 'cloneSequence') return { id: 'copy1', name: a.name }; return {}; };
   try {
     const r = await P.apply('seq1', { scale: 112 });
     const e = calls.find(x => x[0] === 'editApply')[1];
@@ -27,6 +27,10 @@ test('applied to the lowest video track with pieces (B-roll above left alone), t
     const act = US.actions.list().find(x => x.id === 'silence.punch');
     assert.ok(act.match('punch in on the jump cuts') && act.match('hide the jump cuts with zooms') && !act.match('cover the jump cuts with b-roll'));
     assert.strictEqual(act.match('add punch-ins at 115%').scale, 115);
-    assert.ok(/Pushed in 3 of 3 jump cuts to 110 % on V1/.test((await act.run({ scale: 110 }, { set() {} })).summary));
+    calls.length = 0;
+    assert.ok(/Pushed in 3 of 3 jump cuts to 110 % on V1 of “Cut – punch-ins”, a copy/.test((await act.run({ scale: 110 }, { set() {} })).summary));
+    // CU11: the copy is changed, never the active sequence itself
+    assert.ok(calls.some(x => x[0] === 'cloneSequence' && x[1].seqId === 'seq1'));
+    assert.ok(calls.filter(x => x[0] === 'editApply').every(x => x[1].seqId === 'copy1'));
   } finally { US.host.call = was; }
 });

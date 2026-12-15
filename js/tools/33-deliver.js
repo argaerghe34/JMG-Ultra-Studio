@@ -20,7 +20,10 @@
   };
   const safeName = s => String(s).replace(/[\\/:*?"<>|]+/g, '-').replace(/\s+/g, ' ').trim().slice(0, 80) || 'Export';
   const labelName = i => (US.ui.LABELS[Number(i)] || {}).name || 'that colour';
-  const defaultDir = seqName => path.join(US.fsx.exportsDir(), 'Exports', `${safeName(seqName)} ${new Date().toISOString().slice(0, 10)}`);
+  const defaultDir = seqName => US.encoder.fitDir(path.join(US.fsx.exportsDir(), 'Exports', `${safeName(seqName)} ${new Date().toISOString().slice(0, 10)}`));   // Windows: kept under its path limit
+
+  // queue only never deletes the earlier files (nothing waits to swap them): the new ones are numbered instead
+  const keptNote = tasks => (tasks.some(t => t.notReplaced) ? '. Earlier files with the same names were kept, so the new ones are numbered' : '');
 
   // guides would be burned in
   async function hideGuides(seqId, job) {
@@ -199,7 +202,7 @@
     const list = tasks.map(t => `${t.queued ? '→' : t.ok ? '✓' : '✗'} ${path.basename(t.out)}${t.ok || t.queued ? '' : ' – ' + t.error}`).join('\n');
     if (o.queueOnly) {
       US.log('ok', `${US.plural(tasks.length, 'export')} queued for ${dir}`, list, 'deliver');
-      return { summary: inResolve() ? `${US.plural(tasks.length, 'render')} added to Resolve’s Render Queue – press Render All on the Deliver page` : `${US.plural(tasks.length, 'export')} queued in Media Encoder – press its green Start button`, dir, files: tasks.map(t => t.out) };
+      return { summary: (inResolve() ? `${US.plural(tasks.length, 'render')} added to Resolve’s Render Queue – press Render All on the Deliver page` : `${US.plural(tasks.length, 'export')} queued in Media Encoder – press its green Start button`) + keptNote(tasks), dir, files: tasks.map(t => t.out) };
     }
     const failed = tasks.filter(t => !t.ok);
     US.log(failed.length ? 'error' : 'ok', `Bin export in ${dir}`, list, 'deliver');
@@ -243,7 +246,7 @@
     const list = tasks.map(t => `${t.queued ? '→' : t.ok ? '✓' : '✗'} ${path.basename(t.out)} (${US.fmtDur(t.range.start)}–${US.fmtDur(t.range.end)})${t.ok || t.queued ? '' : ' – ' + t.error}`).join('\n');
     if (o.queueOnly) {
       US.log('ok', `${US.plural(tasks.length, 'render')} queued in Media Encoder for ${dir}`, list, 'deliver');
-      return { summary: inResolve() ? `${US.plural(tasks.length, 'render')} added to Resolve’s Render Queue – press Render All on the Deliver page` : `${US.plural(tasks.length, 'render')} queued in Media Encoder – press its green Start button`, dir, files: tasks.map(t => t.out) };
+      return { summary: (inResolve() ? `${US.plural(tasks.length, 'render')} added to Resolve’s Render Queue – press Render All on the Deliver page` : `${US.plural(tasks.length, 'render')} queued in Media Encoder – press its green Start button`) + keptNote(tasks), dir, files: tasks.map(t => t.out) };
     }
     const failed = tasks.filter(t => !t.ok);
     US.log(failed.length ? 'error' : 'ok', `Render ranges in ${dir}`, list, 'deliver');
@@ -349,7 +352,7 @@
   const ET = () => US.episodeText;
   /** The pack for a sequence, from what is said in it (Story's transcripts). -> {pack, title, paras, duration} */
   async function episodeText(job, { seqId, notes = '', useAI = true }) {
-    if (!US.story || !US.story.timelineTranscript) throw new US.UserError('NOTHING_FOUND', { title: 'Episode text needs Story’s transcripts.' });
+    if (!US.story || !US.story.timelineTranscript) throw new US.UserError('NOTHING_FOUND', { title: 'Episode text needs Story’s transcripts.', action: 'Update or reinstall JMG Ultra Studio (Settings › Updates), then try again.' });
     job && job.set({ who: 'premiere', msg: 'Reading what is said in the sequence' });
     const tl = await US.story.timelineTranscript(job, { seqId });
     const display = US.story.namesFor(tl), paras = US.storyTimeline.paragraphs(tl.result.entries, display);
@@ -382,7 +385,7 @@
   US.tools.register({
     id: 'deliver', name: 'Deliver', short: 'Deliver', icon: 'deliver', group: 'finish', order: 33,
     blurb: 'Every export in one go, render ranges, every sequence in a bin, YouTube chapters, episode text, timelines to and from other editors.',
-    hostFns: ['encoderPresets', 'encoderListen', 'queueExport', 'queueItemExport', 'startEncoderBatch', 'autoReframe', 'exportFrame', 'guideStatus', 'showGuides', 'addSequenceMarkers', 'removeSequenceMarkers', 'deliverPresets', 'renderRanges', 'rangeTracks', 'rangeTrackOutput', 'addRangeTrack', 'addRenderRange', 'editRenderRange', 'removeRenderRange', 'queueRangeExport', 'presetExtension', 'setPlayhead', 'binSequences', 'listBins', 'nleExport', 'nleImport', 'openSequence', 'projectTree', 'importFiles', 'ensureBin', 'deleteSequence'],
+    hostFns: ['encoderPresets', 'encoderListen', 'queueExport', 'queueItemExport', 'startEncoderBatch', 'autoReframe', 'exportFrame', 'guideStatus', 'showGuides', 'addSequenceMarkers', 'removeSequenceMarkers', 'deliverPresets', 'renderRanges', 'rangeTracks', 'rangeTrackOutput', 'addRangeTrack', 'addRenderRange', 'editRenderRange', 'removeRenderRange', 'queueRangeExport', 'presetExtension', 'setPlayhead', 'binSequences', 'listBins', 'nleExport', 'nleImport', 'openSequence', 'projectTree', 'importFiles', 'ensureBin', 'deleteSequence', 'fitToSize'],
     create() {
       const v = ui.toolView({ icon: 'deliver', title: 'Deliver', blurb: 'Export everything in one go, render the parts you mark, and make YouTube chapters.' });
       const tabs = ui.segmented({ options: [{ value: 'pack', label: 'Export pack' }, { value: 'ranges', label: 'Render ranges' }, { value: 'bin', label: 'Bin export' }, { value: 'chapters', label: 'Chapters' }, { value: 'text', label: 'Episode text' }, { value: 'move', label: 'Other editors' }], value: 'pack', onChange: t => showTab(t) });
@@ -400,7 +403,7 @@
         return h('div.row', h('div.grow', line), ui.button('Choose folder…', { small: true, kind: 'ghost', icon: 'folder', onClick: () => { try { const r = US.app.pickFiles({ folder: true, title: 'Where should the exports go?', start: folder || US.fsx.exportsDir() }); if (r[0]) { folder = US.normPath(r[0]); showFolder(); } } catch (e) { ui.showError(e); } } }));
       };
       let lastDir = '';
-      const openFolder = () => lastDir && require('child_process').exec((US.fsx.isWin ? 'explorer "' : 'open "') + lastDir + '"');
+      const openFolder = () => lastDir && require('child_process').execFile(US.fsx.isWin ? 'explorer' : 'open', [lastDir], () => {});   // no shell: names with $ or ` stay names
       const openBtn = ui.button('Open export folder', { small: true, icon: 'folder', onClick: openFolder });
       openBtn.classList.add('hidden');
       const packBtn = ui.actionButton('Export', async () => {

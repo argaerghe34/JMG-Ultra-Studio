@@ -88,6 +88,10 @@ ok "Permission granted"
 
 # replace any earlier version (your settings and analysis results are kept – they live elsewhere)
 step 5 "Copying JMG Ultra Studio into Resolve"
+# never replace the development copy (dev/resolve/link-dev.sh): its folders link to the code itself
+if [ -f "$DEST/.ultra-studio-dev" ]; then
+  fail "Resolve on this Mac uses the development copy of JMG Ultra Studio." "Run dev/resolve/unlink-dev.sh first, then run this installer again."
+fi
 OLDVER=""
 [ -f "$DEST/manifest.xml" ] && OLDVER=$(grep -o '<Version>[^<]*' "$DEST/manifest.xml" | cut -d'>' -f2)
 [ -n "$OLDVER" ] && info "replacing version $OLDVER (your settings and analysis results are kept)"

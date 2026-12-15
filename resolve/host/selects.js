@@ -58,10 +58,9 @@ module.exports = (R) => {
       const tl = R.needSeq(a.seqId), out = [], skipped = { graphics: 0, adjustment: 0, nested: 0, stills: 0, disabled: 0 };
       const n = a.allTracks ? tl.GetTrackCount('video') : Math.min(1, tl.GetTrackCount('video'));
       for (let t = 1; t <= n; t++) {
-        for (const ti of R.list(tl.GetItemListInTrack('video', t))) {
-          if (!ti) continue;
-          const mpi = ti.GetMediaPoolItem ? ti.GetMediaPoolItem() : null;
-          if (!mpi) { if (/adjustment/i.test(String(ti.GetName() || ''))) skipped.adjustment++; else skipped.graphics++; continue; }
+        for (const ti of R.items(tl, 'video', t)) {   // transitions left out; titles and lost clips have no media (mpiOf)
+          const mpi = R.mpiOf(ti);
+          if (!mpi) { let nm = ''; try { nm = String(ti.GetName() || ''); } catch (e) { /* none */ } if (/adjustment/i.test(nm)) skipped.adjustment++; else skipped.graphics++; continue; }
           if (ti.GetClipEnabled && ti.GetClipEnabled() === false) { skipped.disabled++; continue; }
           const p = R.props(mpi), type = String(p['Type'] || ''), file = String(p['File Path'] || '');
           if (/timeline|compound|multicam/i.test(type)) { skipped.nested++; continue; }

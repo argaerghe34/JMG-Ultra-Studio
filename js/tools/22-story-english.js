@@ -174,16 +174,16 @@
     for (const e of entries || []) {
       const l = lineOf(e.lineId); if (!l) continue;
       let en = enOf(l);
-      if (!en && isEnglish(l)) { out.push({ start: e.start, end: e.end, text: e.text, name: e.speaker || '', lineId: l.id }); continue; }
+      if (!en && isEnglish(l)) { out.push({ start: e.start, end: e.end, text: e.text, name: e.speaker || '', lineId: l.id, limit: e.limit }); continue; }
       if (!en) { miss.add(l.id); continue; }
       const dur = Math.max(0.01, l.end - l.start);
       if (e.partial) en = sliceEnglish(en, (e.srcIn - l.start) / dur, (e.srcOut - l.start) / dur);
-      if (en) out.push({ start: e.start, end: e.end, text: en, name: e.speaker || '', lineId: l.id });
+      if (en) out.push({ start: e.start, end: e.end, text: en, name: e.speaker || '', lineId: l.id, limit: e.limit });
     }
     return { entries: out, missing: miss.size };
   }
   /** Subtitles to read: two lines of up to 42 characters, split in proportion to the time (Story's own caption splitting). */
-  const cuesOf = entries => CAP().cues(entries.map(e => ({ start: e.start, end: e.end, text: e.text, name: e.name || '' })), { style: 'subtitles', names: false });
+  const cuesOf = entries => CAP().cues(entries.map(e => ({ start: e.start, end: e.end, text: e.text, name: e.name || '', limit: e.limit })), { style: 'subtitles', names: false });
   const vttTime = sec => { const ms = Math.max(0, Math.round(sec * 1000)), p = (x, n = 2) => String(x).padStart(n, '0'); return `${p(Math.floor(ms / 3600000))}:${p(Math.floor(ms / 60000) % 60)}:${p(Math.floor(ms / 1000) % 60)}.${p(ms % 1000, 3)}`; };
   const toVTT = (cues, note = MARK) => `WEBVTT\n\nNOTE ${note}\n\n` + cues.map((c, i) => `${i + 1}\n${vttTime(c.start)} --> ${vttTime(c.end)}\n${c.text}\n`).join('\n');
 
@@ -513,7 +513,7 @@
     run: async (p, job) => {
       if (!p.listen) return translate(job, { keys: keysFor(p.interview) });
       const LI = US.storyListen, keys = keysFor(p.interview) || statuses().filter(s => !s.english && s.done < s.need).map(s => s.key);
-      if (!LI) throw new US.UserError('NOTHING_FOUND', { title: 'Translating by listening isn’t available in this copy.' });
+      if (!LI) throw new US.UserError('NOTHING_FOUND', { title: 'Translating by listening isn’t available in this copy.', action: 'Update or reinstall JMG Ultra Studio (Settings › Updates), then try again.' });
       return LI.run(job, { keys });   // the cloud's yes is asked there, with the estimate, every time
     }
   });

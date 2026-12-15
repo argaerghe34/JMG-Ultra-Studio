@@ -43,9 +43,23 @@ mkdir -p "$(dirname "$DEST")"
 [ -L "$DEST" ] && rm "$DEST"
 rm -rf "$DEST.previous"
 [ -d "$DEST" ] && mv "$DEST" "$DEST.previous"
+if [ -e "$DEST" ]; then
+  # the old copy couldn't be moved aside: copying now would put the new one inside it
+  echo "Couldn't replace the old version: its folder couldn't be moved."
+  echo "Quit Premiere, then run this again. If it still fails, restart the Mac first."
+  read -n 1 -s -r -p "Press any key to close."; exit 1
+fi
 if ! cp -R "$SRC" "$DEST"; then
-  echo "Couldn't copy the files. Your previous version (if any) has been put back."
-  [ -d "$DEST.previous" ] && mv "$DEST.previous" "$DEST"
+  # clear the half-copied folder first, or mv would put the old copy inside it
+  rm -rf "$DEST"
+  if [ -d "$DEST.previous" ] && mv "$DEST.previous" "$DEST"; then
+    echo "Couldn't copy the files. Your previous version has been put back."
+  elif [ -d "$DEST.previous" ]; then
+    echo "Couldn't copy the files, and couldn't put the previous version back."
+    echo "It is kept in: $DEST.previous"
+  else
+    echo "Couldn't copy the files. Check there's free space on the disk, then run this again."
+  fi
   read -n 1 -s -r -p "Press any key to close."; exit 1
 fi
 rm -rf "$DEST.previous"

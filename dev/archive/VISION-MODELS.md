@@ -1,5 +1,7 @@
 # Offline vision models for Selects – findings (26 Oct 2026, low priority, nothing installed)
 
+> Historical: research from 26 Oct 2026. What was built since: Settings › Vision & listening models (`js/core/understand-models.js`, `dev/docs/research-understanding.md`).
+
 **Goal:** let Selects understand more of a shot's content and style – e.g. pick all wide shots, reveals or
 cinematic moves more reliably – with footage never leaving the computer.
 

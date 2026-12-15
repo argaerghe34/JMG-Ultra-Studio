@@ -43,3 +43,16 @@ test('lines without word times are spread evenly; SRT format', () => {
   assert.deepStrictEqual(c.map(x => [x.text, x.start]), [['one two', 0], ['three four', 2]], 'slow speech: fewer words so a caption is never on for more than 2.5 s');
   assert.strictEqual(C.toSRT([{ start: 61.5, end: 63.25, text: 'Hi' }]), '1\n00:01:01,500 --> 00:01:03,250\nHi\n');
 });
+
+test('a caption never runs on over the cut: closing a small gap stops at the end of the clip it is heard in (limit)', () => {
+  // piece 1 ends at 6.6 s on the timeline; the first word heard in piece 2 starts 0.195 s after the cut
+  const a = Object.assign(entry('Ruth', 'Every Friday she baked bread', 5), { limit: 6.6 });
+  a.words[a.words.length - 1].end = 6.55; a.end = 6.55;
+  const b = Object.assign(entry('Ruth', 'and my father sang', 6.795), { limit: 8.85 });
+  const c = C.cues([a, b], { style: 'subtitles' });
+  assert.strictEqual(c[0].end, 6.6, 'the first cue ends at the cut, not at 6.795');
+  assert.strictEqual(c[1].start, 6.795);
+  assert.ok(!('limit' in c[0]), 'the cue itself stays {start, end, text}');
+  const free = C.cues([Object.assign({}, a, { limit: undefined }), Object.assign({}, b, { limit: undefined })], { style: 'subtitles' });
+  assert.strictEqual(free[0].end, 6.795, 'without a limit, small gaps still close as before');
+});

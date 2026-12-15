@@ -228,11 +228,24 @@ module.exports = function makeBase(api) {
     tlFrame(tl, sec) { return tl.GetStartFrame() + Math.round(sec * R.fps(tl)); },
     tlDuration(tl) { return (tl.GetEndFrame() - tl.GetStartFrame()) / R.fps(tl); },
     size(tl) { return { width: Number(tl.GetSetting('timelineResolutionWidth')) || Number(R.project().GetSetting('timelineResolutionWidth')) || 1920, height: Number(tl.GetSetting('timelineResolutionHeight')) || Number(R.project().GetSetting('timelineResolutionHeight')) || 1080 }; },
-    /** every item on a track type: [{ti, track (1-based), type}] */
+    /** Resolve 21.1+ lists transitions among a track's items (measured in 21.2: 2 Cross Dissolves, 5 items): they aren't clips. */
+    isTransition(ti) { try { return !!ti && typeof ti.GetType === 'function' && ti.GetType() === 'transition'; } catch (e) { return false; } },
+    /**
+     * A timeline item's Media Pool clip, or null. Measured in Resolve 21.2.0.6: GetMediaPoolItem, GetSourceStartFrame and
+     * GetSourceEndFrame THROW ("Item is not a media") on titles, generators, transitions and clips whose Media Pool clip
+     * was deleted – so never ask them outside a try.
+     */
+    mpiOf(ti) { try { return (ti && typeof ti.GetMediaPoolItem === 'function' && ti.GetMediaPoolItem()) || null; } catch (e) { return null; } },
+    /** The items on one track (1-based), transitions left out. Every command that walks a track goes through here. */
+    items(tl, type, t) {
+      let got = [];
+      try { got = list(tl.GetItemListInTrack(type, t)); } catch (e) { return []; }
+      return got.filter(ti => ti && !R.isTransition(ti));
+    },
+    /** every item on a track type: [{ti, track (1-based), type}] (no transitions) */
     trackItems(tl, type) {
       const out = [];
-      // Resolve 21.1+ lists transitions among a track's items (measured in 21.2): they aren't clips
-      for (let t = 1, n = tl.GetTrackCount(type); t <= n; t++) for (const ti of list(tl.GetItemListInTrack(type, t))) if (ti && !(typeof ti.GetType === 'function' && (() => { try { return ti.GetType() === 'transition'; } catch (e) { return false; } })())) out.push({ ti, track: t, type });
+      for (let t = 1, n = tl.GetTrackCount(type); t <= n; t++) for (const ti of R.items(tl, type, t)) out.push({ ti, track: t, type });
       return out;
     },
     /**
@@ -268,13 +281,18 @@ module.exports = function makeBase(api) {
       for (const [k, v] of Object.entries(extra || {})) { const n = R.num(v); if (n != null) ci[k] = Math.round(n); }
       return ci;
     },
-    /** a timeline item in seconds: {start, end} on the timeline, {in, out} in its media (as Premiere reports them) */
+    /**
+     * a timeline item in seconds: {start, end} on the timeline, {in, out} in its media (as Premiere reports them).
+     * A title, generator or clip whose Media Pool clip is gone has no media (Resolve 21.2 throws when asked, see mpiOf):
+     * its in/out are its own offsets, as long as its place on the timeline.
+     */
     itemTimes(tl, ti) {
-      const fps = R.fps(tl), mpi = ti.GetMediaPoolItem && ti.GetMediaPoolItem(), cfps = mpi ? R.clipFps(mpi) : fps;
+      const fps = R.fps(tl), mpi = R.mpiOf(ti), cfps = mpi ? R.clipFps(mpi) : fps;
       const start = R.tlSec(tl, ti.GetStart()), end = R.tlSec(tl, ti.GetEnd());
-      const src = Number(ti.GetSourceStartFrame ? ti.GetSourceStartFrame() : NaN);
-      const inS = isFinite(src) ? src / cfps : (Number(ti.GetLeftOffset()) || 0) / fps;
-      const srcEnd = Number(ti.GetSourceEndFrame ? ti.GetSourceEndFrame() : NaN);
+      const ask = fn => { if (!mpi || typeof ti[fn] !== 'function') return NaN; try { const v = ti[fn](); return v == null || v === '' ? NaN : Number(v); } catch (e) { return NaN; } };
+      const src = ask('GetSourceStartFrame'), srcEnd = ask('GetSourceEndFrame');
+      let left = 0; try { left = Number(ti.GetLeftOffset()) || 0; } catch (e) { /* none */ }
+      const inS = isFinite(src) ? src / cfps : left / fps;
       const outS = isFinite(srcEnd) ? srcEnd / cfps : inS + (end - start);
       return { start, end, in: inS, out: outS, speed: end > start ? Math.abs(outS - inS) / (end - start) || 1 : 1 };
     },

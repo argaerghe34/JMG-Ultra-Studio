@@ -1,6 +1,7 @@
 // End-to-end tests in the real editor: runs every dev/e2e/*.e2e.js inside the panel and prints pass/fail.
-// Premiere: port 8890 (dev/link-dev.sh). DaVinci Resolve Studio: --resolve, port 8892 (dev/resolve/link-dev.sh); it
-// only runs with the test project "JMG Ultra Studio Test" open, never the user's own projects.
+// Premiere: port 8890 (dev/link-dev.sh); it only runs with the test project dev/test-project/UltraStudioTest.prproj
+// (or dev/test-project-win/UltraStudioTest-win.prproj on the PC) open. DaVinci Resolve Studio: --resolve, port 8892
+// (dev/resolve/link-dev.sh); it only runs with the test project "JMG Ultra Studio Test" open. Never the user's own projects.
 // Each file is the body of an async function that receives `T` (helpers below) and throws on failure. A file with a
 // line `// premiere-only` (or `// resolve-only`) is skipped in the other editor.
 // Usage: node dev/e2e/run.js [--resolve] [name-filter]
@@ -9,6 +10,10 @@ const RESOLVE = process.argv.includes('--resolve');
 const PORT = RESOLVE ? 8892 : 8890;
 const EDITOR = RESOLVE ? 'DaVinci Resolve Studio' : 'Premiere Pro';
 const TEST_PROJECT = 'JMG Ultra Studio Test';
+// Premiere's test projects (Mac and PC), by their path inside this repository
+const TEST_PRPROJ = [path.join(__dirname, '..', 'test-project', 'UltraStudioTest.prproj'), path.join(__dirname, '..', 'test-project-win', 'UltraStudioTest-win.prproj')];
+const samePath = (a, b) => { const n = p => { try { p = fs.realpathSync(p); } catch (e) { /* not on disk */ } return path.resolve(p).replace(/\\/g, '/').toLowerCase(); }; return !!a && n(a) === n(b); };
+const isTestPrproj = p => TEST_PRPROJ.some(t => samePath(p, t));
 const only = process.argv.slice(2).filter(a => a !== '--resolve');
 
 function targets() { return new Promise((res, rej) => http.get(`http://127.0.0.1:${PORT}/json`, r => { let d = ''; r.on('data', c => d += c); r.on('end', () => res(JSON.parse(d))); }).on('error', rej)); }
@@ -109,6 +114,16 @@ function evaluate(ws, expression) {
     if (r === 'not-resolve') { console.error(`The panel on port ${PORT} isn’t running in Resolve.`); ws.close(); process.exit(2); }
     if (r !== TEST_PROJECT) { console.error(`Resolve has “${r || 'no project'}” open. Open the test project “${TEST_PROJECT}” first – the tests never run in other projects.`); ws.close(); process.exit(2); }
   }
+  // Premiere: the same rule – the tests import media, make bins and sequences, delete sequences by name and rebuild the
+  // whole project, so they only ever run in the test project (checked again before every test, in case one switched)
+  const premiereProject = () => evaluate(ws, `(async () => { if (!window.US || !US.app || US.app.is('resolve')) return JSON.stringify({ wrong: true }); const c = await US.host.call('context'); return JSON.stringify({ path: (c && c.project && c.project.path) || '' }); })()`).then(v => { try { return JSON.parse(v); } catch (e) { return { path: '' }; } });
+  const premiereGuard = async () => {
+    if (RESOLVE) return;
+    const p = await premiereProject();
+    if (p.wrong) { console.error(`The panel on port ${PORT} isn’t running in Premiere.`); ws.close(); process.exit(2); }
+    if (!isTestPrproj(p.path)) { console.error(`Premiere has “${p.path || 'no project'}” open. Open the test project ${path.relative(process.cwd(), TEST_PRPROJ[0])} first – the tests never run in other projects.`); ws.close(); process.exit(2); }
+  };
+  await premiereGuard();
   // Colour, Camera Switch, Sound, B-roll and Song Splitter are paused (US.PAUSED_TOOLS; mVFX came back on 19 Nov 2026): their tests run only when named, e.g. `run.js colour`
   const paused = f => /^(24[b-d]?-(cameras|broll)|34[a-z]?-colour|23[a-z]?-sound|22-songs)/.test(f);
   // tests written for the other editor only
@@ -125,6 +140,7 @@ function evaluate(ws, expression) {
   let pass = 0, fail = 0; const second = [];
   for (const f of files) {
     const name = f.replace('.e2e.js', '');
+    await premiereGuard();
     let r = await runOne(ws, path.join(__dirname, f));
     if (!r.ok && retry) {
       console.log(`  ↻ ${name} failed (${String(r.error).split('\n')[0]}) – trying once more`);

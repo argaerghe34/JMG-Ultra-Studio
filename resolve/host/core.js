@@ -74,7 +74,7 @@ module.exports = (R) => {
   /** Every item of a track type with its times: [{ti, type, track, start, end, in, out, speed, enabled, mpi}] (seconds). */
   function itemsWithTimes(tl, type) {
     return R.trackItems(tl, type).map(x => {
-      const mpi = tryCall(() => x.ti.GetMediaPoolItem(), null), t = R.itemTimes(tl, x.ti);
+      const mpi = R.mpiOf(x.ti), t = R.itemTimes(tl, x.ti);
       return Object.assign({ mpi, enabled: tryCall(() => x.ti.GetClipEnabled(), true) !== false }, x, t);
     });
   }
@@ -97,6 +97,19 @@ module.exports = (R) => {
     while (tl.GetTrackCount('audio') < a) if (!tl.AddTrack('audio', 'stereo')) throw R.err('HOST_SCRIPT', 'Resolve would not add an audio track');
   }
   const snapRate = fps => { const r = RATES.find(x => Math.abs(Number(x) - fps) < 0.01); return r || ''; };
+  /**
+   * What a timeline clip is (as Premiere's sequenceInfo): from its Media Pool clip's Type – f: {type, path} or null when
+   * it has none (a title or generator). -> 'adjustment' | 'graphic' | 'sequence' | 'still' | 'footage'
+   */
+  function clipKind(f) {
+    if (!f) return 'graphic';
+    const t = String(f.type || '');
+    if (/adjustment/i.test(t)) return 'adjustment';
+    if (/generator|fusion|title|text/i.test(t)) return 'graphic';
+    if (/timeline|compound|multicam/i.test(t)) return 'sequence';
+    if (/still|image/i.test(t)) return 'still';
+    return f.path ? 'footage' : 'graphic';
+  }
 
   return {
     ping() {
@@ -165,10 +178,11 @@ module.exports = (R) => {
             const c = { name: String(tryCall(() => x.ti.GetName(), '') || ''), start: x.start, end: x.end, in: x.in, out: x.out, disabled: !x.enabled, nodeId: R.id(x.ti), speed: x.speed };
             if (x.mpi) {
               c.itemId = R.id(x.mpi);
-              if (!files.has(c.itemId)) files.set(c.itemId, { path: String(R.prop(x.mpi, 'File Path') || ''), isSequence: /timeline/i.test(String(R.prop(x.mpi, 'Type'))) });
+              if (!files.has(c.itemId)) { const type = String(R.prop(x.mpi, 'Type') || ''); files.set(c.itemId, { path: String(R.prop(x.mpi, 'File Path') || ''), isSequence: /timeline/i.test(type), type }); }
               const f = files.get(c.itemId);
               c.path = f.path; c.isSequence = f.isSequence; c.offline = !!f.path && !R.exists(f.path);
             }
+            c.kind = clipKind(x.mpi ? files.get(c.itemId) : null);
             tr.clips.push(c);
           }
           o[type].push(tr);
@@ -382,12 +396,14 @@ module.exports = (R) => {
      * Returns {cuts, removed, duration, notes} like Premiere (plus notes).
      */
     extractRanges(a) {
-      const tl = R.needSeq(a.seqId), fps = R.fps(tl);
+      const tl = R.needSeq(a.seqId), fps = R.fps(tl), inward = a.round === 'inward';
       let cuts = 0;
       const rs = [];
       for (const r of a.ranges || []) {
-        // [start, end] in seconds (as Premiere's extractRanges); anything unreadable is skipped, never treated as "all"
-        const f0 = Math.max(0, Math.round(Number(r && r[0]) * fps)), f1 = Math.round(Number(r && r[1]) * fps);
+        // [start, end] in seconds (as Premiere's extractRanges); anything unreadable is skipped, never treated as "all".
+        // round 'inward': only whole frames inside the range go (a word at the edge is never clipped)
+        const x0 = Number(r && r[0]) * fps, x1 = Number(r && r[1]) * fps;
+        const f0 = Math.max(0, inward ? Math.ceil(x0 - 0.001) : Math.round(x0)), f1 = inward ? Math.floor(x1 + 0.001) : Math.round(x1);
         if (!isFinite(f0) || !isFinite(f1) || f1 - f0 < 1) continue;
         cuts++; rs.push([f0, f1]);
       }
@@ -412,13 +428,6 @@ module.exports = (R) => {
       if (i < 1 || i > tl.GetTrackCount(type)) throw R.err('NOT_FOUND', 'Track ' + a.index);
       if (!tl.SetTrackEnable(type, i, !a.mute)) throw R.err('HOST_SCRIPT', 'SetTrackEnable failed for ' + type + ' ' + i);
       return true;
-    },
-    setClipsDisabled(a) {
-      const tl = R.needSeq(a.seqId), type = a.video ? 'video' : 'audio', i = Math.round(R.num(a.index) || 0) + 1;
-      if (i < 1 || i > tl.GetTrackCount(type)) throw R.err('NOT_FOUND', 'Track ' + a.index);
-      let n = 0;
-      for (const ti of R.list(tl.GetItemListInTrack(type, i))) if (ti) { ti.SetClipEnabled(!a.disabled); n++; }
-      return n;
     },
 
     importFiles(a) {

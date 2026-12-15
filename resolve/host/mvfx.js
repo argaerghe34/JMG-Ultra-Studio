@@ -20,7 +20,7 @@ module.exports = (R, fns) => {
   }
   function clipAt(tl, kind, track, start) {
     const half = 0.5 / R.fps(tl);
-    for (const ti of R.list(tl.GetItemListInTrack(kind === 'audio' ? 'audio' : 'video', track + 1)).filter(Boolean)) if (Math.abs(R.tlSec(tl, ti.GetStart()) - start) <= half) return ti;
+    for (const ti of R.items(tl, kind === 'audio' ? 'audio' : 'video', track + 1)) if (Math.abs(R.tlSec(tl, ti.GetStart()) - start) <= half) return ti;
     return null;
   }
   /** Our n-th video track ("mVFX 1" the lowest), made on top when missing. -> 1-based index */
@@ -134,11 +134,20 @@ module.exports = (R, fns) => {
       if (!got.length) throw R.err('HOST_SCRIPT', 'ImportMedia gave nothing for ' + pattern, 'Resolve didn’t import the title’s frames.', 'Try again – or drag the folder into the Media Pool by hand.');
       const item = got[0];
       if (a.name) tryCall(() => item.SetClipProperty('Clip Name', String(a.name)), false);
+      // Resolve gives an image sequence the project's frame rate, not the timeline's (24 in a new project): a title
+      // drawn at 25 would then play at 24 and its entrance land a frame or so off the timeline's frames (PA9). The
+      // clip is told the rate the frames were drawn at.
+      const want = Number(a.fps) || R.fps(tl), had = R.clipFps(item);
+      if (Math.abs(had - want) > 0.001) {
+        for (const v of [want, String(want)]) { if (Math.abs(R.clipFps(item) - want) <= 0.001) break; tryCall(() => item.SetClipProperty('FPS', v), false); }
+        const now = R.clipFps(item);
+        log.push(Math.abs(now - want) <= 0.001 ? `frame rate set to ${want} (came in at ${had})` : `the frames came in at ${had} fps, not ${want} – set the clip’s frame rate in Clip Attributes`);
+      }
       try {
         R.open(tl);
         const half = 0.5 / R.fps(tl), end = Number(a.start) + Number(a.seconds);
         let t = 0;
-        for (let k = 1; k <= 12 && !t; k++) { const c = ourTrack(tl, k); if (!R.list(tl.GetItemListInTrack('video', c)).filter(Boolean).some(ti => R.tlSec(tl, ti.GetStart()) < end - half && R.tlSec(tl, ti.GetEnd()) > Number(a.start) + half)) t = c; }
+        for (let k = 1; k <= 12 && !t; k++) { const c = ourTrack(tl, k); if (!R.items(tl, 'video', c).some(ti => R.tlSec(tl, ti.GetStart()) < end - half && R.tlSec(tl, ti.GetEnd()) > Number(a.start) + half)) t = c; }
         if (!t) throw R.err('BAD_INPUT', 'Twelve mVFX tracks are busy at ' + a.start, 'There are already twelve titles on top of each other here.', 'Move the playhead, or remove some.');
         const placed = R.list(R.pool().AppendToTimeline([R.clipInfo(item, 0, Number(a.seconds), { trackIndex: t, recordFrame: R.tlFrame(tl, a.start), mediaType: 1 })])).filter(Boolean);
         if (!placed.length) throw R.err('HOST_SCRIPT', 'AppendToTimeline placed nothing on V' + t, 'Resolve didn’t place the title.', 'Check the track isn’t locked, then try again.');
@@ -176,7 +185,8 @@ module.exports = (R, fns) => {
       let tl = null; try { tl = R.project().GetCurrentTimeline(); } catch (e) { /* no project */ }
       if (!tl) return { found: false };
       const same = (x, y) => String(x || '').replace(/\\/g, '/').toLowerCase() === String(y || '').replace(/\\/g, '/').toLowerCase();
-      const hit = R.trackItems(tl, 'video').find(o => { const mpi = tryCall(() => o.ti.GetMediaPoolItem(), null); return mpi && same(R.prop(mpi, 'File Path'), a.path); });
+      const hit = R.trackItems(tl, 'video').find(o => { const mpi = R.mpiOf(o.ti);
+ return mpi && same(R.prop(mpi, 'File Path'), a.path); });
       if (!hit) return { found: false };
       const log = [], start = R.tlSec(tl, hit.ti.GetStart()), end = R.tlSec(tl, hit.ti.GetEnd());
       dress(hit.ti, a, log);

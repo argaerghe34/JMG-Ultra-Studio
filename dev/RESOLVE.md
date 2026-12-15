@@ -2,8 +2,11 @@
 
 Started 28 Oct 2026. The user asked for "a complete version for DaVinci Resolve with feature parity, on GitHub", and
 that **every change from now on lands in all versions at once** (Premiere on Mac and Windows, and Resolve).
-Colour and Camera Switch are paused in every version (`US.PAUSED_TOOLS` in `js/core/app.js`): their Premiere code
-stays, and they get no Resolve layer until they come back.
+Six tools are paused in every version (`US.PAUSED_TOOLS` in `js/core/app.js`, shown under Advanced › In development):
+Colour, Camera Switch, B-roll, Sound Check, Memory Box and Song Splitter. Their code stays. Colour and Camera Switch
+have no Resolve layer until they come back; B-roll, Sound Check, Memory Box and Song Splitter do have Resolve commands
+(`resolve/host/broll.js`, `audio.js`, `memorybox.js`; Song Splitter uses the shared audio and edit commands). Sound
+Check sets clip volume only from Resolve 21.1 (on 20 it says what to change instead) and never keyframes it.
 
 ## One panel, two editors
 - **Resolve Studio (paid) only.** Its *Workflow Integration* plugins are Electron windows running HTML/JS, opened from
@@ -52,7 +55,7 @@ stays, and they get no Resolve layer until they come back.
 | Stills of a clip the panel can't decode (Footage) | `exportFrame({id, times, outBase})`: the clip on a scratch timeline (video only), one `ExportCurrentFrameAsStill` per time, timeline/page/playhead put back, scratch deleted. |
 | Subclips | `MediaStorage.AddItemListToMediaPool([{media, startFrame, endFrame}])`. |
 | Ripple-extract ranges (Silence Cut, fillers, Take Sets, Song Splitter copies) | Rebuild on the copy (`resolve/host/rebuild.js`, 1.3.39), never razor edits. Resolve 21.1.2+: an item that only moves is moved (`SetPosition`) and keeps everything; a clip that's cut is parked on a spare track, its kept parts laid again from the same source frames, and each part gets its grade, Fusion effects, plugins and Inspector settings (`CopyAttributes`, on the Edit page; else `CopyGrades`), clip colour, flags, markers, enabled state and links; then the original and the spare track go. Only the current grade version comes across. Titles, generators and Fusion clips are trimmed (`SetLeftOffset`/`SetRightOffset`) and moved; one Resolve won't move is taken off the copy and named in the result's notes, as are subtitles (left where they are – moving them isn't measured) and grades Resolve wouldn't copy. A clip with a speed change that would be cut is refused plainly. Older Resolve: everything after the first cut is laid again (no grades carried), titles and generators refused. Not yet run in real Resolve. |
-| Clip volume / ducking (Sound) | Not settable by script (Resolve 21). Sound measures and says the manual step (Normalize Audio Levels); ducking makes a copy with the speech marked in blue. |
+| Clip volume / ducking (Sound) | From 21.1 a clip's volume is settable by script (the `AudioVolume` property, dB, up to +30): `soundGain` makes Sound's louder copy as in Premiere. Resolve 20 has none: Sound measures and says the manual step (Normalize Audio Levels). Volume keyframes can't be set in any version, so ducking makes a copy with the speech marked in blue. |
 | Adjustment layers (Story highlights, theme names, Render ranges, Song Splitter layers) | Adjustment clips can't be created by script: highlights and theme names are range markers, timeline clips get the theme colours, render ranges are range markers. Premiere's layer tracks become groups of range markers (customData `us-range-…` = Renders, `us-lyr-<group>~…` = e.g. Songs); a range's colour is its marker colour (Premiere label → `LABEL_MARKER`, and back), read directly – Premiere 26 can't read a timeline clip's colour, so the panel remembers the colours it gave there. |
 | Auto Reframe | `TimelineItem.SmartReframe()` (Studio). |
 | Deliver: “New track on top for render ranges” (1.3.5) | Range markers: not offered – a new group needs nothing made (`addRangeTrack` only finds a free name). Text titles: a real video track on top with a free name (`addRangeTrack` with `kinds`). |

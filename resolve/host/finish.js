@@ -30,16 +30,19 @@ module.exports = function (R) {
   const P = () => R.project();
   const itemName = ti => { let n = ''; try { n = String(ti.GetName() || ''); } catch (e) { /* none */ } if (!n) { try { const m = ti.GetMediaPoolItem(); n = m ? String(m.GetName() || '') : ''; } catch (e) { /* none */ } } return n; };
   const isGuide = (ti, prefix) => itemName(ti).indexOf(prefix) === 0;
-  const items = (tl, t) => R.list(tl.GetItemListInTrack('video', t)).filter(Boolean);
+  const items = (tl, t) => R.items(tl, 'video', t);
   const samePath = (a, b) => { const n = p => path.normalize(String(p || '')); return process.platform === 'win32' || process.platform === 'darwin' ? n(a).toLowerCase() === n(b).toLowerCase() : n(a) === n(b); };
 
   /** Guide tracks: [{track (1-based), count, hidden}] */
+  function clipOff(ti) { try { return typeof ti.GetClipEnabled === 'function' && ti.GetClipEnabled() === false; } catch (e) { return false; } }
   function guides(tl, prefix) {
     const out = [];
     for (let t = 1, n = tl.GetTrackCount('video'); t <= n; t++) {
       // a guide laid in several 5 s pieces (Resolve's still length) is one guide, as in Premiere
-      const c = new Set(items(tl, t).filter(ti => isGuide(ti, prefix)).map(ti => String(ti.GetName()))).size;
-      if (c) out.push({ track: t, count: c, hidden: !tl.GetIsTrackEnabled('video', t) });
+      const all = items(tl, t), mine = all.filter(ti => isGuide(ti, prefix));
+      const c = new Set(mine.map(ti => String(ti.GetName()))).size;
+      const off = mine.length && mine.every(ti => clipOff(ti));
+      if (c) out.push({ track: t, count: c, hidden: !tl.GetIsTrackEnabled('video', t) || off, shared: all.length > mine.length, mine });
     }
     return out;
   }
@@ -136,7 +139,8 @@ module.exports = function (R) {
   function layout(tl, skipId) {
     const out = [];
     for (const kind of ['video', 'audio']) for (let t = 1, n = tl.GetTrackCount(kind); t <= n; t++) {
-      for (const ti of R.list(tl.GetItemListInTrack(kind, t)).filter(Boolean)) if (R.id(ti) !== skipId) out.push(`${kind}${t}:${ti.GetStart()}-${ti.GetEnd()}`);
+      for (const ti of R.items(tl, kind, t)) if (R.id(ti) !== skipId)
+ out.push(`${kind}${t}:${ti.GetStart()}-${ti.GetEnd()}`);
     }
     return out.sort().join(',');
   }
@@ -293,11 +297,17 @@ module.exports = function (R) {
       return hit ? hit.id : null;
     },
     /** Where the guides are in this timeline, and are they hidden? a: {seqId} → [{track (0-based), count, hidden}] */
-    guideStatus(a) { return guides(R.needSeq(a.seqId), GUIDE_PREFIX).map(g => ({ track: g.track - 1, count: g.count, hidden: g.hidden })); },
+    guideStatus(a) { return guides(R.needSeq(a.seqId), GUIDE_PREFIX).map(g => ({ track: g.track - 1, count: g.count, hidden: g.hidden, shared: g.shared })); },
     /** Show/hide every guide track (switched-off tracks don't render). a: {seqId, show} → tracks changed */
+    // A track holding only guides is switched off whole; on a track the editor also put titles or logos on, only the
+    // guide clips are switched off, so the rest still renders.
     showGuides(a) {
       const tl = R.needSeq(a.seqId); let n = 0;
-      for (const g of guides(tl, GUIDE_PREFIX)) { tl.SetTrackEnable('video', g.track, !!a.show); n++; }
+      for (const g of guides(tl, GUIDE_PREFIX)) {
+        for (const ti of g.mine) tryCall(() => ti.SetClipEnabled(a.show ? true : !g.shared), false);
+        tl.SetTrackEnable('video', g.track, !!a.show || g.shared);
+        n++;
+      }
       return n;
     },
     /** Remove guide clips (prefix: "Ultra Guide", or "Ultra Letterbox" for bars), and their track once it's empty. a: {seqId, prefix?} → clips removed */

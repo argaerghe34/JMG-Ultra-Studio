@@ -1,10 +1,12 @@
 # Suggested features and improvements – 27 Oct 2026
 
+> Historical: suggestions from 27 Oct 2026. Several have been built since (Story travels with the project, Resolve, other editors, vision models) – check the code and `dev/docs/whats-new.md` before relying on anything here.
+
 For JMG Ultra Studio after 1.3.0. Nothing here is built yet; pick what you want and I'll plan it.
 The rules still apply to all of it: footage stays on the computer and AI sees only text, Story comes first, the UI stays
 simple and consistent, and everything works on Mac and Windows.
 Already done or planned, so not repeated here: Selects camera movement, Colour background previews, Moments
-colours and labels, the ▶ fix, offline vision models (`dev/VISION-MODELS.md`) and other editors (`dev/OTHER-EDITORS.md`).
+colours and labels, the ▶ fix, offline vision models (`dev/archive/VISION-MODELS.md`) and other editors (`dev/archive/OTHER-EDITORS.md`).
 
 Effort: **S** = an evening, **M** = a few days, **L** = a week or more.
 
@@ -128,7 +130,7 @@ Effort: **S** = an evening, **M** = a few days, **L** = a week or more.
 - **The move to UXP** *(L)*: see the Top 5. Plan it as a gradual move, one tool at a time, once the test panel shows
   what works.
 - **Local transcription for other editors** *(M–L)*: a version for Resolve or Final Cut Pro would need its own
-  transcripts. A local Whisper-class model keeps audio on the computer. It goes with `dev/OTHER-EDITORS.md`.
+  transcripts. A local Whisper-class model keeps audio on the computer. It goes with `dev/archive/OTHER-EDITORS.md`.
 - **Shared Story for a team** *(L)*: two editors, or an editor and a producer, working on one project's themes, with
   changes merged. This builds on *Story travels with the project*.
 - **Vision-assisted Story** *(L, after the vision-model prototype)*: describe B-roll in words ("hands, close-up,

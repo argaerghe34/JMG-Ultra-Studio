@@ -40,39 +40,6 @@ Premiere has no beat detection; this adds it. Select a music clip and press **Fi
 - **Add markers**: every beat, every 2 beats, every bar or every 2 bars. Use them with Premiere's *Automate to Sequence › At unnumbered markers*.
 - **Make the beat cut**: pick a bin of clips (your Selects work well), a length (15 s, 30 s, 60 s or the whole song), the cut rhythm, the order (bin order or shuffled), and optionally **faster cuts in louder parts**. You get a new sequence with the music on A1 and a shot on every cut. If Selects has analysed the clips, each shot starts at its best moment.
 
-### Story – interviews into a cut
-
-For documentaries and charity interviews: find the best lines across hours of interviews and build the cut from them.
-
-**Transcripts.** Transcribe in Premiere as usual (free, and on your computer). Then press **Read Premiere's transcripts**: Ultra Studio saves the project and reads every transcript straight from it, so there's no exporting clip by clip. On a real 30-hour project it read 222 transcripts in under 2 seconds. You can also import **SRT, VTT, CSV or text** transcripts from other services; they link to their clips by file name, and you can fix any link.
-
-**Who's speaking.** When the transcripts don't say who speaks, open **Interviews and speakers** and press **Tell the voices apart**. Ultra Studio listens to each interview on your computer (nothing is sent anywhere) and gives every line its voice from its pitch and the sound of the voice. The one asking the questions is found in every interview and becomes **Interviewer**. Name each voice once – *Ruth* – and every line of it follows, in Find, Themes, documents and the AI's reading. ▶ plays a clear line of each voice; **Same person as…** joins two voices; **Listen again** for new interviews keeps the names; **Put the speakers back** undoes it. It tells people apart by pitch, or by how they sound together with who asks and who answers – two people with very similar voices who both answer may stay one voice. The first listen takes about a minute per hour of interview; after that it's instant. Ask: *tell the voices apart*.
-
-**Check the words.** Transcription gets names, places and short forms wrong – *FTL* or *FJell* for *FJL*, *Rogan* for *Rogen*. In **Check the words**, list the names and terms that should appear (*FJL, Gersch, Odessa*) and press **Find likely mistakes**. It finds, on your computer: near-misses of those names, and of short forms the interviews use often; short forms said as letters (*F J L*, *eff jay el*, *FJell*); oddly mixed capitals; short forms heard only once or twice; and names spelt two ways. Don't know every name? Press **Suggest names from the interviews** (or Find with the box empty): the AI lists the people, organisations and places mentioned, spelt correctly, with each person's title or role – they fill the names box, and you untick, re-spell or retitle any that are wrong. Each group of finds has **Tick all** and **Untick all**. Tick *Ask the AI to look too* and the AI looks over the unusual words as well – only those words and a few around each are sent. Each find shows the line with the word marked: ▶ plays it, untick any that are right (*FTL* in “faster than light”), type what it should say, and press **Correct the ticked ones**. Corrections go into Names and terms (only for the ticked lines), every word keeps its timing, and **It's right** stops a word being shown again. Then **Update Premiere's transcripts** saves the corrected interviews in Premiere's own format – the same times, so they stay in sync with the footage – to bring in from the Text panel › … › Import › Import transcript… (see below). Ask: *find words the transcript got wrong*.
-
-**The names in Premiere's own transcripts.** Once the voices have names, press **Names into Premiere's transcripts**. Add-ons can't write into Premiere's transcripts, so Ultra Studio saves each interview's transcript – the same words and times, now with the speakers' names – in Premiere's own transcript format, in a *JMG Ultra Studio / Transcripts with speakers* folder next to your project. For each interview: press **Open in Source**, then in the Text panel › Transcript choose **… › Import › Import transcript…** and pick its file. Captions and Text-Based Editing then have the names (tested in Premiere 26: names, words and times all arrive). If the Text panel doesn't show them, look in its … menu › Transcript view options. The “um”s Story leaves out aren't in the imported transcript. In Resolve you get subtitles that start with who's speaking (*RUTH: …*) to bring in with File › Import › Subtitle. Ask: *add the speaker names to the transcripts in Premiere*.
-
-**Search.** Type a word or idea (*family*, *volunteering*). It also finds related words and mis-heard spellings. ▶ plays a line in the Source Monitor; tick lines to collect them. **Strong soundbites only** hides questions, fillers and half sentences.
-
-**Themes.** **Find themes** groups every interview's best lines by topic (sharper with an AI key). **Add your own theme**: type a word or phrase (*gratitude*, *first day in Israel*) and Story finds the matching lines, best first. You can take lines out, add more from Search, or press **Find again** later. Rename or merge themes; **Sort into bins by theme** makes a bin per theme with the best lines first.
-
-**Wall.** A post-it wall: each theme is a column of cards, coloured by speaker.
-- Reorder columns with **◀ ▶** (or drag them) and cards with **▲ ▼** (or drag).
-- The **⋯** menus can rename a column, change its colour, put its strongest lines first, move a card to another column, and pin, hide or annotate a card.
-- Press ▶ to hear a card.
-
-**Build sequence from wall** lays the lines out in that order with small handles, with these options:
-- **Colour each theme:** every theme's clips get their own label colour in the timeline (shown as a swatch on the column; pick any of Premiere's 16).
-- **Highlight the strongest lines:** a distinct colour (Yellow unless you change it) plus a ★ marker. Optionally **strongest lines first** in each theme.
-- **Theme names in the timeline:** *Markers*, a *Name layer* (one clip per theme on the top track, spanning exactly that theme and named after it, using your project's adjustment layer if there is one), *Both*, or *Off*.
-
-The wall is saved with the project.
-
-**Timeline – a transcript of any cut.** Pick a sequence and Story builds its transcript in timeline order, keeping only the words you actually used. It leaves out muted tracks and music beds, and lists any clip that still needs transcribing.
-- **Who is who:** each voice is listed with its talk time, a sample line and ▶. Type names once, and the same name across clips becomes one person. Unnamed voices are labelled Speaker A, B, C… consistently across the whole timeline.
-- Click a paragraph to jump there. **Export** it as **Word**, **text**, **subtitles (.srt)** or a **spreadsheet**, saved to *Documents › JMG Ultra Studio › Transcripts*.
-- Nothing leaves your computer.
-
 ### Sound Check – before you upload
 
 Pick the target – **YouTube & social** (−14 LUFS), **Podcast** (−16) or **Broadcast UK/EBU** (−23) – and press **Check the sound** on a sequence or selected clips. It measures loudness the way YouTube, Spotify and broadcasters do. Then it lists anything to fix, each with a plain instruction (e.g. *“Raise the mix by about 3.5 dB”*) and a jump-to button:
@@ -87,12 +54,6 @@ Checking never changes your sequence. When the loudness is off, **Make a copy at
 ### A cut from a goal – ask for it
 
 The Agent tab has gone: **Ask** does its job now. Type the goal there – *“a 2-minute film for the donors about the bakery: open on Ruth’s first day, end on hope”*, *“everything they say about faith, strongest first”*, *“tighten this cut and keep it under 3 minutes”* – and it searches your interviews, builds a new sequence (“Ask – …”), tidies it with Ultra Studio’s own tools, reads it back and reports. Your own sequences are never changed; versions go in *JMG Ultra Studio/Ask/Versions*. See *Assistant – just ask*.
-
-### Assistant – just ask
-
-Type what you want: *“cut the silences”*, *“markers on every beat”*, *“check the cut”*, *“safe zones for Reels”*, *“export the master and a vertical version”*, *“what changed between v1 and v2”*. It shows a **plan** first – each step in plain words, with the ones that change your project marked – and only acts when you press **Run**.
-
-Common requests work with **no AI key**. With a key (Settings), it can handle anything phrased freely and chain several steps. It can only ever run Ultra Studio's own tools.
 
 ### MC Selects – the cameras you keep from a multicam edit
 Open a cut multicam edit (the multicam clips on V1) and press **Read the cameras**. Every camera is listed by its file name with a still of it (the file's own preview, as Finder or Explorer shows it – nothing is rendered; switch off **Show a still of each camera** to hide them), the camera model when the file says (*📷 Sony ILCE-7SM3*, *Panasonic DC-S1M2*, *GoPro HERO11*, *Apple iPhone 15 Pro*), how many cuts it has and how long it's on screen. Under the list, the total running time of the cameras you keep – what the new sequence will run. Keep the ones you want and press **Make the MC Selects sequence**: a new sequence of just their shots, back to back in the order you edited them, each cut its own clip with no handles. Give a camera a label colour to see it at a glance, and switch on **Include the camera’s scratch audio** for the camera's own sound. Your choices are remembered.

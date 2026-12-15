@@ -1,6 +1,8 @@
 # Plan – Story travels with the project (Mac ↔ PC)
 
-Suggestion 1 from `dev/SUGGESTIONS.md`. Planned 27 Oct 2026. **Built as 1.3.1 the same day** (the user asked for smaller version steps: 1.3.1, not 1.4.0) – code in `js/tools/22-story-sync.js`, tests in `dev/tests/story-sync.test.js`. Not yet tested in Premiere.
+> Historical: the plan for 1.3.1 (built 27 Oct 2026). The code is `js/tools/22-story-sync.js`.
+
+Suggestion 1 from `dev/archive/SUGGESTIONS.md`. Planned 27 Oct 2026. **Built as 1.3.1 the same day** (the user asked for smaller version steps: 1.3.1, not 1.4.0) – code in `js/tools/22-story-sync.js`, tests in `dev/tests/story-sync.test.js`. Not yet tested in Premiere.
 
 ## The goal
 You open the same project on the Mac or the PC and Story is where you left it: transcripts, speaker names, themes,

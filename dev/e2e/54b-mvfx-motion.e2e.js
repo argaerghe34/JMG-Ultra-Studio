@@ -57,7 +57,10 @@ T.assert(lm.bright > 300, 'the panel draws the title: ' + lm.bright);
 T.assert(lh.bright > lm.bright * 0.6 && lh.bright < lm.bright * 1.6, `the editor shows the title where the panel drew it: ${lh.bright} bright pixels against ${lm.bright} (${hold.file})`);
 T.assert(diff(hold.data, mine) < 2.5, 'the shown frame matches the drawn one: ' + diff(hold.data, mine).toFixed(2));
 // the entrance: the frame at 0.6 s in looks like our 0.6 s, not like the same frame count at another rate
-const tIn = Math.round(0.6 * fps) / fps, early = await shown(1 + tIn, 'in'), right = diff(early.data, ours(tIn)), wrong = Math.min(diff(early.data, ours(tIn * 29.97 / fps)), diff(early.data, ours(tIn * 24 / fps)), diff(early.data, ours(tIn + 0.2)));
+// the "wrong" moments: other frame rates' timing – left out when less than a frame from tIn (e.g. tIn*24/fps at 25 fps), where they'd look the same
+const tIn = Math.round(0.6 * fps) / fps, early = await shown(1 + tIn, 'in'), right = diff(early.data, ours(tIn));
+const others = [tIn * 29.97 / fps, tIn * 24 / fps, tIn + 0.2].filter(t => Math.abs(t - tIn) >= 1 / fps);
+const wrong = Math.min(...others.map(t => diff(early.data, ours(t))));
 notes.push(`entrance at ${tIn.toFixed(2)} s: difference ${right.toFixed(2)} to that moment, ${wrong.toFixed(2)} to others`);
 T.assert(right < 2.5 && (Math.abs(fps - 29.97) < 0.1 || right <= wrong), `the entrance plays at the sequence’s frame rate: ${right.toFixed(2)} against ${wrong.toFixed(2)}`);
 // before it starts and after it ends: nothing

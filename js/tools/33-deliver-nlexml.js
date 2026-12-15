@@ -719,19 +719,37 @@
   function write(tl, kind, opts) { if (!WRITERS[kind]) throw new Error('Unknown format ' + kind); return Object.assign({ ext: EXT[kind], kind }, WRITERS[kind](tl, opts)); }
 
   /**
+   * Which of several files with the same name is the one a timeline meant. Cameras reuse names on every card
+   * (C0001.MP4), so the first one found is not good enough: the one whose folders match the old path's folders from
+   * the end (…/B001/C0001.MP4 for …/Card B001/… is no match; …/Day 2/B001/C0001.MP4 for …/Day 2/B001/… is) wins. If no
+   * single file matches better than the others, none is picked. -> {file} or {file: null, ambiguous: true}
+   */
+  function pickFile(orig, candidates) {
+    const list = Array.from(new Set(candidates || []));
+    if (list.length <= 1) return { file: list[0] || null };
+    const dirs = p => String(p || '').toLowerCase().split(/[\\/]+/).filter(Boolean).slice(0, -1).reverse();
+    const want = dirs(orig);
+    const score = f => { const d = dirs(f); let n = 0; while (n < want.length && n < d.length && want[n] === d[n]) n++; return n; };
+    const scored = list.map(f => ({ f, n: score(f) })).sort((a, b) => b.n - a.n);
+    if (scored[0].n > 0 && scored[0].n > scored[1].n) return { file: scored[0].f };
+    return { file: null, ambiguous: true };
+  }
+  const sameName = n => `${n} (more than one file has this name: relink it by hand)`;
+  /**
    * Relink: media whose file isn't where the timeline says, found by name in the files given (a folder's listing).
+   * Several files with that name: the one in the matching folders, or none (listed as missing, never a guess).
    * exists(path) → bool; files: [paths]. Returns {found, missing: [names]}.
    */
   function relink(tl, exists, files = []) {
-    const byName = {};
-    for (const f of files) { const k = baseName(f).toLowerCase(); (byName[k] = byName[k] || []).push(f); }
+    const byName = {}, byStem = {};
     const stem = s => baseName(s).toLowerCase().replace(/\.[^.]+$/, '');
+    for (const f of files) { const k = baseName(f).toLowerCase(); (byName[k] = byName[k] || []).push(f); (byStem[stem(f)] = byStem[stem(f)] || []).push(f); }
     let found = 0; const missing = [];
     for (const m of Object.values(tl.media)) {
       if (m.path && exists(m.path)) continue;
-      const k = baseName(m.path || m.name).toLowerCase();
-      const hit = (byName[k] || [])[0] || files.find(f => stem(f) === stem(m.path || m.name));
-      if (hit) { m.path = hit; found++; } else missing.push(m.name || baseName(m.path));
+      const orig = m.path || m.name, k = baseName(orig).toLowerCase();
+      const pick = pickFile(orig, byName[k] && byName[k].length ? byName[k] : byStem[stem(orig)]);
+      if (pick.file) { m.path = pick.file; found++; } else missing.push(pick.ambiguous ? sameName(m.name || baseName(m.path)) : m.name || baseName(m.path));
     }
     return { found, missing };
   }
@@ -739,5 +757,5 @@
   function renamed(tl, name) { return Object.assign({}, tl, { name }); }
 
   US.nleXml = { parseXml, toXml, el, parseTime, fmtTime, rateOf, framesToTC, tcToFrames, pathToUrl, urlToPath, toLabel, PREMIERE_LABELS,
-    readXmeml, writeXmeml, readFcpxml, writeFcpxml, describeMedia, readEdl, writeEdl, readOtio, writeOtio, read, write, sniff, relink, renamed, stats, lostLines, blank, addMedia, finish, TARGETS, EXT, Q, secToFrames, framesToSec };
+    readXmeml, writeXmeml, readFcpxml, writeFcpxml, describeMedia, readEdl, writeEdl, readOtio, writeOtio, read, write, sniff, relink, pickFile, sameName, renamed, stats, lostLines, blank, addMedia, finish, TARGETS, EXT, Q, secToFrames, framesToSec };
 })();

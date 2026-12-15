@@ -42,10 +42,10 @@ module.exports = (R) => {
     for (const type of ['video', 'audio']) {
       for (let t = 1, n = tl.GetTrackCount(type); t <= n; t++) {
         const tr = { name: String(tryCall(() => tl.GetTrackName(type, t), '') || ''), enabled: tryCall(() => tl.GetIsTrackEnabled(type, t), true) !== false, clips: [] };
-        for (const ti of R.list(tryCall(() => tl.GetItemListInTrack(type, t), []))) {
-          if (!ti) continue;
+        for (const ti of R.items(tl, type, t)) {
           const name = String(tryCall(() => ti.GetName(), '') || '');
-          const mpi = tryCall(() => ti.GetMediaPoolItem(), null);
+          const mpi = R.mpiOf(ti);
+
           const kind = mpi ? String(R.props(mpi)['Type'] || '') : '';
           if (!mpi || /generator|fusion|title|adjustment/i.test(kind)) { lose(type === 'video' ? `titles and generated clips (left out: ${name || 'title'})` : 'generated sound'); continue; }
           if (/subtitle/i.test(kind)) { lose('subtitles (left out – export them as SRT)'); continue; }

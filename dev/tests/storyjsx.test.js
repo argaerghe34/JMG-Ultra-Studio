@@ -184,6 +184,22 @@ test('highlights: running again replaces them (your own clips on that track stay
   assert.strictEqual(x.removed, 1);
   assert.deepStrictEqual(P.seq._v[1]._clips.map(c => c.name), ['I001.mp4']);
 });
+test('highlights: the editor’s own adjustment layers on that track stay – only the clips placed last time are replaced', () => {
+  const P = makePremiere({ adjustment: true });
+  P.call('storyPlace', { seqId: 's1', cursor: 0, method: 'relabel', clips: [{ id: P.interview.nodeId, in: 0, out: 30 }] });
+  P.call('storyHighlights', { seqId: 's1', sections: [{ name: 'A', start: 1, end: 2 }, { name: 'B', start: 3, end: 4 }] });
+  const adj = P.findAll('Adjustment Layer')[0];
+  P.seq._v[1].overwriteClip(adj, 10);   // the editor's grade layer, as it comes (its own name)
+  let r = P.call('storyHighlights', { seqId: 's1', prev: [{ start: 1, end: 2 }, { start: 3, end: 4 }], sections: [{ name: 'C', start: 5, end: 6 }] });
+  assert.deepStrictEqual([r.removed, P.seq._v[1]._clips.map(c => c.name)], [2, ['C', 'Adjustment Layer']]);
+  P.seq._v[1]._clips[1].name = 'Grade';   // renamed by the editor: still not ours, as it isn't where ours were
+  r = P.call('storyRemoveHighlights', { seqId: 's1', trackName: 'Selects', prev: [{ start: 5, end: 6 }] });
+  assert.deepStrictEqual([r.removed, P.seq._v[1]._clips.map(c => c.name)], [1, ['Grade']]);
+  P.seq._v[1]._clips[0].name = 'Adjustment Layer';
+  P.call('storyHighlights', { seqId: 's1', sections: [{ name: 'D', start: 1, end: 2 }] });
+  r = P.call('storyRemoveHighlights', { seqId: 's1', trackName: 'Selects' });
+  assert.deepStrictEqual(P.seq._v[1]._clips.map(c => c.name), ['Adjustment Layer'], 'without a list (older saves): an adjustment layer under its own name stays; ours carry a theme’s name');
+});
 test('highlights: when the track can’t be renamed, the remembered track is reused only if it holds nothing but highlights', () => {
   const P = makePremiere({ adjustment: true, trackNamesWritable: false });
   P.call('storyPlace', { seqId: 's1', cursor: 0, method: 'relabel', clips: [{ id: P.interview.nodeId, in: 0, out: 30 }] });

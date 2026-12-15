@@ -197,3 +197,35 @@ test('deliver-project: both editors have projectTree (reads only), Resolve’s n
   assert.ok(US.actions.get('deliver.projectIn').match('rebuild the whole project from Premiere'));
   assert.ok(!US.actions.get('deliver.projectOut').match('send this sequence to Final Cut'));
 });
+
+test('deliver-project: two cards with the same file names – each clip gets its own card’s file, an unclear one is listed', () => {
+  const clips = [
+    { name: 'A-cam', bin: ['Footage'], path: '/Volumes/Shoot/A001/C0001.MP4' },
+    { name: 'B-cam', bin: ['Footage'], path: '/Volumes/Shoot/B001/C0001.MP4' },
+    { name: 'GoPro', bin: ['Footage'], path: '/Volumes/GoPro/GX010001.MP4' }
+  ];
+  const r = P.planMedia(clips, () => false, ['/m/A001/C0001.MP4', '/m/B001/C0001.MP4', '/m/x/GX010001.MP4', '/m/y/GX010001.MP4'], parts => parts.join('/'));
+  assert.deepStrictEqual([...r.groups.entries()], [['Footage', ['/m/A001/C0001.MP4', '/m/B001/C0001.MP4']]]);
+  assert.strictEqual(r.found, 2); assert.ok(/^GoPro \(more than one file/.test(r.missing[0]));
+});
+
+test('deliver-project: a sequence that times out stops the save there – it and the rest are named, with the locked-screen hint (AI11)', async () => {
+  const dir = tmpDir(), media = mediaFiles(dir);
+  let asked = 0;
+  const Pm = asPremiere({
+    projectTree: () => premiereTree(media),
+    nleExport: a => {
+      asked++;
+      if (a.seqId === 'S2') throw new US.UserError('HOST_TIMEOUT', { detail: 'nleExport' });
+      fs.mkdirSync(path.dirname(a.path), { recursive: true }); fs.writeFileSync(a.path, fixture('premiere-wedding.xml'));
+      return { path: a.path, native: 'xmeml', report: '' };
+    }
+  });
+  try {
+    const r = await P.projectOut({ folder: path.join(dir, 'out') }, fakeJob());
+    assert.strictEqual(asked, 2, 'the third sequence isn’t tried');
+    assert.strictEqual(r.timedOut, 'First look');
+    assert.deepStrictEqual(r.failed.map(f => /not tried/.test(f.error) ? 'skipped' : /too long/.test(f.error) ? 'slow' : f.error), ['slow', 'skipped'], JSON.stringify(r.failed));
+    assert.ok(/took too long, so the rest weren’t tried – a locked screen/.test(r.summary), r.summary);
+  } finally { Pm.restore(); }
+});

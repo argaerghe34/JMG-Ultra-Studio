@@ -13,7 +13,8 @@
       return Object.assign(r, { offset: a.offset || 0 });
     };
     if (target.kind === 'item' && target.item.path) {
-      const range = US.audio.isPlainWav(target.item.path) ? { 'in': 0, out: 0 } : await US.host.call('audioClipRange', { id: target.id });
+      // the clip's own In/Out (a WAV too: loadAudio cuts it to that part), so moving them is a new analysis
+      const range = await US.host.call('audioClipRange', { id: target.id });
       return US.cache.cached('beats', target.item.path, `${VERSION}-${(range['in'] || 0).toFixed(3)}-${(range.out || 0).toFixed(3)}`, run);
     }
     return run();
@@ -68,6 +69,47 @@
   }
 
   /**
+   * The shots for the gaps between cut points (seconds, on sequence frames). Each gap is filled to its end: when no
+   * clip is long enough, the longest is used and the next clip follows in the same gap, so there is never black between
+   * shots. Lengths are whole sequence frames, and each gap's last shot runs a frame into the next gap (the next shot
+   * overwrites it), so a clip with another frame rate can't leave a one-frame hole. -> [{id, in, out, at, v, audio}]
+   * moment(clip, dur, used) -> where in the clip to start (or null for the middle).
+   */
+  async function planShots(clips, pts, fps, moment) {
+    const frame = 1 / fps, uses = new Map(), shots = [];
+    let k = 0;
+    for (let s = 0; s + 1 < pts.length; s++) {
+      const last = s + 2 >= pts.length;
+      let at = pts[s], pieces = 0;
+      while (pts[s + 1] - at > frame / 2 && pieces++ < 20) {
+        const dur = pts[s + 1] - at;
+        let clip = null;
+        for (let tries = 0; tries < clips.length; tries++) { const c = clips[(k + tries) % clips.length]; if (c.duration >= dur + 0.05) { clip = c; k = (k + tries + 1) % clips.length; break; } }
+        if (!clip) {
+          // none long enough: the longest that isn't the one just used (two pieces of one clip in a row look like a jump)
+          const prev = shots.length ? shots[shots.length - 1].id : null, pool = clips.length > 1 ? clips.filter(c => c.id !== prev) : clips;
+          clip = pool.reduce((a, b) => (b.duration > a.duration ? b : a));
+        }
+        // whole frames; what's left of the gap after this piece is at least a frame or nothing
+        let len = Math.min(dur, Math.floor(clip.duration * fps + 1e-6) / fps);
+        if (len < frame) break;
+        if (dur - len < frame - 1e-6) len = dur;
+        const used = uses.get(clip.id) || 0; uses.set(clip.id, used + 1);
+        let start = null;
+        if (moment) { try { start = await moment(clip, len, used); } catch (e) { start = null; } }
+        if (start == null) { const room = Math.max(0, clip.duration - len); start = room > 0 ? (room / 2 + used * len) % (room + 1e-9) : 0; }
+        start = Math.max(0, Math.min(start, Math.max(0, clip.duration - len)));
+        const base = clip.rangeStart || 0, fills = at + len >= pts[s + 1] - 1e-6;
+        // a frame over into the next gap, when the clip has it (not past the music's end)
+        const over = fills && !last && start + len + frame <= clip.duration + 1e-6 ? frame : 0;
+        shots.push({ id: clip.id, 'in': base + start, out: base + start + Math.min(len, clip.duration) + over, at, v: 0, audio: false });
+        at += len;
+      }
+    }
+    return shots;
+  }
+
+  /**
    * Lay clips on a new sequence, cutting on the beat, with the music underneath.
    * clips: project items (video). music: target. opts: {every, energy, length (s or 0 = whole), order}
    */
@@ -89,23 +131,8 @@
     const fps = info.fps || 25, snap = t => Math.round(t * fps) / fps;
     const pts = cutPoints(an, { every: opts.every, energy: opts.energy, end }).map(snap).filter((t, i, a) => i === 0 || t > a[i - 1]);
 
-    // choose a piece of a clip for every gap between cut points
-    const uses = new Map();
-    let k = 0;
-    const shots = [];
-    for (let s = 0; s + 1 < pts.length; s++) {
-      const dur = pts[s + 1] - pts[s];
-      let clip = null;
-      for (let tries = 0; tries < clips.length; tries++) { const c = clips[(k + tries) % clips.length]; if (c.duration >= dur + 0.05) { clip = c; k = (k + tries + 1) % clips.length; break; } }
-      if (!clip) { clip = clips.reduce((a, b) => (b.duration > a.duration ? b : a)); }
-      const used = uses.get(clip.id) || 0; uses.set(clip.id, used + 1);
-      let start = null;
-      if (US.selects && typeof US.selects.bestMoment === 'function') { try { start = await US.selects.bestMoment(clip, dur, used); } catch (e) { start = null; } }
-      if (start == null) { const room = Math.max(0, clip.duration - dur); start = room > 0 ? (room / 2 + used * dur) % (room + 1e-9) : 0; }
-      start = Math.max(0, Math.min(start, Math.max(0, clip.duration - dur)));
-      const base = clip.rangeStart || 0;
-      shots.push({ id: clip.id, 'in': base + start, out: base + start + Math.min(dur, clip.duration), at: pts[s], v: 0, audio: false });
-    }
+    // choose a piece of a clip for every gap between cut points – planShots
+    const shots = await planShots(clips, pts, fps, (clip, dur, used) => US.selects && typeof US.selects.bestMoment === 'function' ? US.selects.bestMoment(clip, dur, used) : null);
     const parts = kit.chunk(shots, 10);
     for (let i = 0; i < parts.length; i++) {
       job.check();
@@ -226,5 +253,5 @@
     }
   });
 
-  US.beatCut = { analyse, montage, cutPoints, retime, markerTimes };
+  US.beatCut = { analyse, montage, cutPoints, retime, markerTimes, planShots };
 })();

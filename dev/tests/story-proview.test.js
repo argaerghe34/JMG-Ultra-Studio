@@ -236,5 +236,5 @@ test('thousands of lines: only the rows on screen (and a few either side) are dr
   const lines = []; for (let i = 0; i < 6000; i++) lines.push(mk('x' + i, i * 5, i * 5 + 4, i % 3 ? 'Ana' : 'Ben', `Line ${i} about family and the long road here.`));
   const st = S._useState({ transcripts: [{ key: '/m/big.mov', name: 'big.mov', path: '/m/big.mov', source: 'file', lines }] });
   const t0 = Date.now(), rows = P.sortRows(P.rowsFor(S, st, 'all', { s: 0 }), 'who', 1, P.SORT_KEYS);
-  assert.strictEqual(rows.length, 6000); assert.ok(Date.now() - t0 < 1500, `6,000 rows took ${Date.now() - t0} ms`);
+  assert.strictEqual(rows.length, 6000); assert.ok(Date.now() - t0 < require('./timing').limit(1500), `6,000 rows took ${Date.now() - t0} ms (TEST_SLOW=2 for a slow machine)`);
 });

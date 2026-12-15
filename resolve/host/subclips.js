@@ -22,15 +22,15 @@ module.exports = (R, fns) => {
       if (a.from === 'timeline') {
         const tl = R.needSeq(a.seqId), t0 = tl.GetStartFrame(), tfps = R.fps(tl), seen = new Set();
         source = String(tl.GetName()); target = source + ' – Subclips';
-        for (const type of ['video', 'audio']) for (let t = 1, n = tl.GetTrackCount(type); t <= n; t++) for (const ti of R.list(tl.GetItemListInTrack(type, t)).filter(Boolean)) {
-          let mpi = null; try { mpi = ti.GetMediaPoolItem(); } catch (e) { /* a title or generator */ }
+        for (const type of ['video', 'audio']) for (let t = 1, n = tl.GetTrackCount(type); t <= n; t++) for (const ti of R.items(tl, type, t)) {
+          const mpi = R.mpiOf(ti); // null: a title or generator
+
           if (!mpi) continue;
           const info = R.itemInfo(mpi, []);
           if (info.isSequence || info.multicam || !info.path) continue;
-          const fps = info.fps || tfps;
-          let sf = null; try { sf = ti.GetSourceStartFrame(); } catch (e) { /* older Resolve */ }
-          if (sf == null || !isFinite(sf)) sf = ti.GetLeftOffset();
-          const inS = sf / fps, outS = (sf + ti.GetDuration() * fps / tfps) / fps, key = `${info.id}|${Math.round(inS * 100)}|${Math.round(outS * 100)}`;
+          // the part of the source used, from its real start and end frames – so a speed change gives the right
+          // length (as Premiere's track item In/Out); a reversed clip still gives in < out
+          const tm = R.itemTimes(tl, ti), inS = Math.min(tm.in, tm.out), outS = Math.max(tm.in, tm.out), key = `${info.id}|${Math.round(inS * 100)}|${Math.round(outS * 100)}`;
           if (seen.has(key)) continue;   // the audio of a clip already taken from its video
           seen.add(key);
           clips.push({ id: info.id, name: info.name, inTicks: ticks(inS), outTicks: ticks(outS), in: inS, out: outS, whole: false, start: (ti.GetStart() - t0) / tfps, dur: info.duration || 0 });

@@ -18,8 +18,9 @@
   function get(id) {
     if (id === 'full') return fullGuide();
     const d = US.tools.get(id), data = (US.TOURS || {})[id];
-    const steps = (d && d.tour) || (data && (data.steps || data)) || null;
-    if (!steps || !steps.length) return null;
+    // a step with app: 'premiere' (or 'resolve') is only for that editor
+    const steps = ((d && d.tour) || (data && (data.steps || data)) || []).filter(s => !s.app || !US.app || !US.app.is || US.app.is(s.app));
+    if (!steps.length) return null;
     return { id, title: (data && data.title) || (id === 'overview' ? 'Ultra Studio in a minute' : 'A tour of ' + (d ? d.name : id)), steps };
   }
   const has = id => !!get(id);
@@ -100,8 +101,12 @@
     run.el.remove(); document.removeEventListener('keydown', onKey, true); window.removeEventListener('resize', place);
     run = null;
   }
+  // keys typed into a field, or Enter on a focused button (Skip, Back…), do what they normally do
+  const OWN_KEYS = 'input, textarea, select, button, a[href], [contenteditable=""], [contenteditable="true"], [role="button"]';
   function onKey(e) {
     if (!run) return;
+    const t = e.target;
+    if (e.key !== 'Escape' && t && t.closest && t.closest(OWN_KEYS)) return;
     if (e.key === 'Escape') { e.preventDefault(); stop(); }
     else if (e.key === 'ArrowRight' || e.key === 'Enter') { e.preventDefault(); go(1); }
     else if (e.key === 'ArrowLeft') { e.preventDefault(); go(-1); }

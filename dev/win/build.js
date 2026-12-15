@@ -19,7 +19,9 @@ process.stdout.write(node('dev/check-jsx.js'));
 const bad = ['js', 'jsx', 'css'].flatMap(d => walk(path.join(ROOT, d))).concat([path.join(ROOT, 'index.html')])
   .filter(f => /[\x00-\x08\x0b\x0c\x0e-\x1f]/.test(fs.readFileSync(f, 'latin1')));
 if (bad.length) die(bad.join('\n') + '\nControl characters in the files above – not building.');
-try { node('dev/tests/run.js'); } catch (e) { die('Unit tests failed – not building.\n' + String(e.stdout).split('\n').filter(l => l.includes('✗')).join('\n')); }
+// exit 0 is not enough: the run must also print its "N passed, 0 failed" line (a hung test can't slip through)
+try { const out = node('dev/tests/run.js'); if (!/^\d+ passed, 0 failed$/m.test(out)) throw Object.assign(new Error('no summary'), { stdout: out }); }
+catch (e) { die('Unit tests failed – not building.\n' + String(e.stdout).split('\n').filter(l => l.includes('✗')).concat(String(e.stdout).trim().split('\n').slice(-1)).join('\n')); }
 
 // the package: only the extension's own files (no dev tools, test media, debug ports or test project)
 fs.rmSync(OUT, { recursive: true, force: true }); fs.rmSync(ZIP, { force: true });

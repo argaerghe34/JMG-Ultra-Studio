@@ -4,7 +4,7 @@ One panel for two editors: a CEP panel for Premiere Pro (tested on 26.5.2, CEP 1
 No build step, no third-party libraries, no server. Folder = extension.
 
 ## Layout
-- `index.html` – loads `js/core/{util,store,host,jobs,ui,app}.js`, then the optional engines `js/core/{time,audio,dsp,vision,transcript,ai}.js` (if present), then every `js/tools/*.js` in name order, then `US.boot()`.
+- `index.html` – loads `js/core/{util,platform,store,host,jobs,ui,app}.js`, then the engines `js/core/{time,audio,encoder,dsp,vision,transcript,ai,understand-models,understand,delivery,mcp}.js` (each if present, in that order), then every `js/tools/*.js` in name order, then `US.boot()`.
 - `jsx/host.jsx` – Premiere side (ExtendScript, **ES3**). `jsx/tools/*.jsx` are loaded after it (same engine) and add `UStudio.fn.<name> = function (a) {...}`.
 - Everything in the panel hangs off `window.US`.
 

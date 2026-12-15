@@ -14,6 +14,9 @@ fs.copyFileSync(path.join(ROOT, 'CSXS', 'manifest.xml'), path.join(PLUG, 'CSXS',
 fs.writeFileSync(path.join(PLUG, 'manifest.xml'), fs.readFileSync(path.join(ROOT, 'resolve', 'plugin', 'manifest.xml'), 'utf8').replace('__VERSION__', VER));
 fs.writeFileSync(path.join(PLUG, 'index.html'), '');
 fs.writeFileSync(path.join(PLUG, 'WorkflowIntegration.node'), '');
+// both builds ship What's new as docs/whats-new.md (Home has no built-in list of its own)
+fs.mkdirSync(path.join(PLUG, 'docs'));
+fs.copyFileSync(path.join(ROOT, 'dev', 'docs', 'whats-new.md'), path.join(PLUG, 'docs', 'whats-new.md'));
 
 const dom = new JSDOM('<!doctype html><html><body><div id="app"></div><div id="toasts"></div></body></html>', { pretendToBeVisual: true, runScripts: 'outside-only', url: require('url').pathToFileURL(path.join(PLUG, 'index.html')).href });
 const w = dom.window;
@@ -55,7 +58,7 @@ const fail = m => { errors.push(m); };
   US.tools.open('home');
   const root = w.document.querySelector('.tool:not(.hidden)') || w.document;
   if (!/Working in “JMG Ultra Studio Test”\. Active timeline: Sequence 01/.test(root.textContent)) fail('Home’s context line: ' + root.querySelector('.hero p').textContent);
-  if (!/in DaVinci Resolve Studio/.test(root.textContent)) fail('Home should show what’s new in Resolve');
+  if (!/What's new in /.test(root.textContent)) fail('Home should show what’s new in Resolve');
   const btn = Array.from(root.querySelectorAll('button')).find(b => /Check my setup/.test(b.textContent));
   btn.click();
   for (let i = 0; i < 100 && (US.jobs.current || !root.querySelector('.check-row')); i++) await new Promise(r => setTimeout(r, 30));

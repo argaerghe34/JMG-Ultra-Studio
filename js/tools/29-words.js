@@ -153,7 +153,7 @@
   const WHO = { everyone: 'Everyone', noInterviewer: 'Everyone but the interviewer' };
   /** The lines to count: Story's What to work on, by speaker. */
   async function linesFor(job, { who = 'noInterviewer' } = {}) {
-    if (!S() || !S().linesInScope) throw new US.UserError('NOTHING_FOUND', { title: 'The word cloud reads Story’s transcripts.' });
+    if (!S() || !S().linesInScope) throw new US.UserError('NOTHING_FOUND', { title: 'The word cloud reads Story’s transcripts.', action: 'Update or reinstall JMG Ultra Studio (Settings › Updates), then try again.' });
     S().loadState();
     if (!(S().state().transcripts || []).length) throw new US.UserError('NOTHING_FOUND', { title: 'There are no transcripts yet.', action: 'Read or import them in Story › 1 Interviews first.' });
     const lines = await S().linesInScope(job);

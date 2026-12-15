@@ -321,6 +321,20 @@ var UStudio = (function () {
     fn.itemInfo = function (a) { return itemInfo(needItem(a.id), a.columns); };
     fn.itemsInfo = function (a) { var out = []; for (var i = 0; i < a.ids.length; i++) { var it = itemById(a.ids[i]); out.push(it ? itemInfo(it) : null); } return out; };
 
+    /**
+     * What a timeline clip is, for checks that treat them differently (as resolve/host/core.js sequenceInfo):
+     * 'adjustment', 'graphic' (a Motion Graphics template, or no media file: titles, mattes), 'sequence' (nested),
+     * 'still' (a picture file) or 'footage'.
+     */
+    function clipKind(ti, pi, path) {
+        try { if (ti.isMGT && ti.isMGT()) return 'graphic'; } catch (e) { }
+        if (!pi) return 'graphic';
+        try { if (pi.isAdjustmentLayer && pi.isAdjustmentLayer()) return 'adjustment'; } catch (e) { }
+        try { if (pi.isSequence()) return 'sequence'; } catch (e) { }
+        if (!path) return 'graphic';
+        if (/\.(jpe?g|png|tiff?|psd|gif|bmp|heic|webp|ai|eps)$/i.test(path)) return 'still';
+        return 'footage';
+    }
     fn.sequenceInfo = function (a) {
         var s = needSeq(a.seqId), o = { id: s.sequenceID, name: s.name, fps: seqFps(s), frame: Number(s.timebase) / TICKS, duration: ticksToSec(s.end), width: s.frameSizeHorizontal, height: s.frameSizeVertical, displayFormat: s.videoDisplayFormat, video: [], audio: [], markers: [] };
         try { o.itemId = s.projectItem.nodeId; } catch (e) { }
@@ -337,6 +351,7 @@ var UStudio = (function () {
                     try { pi = ti.projectItem; } catch (e) { }
                     if (pi) { ci.itemId = pi.nodeId; try { ci.path = pi.getMediaPath(); } catch (e) { } try { ci.offline = pi.isOffline(); } catch (e) { } try { ci.isSequence = pi.isSequence(); } catch (e) { } }
                     try { ci.speed = ti.getSpeed(); } catch (e) { }
+                    ci.kind = clipKind(ti, pi, ci.path);
                     tt.clips.push(ci);
                 }
                 out.push(tt);
@@ -581,49 +596,99 @@ var UStudio = (function () {
         q.addTracks(addV, seq.videoTracks.numTracks, addA, 1, seq.audioTracks.numTracks, 0, 0, 0);
     }
 
+    /* Lock every track of one kind so the half of a clip that isn't wanted has nowhere to land (Premiere 2027 respects
+       track locks while it lays a clip; story.jsx placeHalf does the same) -> what to put back. */
+    function lockKind(tracks) {
+        var was = [];
+        for (var t = 0; t < tracks.numTracks; t++) {
+            var tr = tracks[t], l = null;
+            try { if (typeof tr.isLocked === 'function' && typeof tr.setLocked === 'function') { l = !!tr.isLocked(); if (!l) tr.setLocked(1); } } catch (e) { l = null; }
+            was.push(l);
+        }
+        return was;
+    }
+    function unlockKind(tracks, was) {
+        for (var t = 0; t < was.length && t < tracks.numTracks; t++) if (was[t] === false) { try { tracks[t].setLocked(0); } catch (e) { } }
+    }
+    function kindIds(tracks) {
+        var s = [];
+        for (var t = 0; t < tracks.numTracks; t++) { var o = {}; for (var k = 0; k < tracks[t].clips.numItems; k++) o[tracks[t].clips[k].nodeId] = true; s.push(o); }
+        return s;
+    }
+    /* Take away the pieces of this project item laid on tracks of one kind since "before" (the half overwriteClip laid
+       although it wasn't wanted, when the tracks couldn't be locked). */
+    function removeNewOf(tracks, before, itemId) {
+        for (var t = 0; t < tracks.numTracks; t++) {
+            var old = before[t] || {};
+            for (var k = tracks[t].clips.numItems - 1; k >= 0; k--) {
+                var c = tracks[t].clips[k], id = null;
+                if (old[c.nodeId]) continue;
+                try { id = c.projectItem.nodeId; } catch (e) { id = null; }
+                if (id === itemId) { try { c.remove(false, false); } catch (e2) { } }
+            }
+        }
+    }
+    /* Lay one half (or both) of a clip: the other kind's tracks are locked while it's laid, so a picture-only clip never
+       writes its sound over what's on the audio tracks (and the reverse). -> what overwriteClip said */
+    function layHalf(seq, it, track, at, lockOthers, isVideo) {
+        var others = isVideo ? seq.audioTracks : seq.videoTracks, before = kindIds(others), was = lockOthers ? lockKind(others) : [], ok = false;
+        try { ok = track.overwriteClip(it, at); }
+        finally { unlockKind(others, was); }
+        if (lockOthers) removeNewOf(others, before, it.nodeId);
+        return ok;
+    }
+    function nearest(track, at) {
+        var got = null, best = 1e9;
+        for (var k = 0; k < track.clips.numItems; k++) { var d = Math.abs(track.clips[k].start.seconds - at); if (d < best) { best = d; got = track.clips[k]; } }
+        return best < 0.02 ? got : null;
+    }
+
     /**
      * Lay clip ranges into a sequence. a: {seqId, clips:[{id, in, out, at?, v?:0, a?:0, video?:true, audio?:true}], cursor?}
      * Without "at", clips go one after another from a.cursor (or the end of the sequence).
+     * Only the halves asked for are laid, each on its own track: picture only (audio:false) locks the sound tracks while
+     * it's laid, so nothing already on them is overwritten; picture and sound on different track numbers are laid one
+     * after the other (Premiere would put the sound on the track with the picture's number).
      * Returns {cursor, placed:[{start,end}]}. The source clip's own in/out points are restored afterwards.
      */
     fn.placeClips = function (a) {
         var seq = needSeq(a.seqId);
         var maxV = 1, maxA = 1, i;
-        for (i = 0; i < a.clips.length; i++) { maxV = Math.max(maxV, (a.clips[i].v || 0) + 1); maxA = Math.max(maxA, (a.clips[i].a || 0) + 1); }
+        for (i = 0; i < a.clips.length; i++) {
+            var ci = a.clips[i];
+            if (ci.video !== false) maxV = Math.max(maxV, (ci.v || 0) + 1);
+            if (ci.audio !== false) maxA = Math.max(maxA, (ci.a || 0) + 1);
+        }
         ensureTracks(seq, maxV, maxA);
         var cursor = a.cursor != null ? a.cursor : ticksToSec(seq.end), placed = [];
         for (i = 0; i < a.clips.length; i++) {
             var c = a.clips[i], it = needItem(c.id);
-            var hadIn = 0, hadOut = 0, full = 0;
+            var hadIn = 0, hadOut = 0, full = 0, ok = false, got = null;
+            var wantV = c.video !== false, wantA = c.audio !== false, vi = c.v || 0, ai = c.a || 0;
             try { hadIn = it.getInPoint().seconds; hadOut = it.getOutPoint().seconds; } catch (e) { }
             try { var cc = columns(it); full = cc['Column.Intrinsic.MediaDuration'] ? ticksToSec(cc['Column.Intrinsic.MediaDuration']) : 0; } catch (e) { }
             it.setInPoint(c['in'], 4); it.setOutPoint(c.out, 4);
             var at = c.at != null ? c.at : cursor;
-            var track = (c.video === false) ? seq.audioTracks[c.a || 0] : seq.videoTracks[c.v || 0];
-            var ok = track.overwriteClip(it, at);
-            // find what we placed: the clip starting at "at" on that track
-            var got = null, best = 1e9;
-            for (var k = 0; k < track.clips.numItems; k++) { var d = Math.abs(track.clips[k].start.seconds - at); if (d < best) { best = d; got = track.clips[k]; } }
-            // a sound-only clip (an .m4a or .wav interview) lands on the audio track: find it there – else it counts as not
-            // placed, and the next clip's place is guessed (a frame's gap)
-            if (!(got && best < 0.02) && c.video !== false) {
-                var atr = seq.audioTracks[c.a || 0];
-                for (var k2 = 0; k2 < atr.clips.numItems; k2++) { var d2 = Math.abs(atr.clips[k2].start.seconds - at); if (d2 < best) { best = d2; got = atr.clips[k2]; } }
-            }
-            if (got && best < 0.02) { placed.push({ start: got.start.seconds, end: got.end.seconds }); if (c.at == null) cursor = got.end.seconds; }
-            else { placed.push(null); if (c.at == null) cursor = at + (c.out - c['in']); }
-            if (c.video === false || c.audio === false) {
-                // overwriteClip lays both; remove the half the caller didn't want
-                var other = (c.video === false) ? seq.videoTracks[c.v || 0] : seq.audioTracks[c.a || 0];
-                for (var q = other.clips.numItems - 1; q >= 0; q--) { var oc = other.clips[q]; if (Math.abs(oc.start.seconds - at) < 0.02 && oc.projectItem && oc.projectItem.nodeId === it.nodeId) oc.remove(false, false); }
-            }
-            // restore the clip's own in/out
             try {
-                it.clearInPoint(); it.clearOutPoint();
-                if (hadIn > 0.0001) it.setInPoint(hadIn, 4);
-                if (full && hadOut > 0 && hadOut < full - 0.05) it.setOutPoint(hadOut, 4);
-            } catch (e) { }
-            if (!ok && !got) throw err('HOST_SCRIPT', 'Premiere would not place ' + it.name + ' at ' + at);
+                if (wantV && wantA && vi === ai) {
+                    // both halves on the same number: one overwrite, as Premiere lays a clip
+                    ok = layHalf(seq, it, seq.videoTracks[vi], at, false, true);
+                    got = nearest(seq.videoTracks[vi], at) || nearest(seq.audioTracks[ai], at);
+                } else {
+                    if (wantV) { ok = layHalf(seq, it, seq.videoTracks[vi], at, true, true); got = nearest(seq.videoTracks[vi], at); }
+                    if (wantA) { var okA = layHalf(seq, it, seq.audioTracks[ai], at, true, false); ok = ok || okA; got = got || nearest(seq.audioTracks[ai], at); }
+                }
+            } finally {
+                // restore the clip's own in/out
+                try {
+                    it.clearInPoint(); it.clearOutPoint();
+                    if (hadIn > 0.0001) it.setInPoint(hadIn, 4);
+                    if (full && hadOut > 0 && hadOut < full - 0.05) it.setOutPoint(hadOut, 4);
+                } catch (e) { }
+            }
+            if (got) { placed.push({ start: got.start.seconds, end: got.end.seconds }); if (c.at == null) cursor = got.end.seconds; }
+            else { placed.push(null); if (c.at == null) cursor = at + (c.out - c['in']); }
+            if (!ok && !got && (wantV || wantA)) throw err('HOST_SCRIPT', 'Premiere would not place ' + it.name + ' at ' + at);
         }
         return { cursor: cursor, placed: placed, end: ticksToSec(seq.end) };
     };
@@ -642,26 +707,47 @@ var UStudio = (function () {
         return { id: copy.sequenceID, name: copy.name };
     };
 
+    /* The end of the last clip on every track that has clips: {name: seconds} */
+    function trackEnds(seq) {
+        var o = {}, t, n;
+        for (t = 0; t < seq.videoTracks.numTracks; t++) { n = seq.videoTracks[t].clips.numItems; if (n) o['V' + (t + 1)] = seq.videoTracks[t].clips[n - 1].end.seconds; }
+        for (t = 0; t < seq.audioTracks.numTracks; t++) { n = seq.audioTracks[t].clips.numItems; if (n) o['A' + (t + 1)] = seq.audioTracks[t].clips[n - 1].end.seconds; }
+        return o;
+    }
     /**
-     * Ripple-delete time ranges across all tracks (like Extract). a: {seqId, ranges:[[start,end],...]} in seconds.
+     * Ripple-delete time ranges across all tracks (like Extract). a: {seqId, ranges:[[start,end],...], round?:'inward'} in seconds.
      * Works from the end backwards so earlier times stay valid. Checks each cut and stops if Premiere disagrees.
+     * round 'inward' (word cuts): a range's start is rounded up and its end down to whole frames, so a cut never takes
+     * a frame of the speech either side; otherwise both go to the nearest frame.
+     * Every track that runs past a cut should get shorter with it: one that doesn't (its sync lock is off, so Extract
+     * left it alone) is named in notes – the copy is then out of sync there.
+     * -> {cuts, removed, duration, notes}
      */
     fn.extractRanges = function (a) {
         var seq = needSeq(a.seqId), q = openAndQE(seq);
         var r = a.ranges.slice(0).sort(function (x, y) { return y[0] - x[0]; });
-        var done = 0, removed = 0, fr = 1 / seqFps(seq);
+        var done = 0, removed = 0, fps = seqFps(seq), fr = 1 / fps, inward = a.round === 'inward', stuck = {}, notes = [];
         for (var i = 0; i < r.length; i++) {
-            var f0 = secToFrames(r[i][0], seq), f1 = secToFrames(r[i][1], seq);
+            var f0 = inward ? Math.ceil(r[i][0] * fps - 0.001) : secToFrames(r[i][0], seq), f1 = inward ? Math.floor(r[i][1] * fps + 0.001) : secToFrames(r[i][1], seq);
             if (f1 - f0 < 1) continue;
-            var before = ticksToSec(seq.end);
+            var before = ticksToSec(seq.end), endsBefore = trackEnds(seq);
             q.extract(framesToTC(f0, seq), framesToTC(f1, seq));
             var cut = before - ticksToSec(seq.end), want = (f1 - f0) * fr;
             if (f0 * fr < before && Math.abs(cut - Math.min(want, before - f0 * fr)) > fr * 1.5) {
                 throw err('HOST_SCRIPT', 'Extract removed ' + cut.toFixed(3) + 's but expected ' + want.toFixed(3) + 's at ' + r[i][0].toFixed(2) + 's (display format ' + seq.videoDisplayFormat + ')', 'Premiere didn’t make a cut where expected.', 'Nothing in your original sequence changed. Send the activity log to support.');
             }
+            // a track that ran past the cut but kept its length wasn't cut with the rest
+            var endsAfter = trackEnds(seq);
+            for (var k in endsBefore) {
+                if (!endsBefore.hasOwnProperty(k) || endsBefore[k] <= f1 * fr + fr) continue;
+                if (endsAfter[k] != null && Math.abs((endsBefore[k] - endsAfter[k]) - want) > fr * 1.5) stuck[k] = true;
+            }
             removed += cut; done++;
         }
-        return { cuts: done, removed: removed, duration: ticksToSec(seq.end) };
+        var names = [];
+        for (var n in stuck) if (stuck.hasOwnProperty(n)) names.push(n);
+        if (names.length) notes.push('Track' + (names.length > 1 ? 's ' : ' ') + names.join(', ') + (names.length > 1 ? ' weren’t' : ' wasn’t') + ' cut with the rest (is sync lock off there?), so ' + (names.length > 1 ? 'they are' : 'it is') + ' out of sync in the copy.');
+        return { cuts: done, removed: removed, duration: ticksToSec(seq.end), notes: notes };
     };
 
     /** Track output on/off (eye / speaker icon). a: {seqId, video:true, index, mute:true} */
@@ -669,12 +755,6 @@ var UStudio = (function () {
         var s = needSeq(a.seqId), tr = a.video ? s.videoTracks[a.index] : s.audioTracks[a.index];
         if (!tr) throw err('NOT_FOUND', 'Track ' + a.index);
         tr.setMute(a.mute ? 1 : 0); return true;
-    };
-    fn.setClipsDisabled = function (a) {
-        var s = needSeq(a.seqId), n = 0;
-        var tr = a.video ? s.videoTracks[a.index] : s.audioTracks[a.index];
-        for (var i = 0; i < tr.clips.numItems; i++) { tr.clips[i].disabled = !!a.disabled; n++; }
-        return n;
     };
 
     /* ---------- import / render / export ---------- */

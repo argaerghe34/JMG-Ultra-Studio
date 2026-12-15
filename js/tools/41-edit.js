@@ -52,7 +52,7 @@
 
   /* ---------- reading what's there, as a model and as text ---------- */
   const r2 = x => Math.round(x * 100) / 100;
-  const fmtT = s => { s = Math.max(0, s); const m = Math.floor(s / 60), ss = s - m * 60; return `${m}:${ss < 10 ? '0' : ''}${ss.toFixed(2)}`; };
+  const fmtT = s => { s = Math.round(Math.max(0, +s || 0) * 100) / 100; const m = Math.floor(s / 60), ss = s - m * 60; return `${m}:${ss < 10 ? '0' : ''}${ss.toFixed(2)}`; };   // rounded to 1/100 first: never 0:60.00
   const base = p => String(p || '').split(/[\\/]/).pop();
   /**
    * A sequence as a model: clips c1, c2… (video tracks top first, then audio) with label, effects, scale and – when
@@ -461,6 +461,39 @@
   }
   const fill = (tpl, t, n) => String(tpl || '').replace(/\{n\}/g, String(n)).replace(/\{name\}/g, t.name || '').replace(/\{speaker\}/g, t.speaker || '').replace(/\{says\}/g, (t.says || t.text || '').slice(0, 80));
 
+  /** Steps that can move clips in time (what later steps aim at). */
+  const moved = s => s.op === 'speed' || s.op === 'shift' || (s.op === 'trim' && !!(s.params && s.params.head)) || (s.op === 'remove' && !!(s.params && s.params.ripple));
+  async function readModel(seqId) { try { return timelineModel(await US.host.call('editRead', { seqId })); } catch (e) { return null; } }
+  /**
+   * Where a target {kind, track, start, end} is after an edit, from the timeline before (prev) and after (next): the
+   * clip it sits in is found by its place on its track (or, when the track's count changed, by its file and name in
+   * order), and the target moves with it. A whole clip stays the whole clip. Not found: unchanged.
+   */
+  function retarget(prev, next, t) {
+    const onTrack = mm => mm.clips.filter(c => c.kind === t.kind && c.track === t.track).sort((a, b) => a.start - b.start);
+    const a = onTrack(prev), b = onTrack(next), key = c => `${c.itemId}|${c.name}`;
+    const partner = k => {
+      if (a.length === b.length) return b[k];
+      const nth = a.slice(0, k).filter(c => key(c) === key(a[k])).length;
+      return b.filter(c => key(c) === key(a[k]))[nth] || null;
+    };
+    // a time inside a clip moves with that clip; a time on its edge stays on the (new) edge
+    const map = (x, atEnd) => {
+      const k = a.findIndex(c => (atEnd ? c.start < x - 0.02 && c.end >= x - 0.02 : c.start <= x + 0.02 && c.end > x + 0.02));
+      if (k < 0) return null;
+      const pc = a[k], nc = partner(k);
+      if (!nc) return null;
+      if (Math.abs(x - pc.start) < 0.02) return nc.start;
+      if (Math.abs(x - pc.end) < 0.02) return nc.end;
+      return Math.min(nc.end, Math.max(nc.start, x + nc.start - pc.start));
+    };
+    const st = map(t.start, false);
+    if (st == null) return t;
+    const en = t.end == null ? null : map(t.end, true);
+    return Object.assign({}, t, { start: st }, t.end == null ? {} : { end: en == null ? t.end + st - t.start : en });
+  }
+  const retargetAll = (moves, targets) => (moves.length ? targets.map(t => moves.reduce((x, mv) => retarget(mv.prev, mv.next, x), t)) : targets);
+
   /**
    * Run a plan. Timeline edits go on a copy of the sequence ("<name> – Ask") unless copy is false; project edits
    * remember what they changed, for Undo. -> {summary, results:[{step, done, skipped, unsupported, why}], seqId, undo}
@@ -496,7 +529,7 @@
             const len = to - from, at = t.anchor ? (p.place === 'endAt' ? t.anchor.time - len : t.anchor.time) : null;
             if (at != null && at < -0.001) { r.skipped.push({ why: `“${t.name}”: “${t.anchor.name}” is shorter than the clip, so it would start before the sequence` }); continue; }
             const cursor = at == null && p.gap ? (await US.host.call('sequenceInfo', { seqId: t.seqId })).duration + p.gap : null;
-            // picture only: its sound is laid on A1 past the end and taken off again, so no empty audio track is made for it
+            // picture only: placeClips locks the sound tracks while it lays it, so nothing on them is overwritten
             const res = await US.host.call('placeClips', Object.assign({ seqId: t.seqId, clips: [Object.assign({ id: p.clipId, in: from, out: to, v: p.v || 0, a: p.audio ? p.a || 0 : 0, video: p.video !== false, audio: !!p.audio }, at != null ? { at: Math.max(0, at) } : {})] }, cursor != null ? { cursor } : {}));
             const got = res && res.placed && res.placed[0];
             if (got) {
@@ -600,17 +633,24 @@
     // the plan's cuts first; every delete in one batch from the end, so one deletion can't move another's clips
     const cutAt = steps.filter(s => s.op === 'razor').flatMap(s => s.targets.flatMap(t => [t.start, t.end]).filter(x => x != null));
     let order = runOrder(steps);
+    // deletes that leave gaps first (they move nothing), then the ripple deletes – each kind in one batch of its own,
+    // so one step's ripple never turns another step's “leave the gap” into a ripple
     const removes = order.filter(s => s.op === 'remove');
     if (removes.length > 1) {
-      const rippled = removes.some(s => s.params && s.params.ripple);
-      order = order.filter(s => s.op !== 'remove').concat([Object.assign({}, removes[0], { params: Object.assign({}, removes[0].params, { ripple: rippled }), targets: removes.flatMap(s => clipTargets(m, s, cutAt)), merged: removes })]);
+      const batch = list => (list.length > 1 ? [Object.assign({}, list[0], { params: Object.assign({}, list[0].params, { ripple: !!(list[0].params && list[0].params.ripple) }), targets: list.flatMap(s => clipTargets(m, s, cutAt)), merged: list })] : list);
+      const isRipple = s => !!(s.params && s.params.ripple);
+      order = order.filter(s => s.op !== 'remove').concat(batch(removes.filter(s => !isRipple(s))), batch(removes.filter(isRipple)));
     }
+    // a step that moves clips (a speed change, a slide, a trim, a ripple delete) moves what later steps aim at: after
+    // one, the copy is read again and the later steps' clips are found where they are now (moved()/retarget below)
+    let moves = [];
     // a second opinion from the Premiere MCP, when the editor has it (js/tools/40-assistant-mcp.js): the timeline before
     let mcpPre = null;
     if (US.mcpCheck) { job.set({ who: 'premiere', msg: 'The Premiere MCP reads the timeline first' }); mcpPre = await US.mcpCheck.before(seqId, order.map(s => Object.assign({}, s, { targets: s.merged ? s.targets : clipTargets(m, s, cutAt) }))).catch(() => null); }
     for (let i = 0; i < order.length; i++) {
       job.check();
-      const s = order[i], targets = s.merged ? s.targets : clipTargets(m, s, cutAt);
+      const s = order[i], targets = retargetAll(moves, s.merged ? s.targets : clipTargets(m, s, cutAt));
+      const before = moves.length || !moved(s) || i === order.length - 1 ? null : await readModel(seqId);
       job.set({ who: 'premiere', msg: describe(s) }).progress(i / order.length, `${i + 1} of ${order.length}: ${describe(s)}`);
       let n = 0;
       const params = s.op === 'rename' || s.op === 'text' ? null : s.params;
@@ -623,6 +663,11 @@
       }
       if (s.merged) s.merged.forEach((x, k) => results.push(Object.assign({ step: x }, k ? { done: 0, skipped: [], note: 'with the deletes above' } : r)));
       else results.push(Object.assign({ step: s }, r));
+      if (moved(s) && i < order.length - 1 && r && r.done) {
+        const prev = moves.length ? moves[moves.length - 1].next : before;
+        const next = await readModel(seqId);
+        if (prev && next) moves.push({ prev, next });
+      }
     }
     await US.host.call('openSequence', { seqId }).catch(() => {});
     let mcp = null;
@@ -677,5 +722,5 @@
     run: async () => ({ summary: 'Type this in Ask – it plans the edit and shows it to you first.' })
   });
 
-  US.editAsk = { OPS, opsFor, resolveOk, whyNot, NO_TIMELINE_LABELS, timelineModel, itemsModel, projectModel, projectOutline, outline, select, checkPlan, appendStep, pickSequences, readOthers, trackIndex, unplace, QUESTION_KINDS, runOrder, describe, rules, read, plan, run, check, undoItems, clipTargets, PLAN_SCHEMA, scopeLabel, recent: store };
+  US.editAsk = { OPS, opsFor, resolveOk, whyNot, NO_TIMELINE_LABELS, timelineModel, itemsModel, projectModel, projectOutline, outline, select, checkPlan, appendStep, pickSequences, readOthers, trackIndex, unplace, QUESTION_KINDS, runOrder, describe, rules, read, plan, run, check, undoItems, clipTargets, retarget, PLAN_SCHEMA, scopeLabel, recent: store };
 })();

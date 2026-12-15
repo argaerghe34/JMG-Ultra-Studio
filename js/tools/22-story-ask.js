@@ -77,8 +77,15 @@
   /** “a 45-second opening” -> 45; “two minutes” -> 120; none -> 0 */
   function wantedLength(request) {
     const t = String(request || '').toLowerCase().replace(/\bhalf an? minute\b/g, '30 seconds').replace(/\ba minute\b/g, '1 minute').replace(/\bone\b/g, '1').replace(/\btwo\b/g, '2').replace(/\bthree\b/g, '3').replace(/\bfive\b/g, '5').replace(/\bten\b/g, '10');
-    const m = /(\d+(?:\.\d+)?)\s*-?\s*(s|sec|secs|second|seconds|m|min|mins|minute|minutes)\b/.exec(t);
-    return m ? Math.round(+m[1] * (/^m/.test(m[2]) ? 60 : 1)) : 0;
+    // spelt-out units, or a bare s/m after a space or hyphen (“45 s”); a bare s stuck to the number only when it can't
+    // be a decade (“45s” yes, “1960s”, “the 80s” no)
+    const re = /\b(\d+(?:\.\d+)?)(?:\s*-?\s*(sec|secs|second|seconds|min|mins|minute|minutes)|(?:\s+|\s*-\s*)(s|m)|(s))\b/g;
+    for (let m; (m = re.exec(t));) {
+      if (m[4] && /^(?:\d0|\d{3}0)$/.test(m[1])) continue;
+      const unit = m[2] || m[3] || m[4];
+      return Math.round(+m[1] * (/^m/.test(unit) ? 60 : 1));
+    }
+    return 0;
   }
   /** A short name for what was asked: for the sequence, the document and the chat. */
   function title(request) { const w = String(request || '').replace(/[“”"]/g, '').trim().split(/\s+/); return (w.slice(0, 7).join(' ') + (w.length > 7 ? '…' : '')).replace(/^./, c => c.toUpperCase()) || 'Ask'; }

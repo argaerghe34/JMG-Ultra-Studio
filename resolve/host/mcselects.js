@@ -117,8 +117,8 @@ module.exports = (R, fns) => {
     mcRead(a) {
       const tl = R.needSeq(a.seqId), fps = R.fps(tl), cuts = [], mcs = {};
       let other = 0, parsed = null;
-      const v1 = R.list(tl.GetItemListInTrack('video', 1)).filter(Boolean);
-      const mpiOf = ti => tryCall(() => ti.GetMediaPoolItem(), null);
+      const v1 = R.items(tl, 'video', 1);
+      const mpiOf = ti => R.mpiOf(ti);
       const isMc = ti => { const m = mpiOf(ti); return !!m && /multicam/i.test(String(R.props(m)['Type'] || '')); };
       v1.forEach((ti, index) => {
         if (!isMc(ti)) { other++; return; }
@@ -155,7 +155,8 @@ module.exports = (R, fns) => {
         const colour = p.label != null ? R.LABEL_COLORS[Number(p.label)] : null;
         if (colour) {
           const f = R.tlFrame(tl, at.start);
-          for (const kind of ['video', 'audio']) for (const ti of R.list(tl.GetItemListInTrack(kind, 1)).filter(Boolean)) if (ti.GetStart() === f) tryCall(() => ti.SetClipColor(colour), false);
+          for (const kind of ['video', 'audio']) for (const ti of R.items(tl, kind, 1)) if (ti.GetStart() === f)
+ tryCall(() => ti.SetClipColor(colour), false);
         }
       }
       return { id: made.id, name: made.name, placed };

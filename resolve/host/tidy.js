@@ -7,7 +7,8 @@ module.exports = (R) => ({
   tidyAudit() {
     const usedId = new Set(), usedPath = new Set(), tls = R.timelines();
     for (const tl of tls) for (const type of ['video', 'audio']) for (const { ti } of R.trackItems(tl, type)) {
-      const mpi = ti.GetMediaPoolItem ? ti.GetMediaPoolItem() : null;
+      const mpi = R.mpiOf(ti);
+
       if (!mpi) continue;
       usedId.add(R.id(mpi));
       const f = String(R.props(mpi)['File Path'] || '');

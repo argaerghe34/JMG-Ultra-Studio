@@ -26,10 +26,21 @@
     { id: 'verticals', name: 'Vertical cut with captions', ask: 'Make a vertical version of this sequence with captions and check it', steps: ['vertical copy', 'captions', 'Final Check'] }
   ];
   const mine = () => { const r = US.settings.get('recipes', []); return Array.isArray(r) ? r : []; };
-  /** Every recipe: yours (newest first), then the starters whose actions exist here. */
+  /** The action a step runs, or null when its tool has gone or is paused (Advanced › In development). */
+  function actionOf(s) {
+    const a = s && s.action ? US.actions.get(s.action) : null;
+    return a && !(US.PAUSED_TOOLS || []).includes(a.tool) ? a : null;
+  }
+  /** Step numbers (0-based) that can't run in this copy. */
+  function missingSteps(r) {
+    const out = [];
+    (r && r.steps || []).forEach((s, i) => { if (s.edit == null && !actionOf(s)) out.push(i); });
+    return out;
+  }
+  /** Every recipe: yours (newest first, marked `missing` when a step can't run here), then the starters that can run. */
   function list() {
-    const ok = r => r.steps.every(s => s.edit != null || US.actions.get(s.action));
-    return mine().slice().sort((a, b) => (b.at || 0) - (a.at || 0)).concat(STARTERS.filter(ok));
+    const own = mine().slice().sort((a, b) => (b.at || 0) - (a.at || 0)).map(r => { const m = missingSteps(r); return m.length ? Object.assign({}, r, { missing: m }) : r; });
+    return own.concat(STARTERS.filter(r => !missingSteps(r).length));
   }
   /** Only the parts a step needs, so a recipe saved from a plan doesn't carry anything else. */
   function cleanStep(s) {
@@ -62,6 +73,12 @@
    * each step is its own job with its own status. -> {done, of, stoppedAt}
    */
   async function run(r, { onStep = () => {}, onEdit = null, job = null } = {}) {
+    // check every step first, so a step whose tool has gone stops the recipe before anything has changed
+    const miss = missingSteps(r);
+    if (miss.length) {
+      const s = r.steps[miss[0]];
+      throw new US.UserError('BAD_INPUT', { title: `Step ${miss[0] + 1} of “${r.name}” uses a tool that isn’t available here, so nothing ran.`, action: 'Open Ask › Recipes and save the recipe again without that step.', detail: `Missing or paused action: ${s.action}` });
+    }
     for (let i = 0; i < r.steps.length; i++) {
       const s = r.steps[i];
       onStep(i, s, 'start');
@@ -73,7 +90,7 @@
         continue;
       }
       let out;
-      if (job) { const a = US.actions.get(s.action); job.set({ msg: `${i + 1} of ${r.steps.length}: ${a.title}` }); out = await a.run(US.actions.normalize(a, s.params || {}), job); }
+      if (job) { const a = actionOf(s); job.set({ msg: `${i + 1} of ${r.steps.length}: ${a.title}` }); out = await a.run(US.actions.normalize(a, s.params || {}), job); }
       else out = await US.actions.run(s.action, s.params || {});
       if (out === undefined) return { done: i, of: r.steps.length, stoppedAt: i };
       onStep(i, s, 'done', out);
@@ -95,5 +112,5 @@
     }
   });
 
-  US.recipes = { CHAINS, STARTERS, list, save, remove, rename, describe, run, cleanStep };
+  US.recipes = { CHAINS, STARTERS, list, save, remove, rename, describe, run, cleanStep, missingSteps };
 })();

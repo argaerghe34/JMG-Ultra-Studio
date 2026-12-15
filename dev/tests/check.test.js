@@ -55,3 +55,26 @@ test('project check: clips Premiere is still linking are not offline', () => {
   assert.deepStrictEqual(a.offline.map(x => x.id), ['b']);
   assert.strictEqual(a.linking, 1);
 });
+
+test('black gaps: a title or adjustment layer above does not hide a hole in the footage', () => {
+  const mk = v2 => ({ id: 'g', name: 'G', fps: 25, frame: fr, duration: 10, markers: [], audio: [],
+    video: [{ index: 0, name: 'V1', muted: false, clips: [clip('A', 0, 4), clip('B', 5, 10)] }, { index: 1, name: 'V2', muted: false, clips: v2 }] });
+  const o = { longShot: 0, audioGap: 0.5, repeatMin: 0.5 };
+  const gaps = s => US.check.scan(s, o).filter(i => i.kind === 'gap').map(i => [i.sev, i.t, i.end]);
+  assert.deepStrictEqual(gaps(mk([clip('Grade', 0, 10, { kind: 'adjustment', path: '' })])), [['error', 4, 5]], 'an adjustment layer is not picture');
+  assert.deepStrictEqual(gaps(mk([clip('Title', 0, 10, { path: '/m/title.png' })])), [['warn', 4, 5]], 'a see-through PNG: worth a look');
+  assert.deepStrictEqual(gaps(mk([clip('Graphic', 3, 4.5, { path: '' })])), [['error', 4.5, 5], ['warn', 4, 5]], 'a graphic over part of it');
+  assert.deepStrictEqual(gaps(mk([clip('Cutaway', 3, 6)])), [], 'real footage above fills it');
+});
+
+test('hidden tracks and switched-off clips: offline and short clips are for info, not must-fix; own check markers are not open notes', () => {
+  const s = { id: 'h', name: 'H', fps: 25, frame: fr, duration: 10, audio: [],
+    video: [{ index: 0, name: 'V1', muted: false, clips: [clip('A', 0, 10)] }, { index: 1, name: 'V2', muted: true, clips: [clip('Ref', 0, 10, { offline: true }), clip('X', 2, 2.04)] },
+      { index: 2, name: 'V3', muted: false, clips: [clip('Alt', 3, 3.04, { disabled: true }), clip('A', 0, 10, { disabled: true })] }],
+    markers: [{ guid: 'g1', start: 1, end: 1, name: 'Check: Black gap of 3 frames', color: 1 }, { guid: 'g2', start: 2, end: 2, name: 'red', color: 1 }, { guid: 'g3', start: 3, end: 3, name: 'mine', color: 1 }] };
+  const issues = US.check.scan(s, { longShot: 0, audioGap: 0.5, repeatMin: 0.5, ownMarkers: ['g3'] });
+  assert.deepStrictEqual(issues.filter(i => i.sev === 'error').map(i => i.kind), []);
+  assert.ok(issues.some(i => i.kind === 'offline' && i.sev === 'info' && /hidden track/.test(i.text)));
+  assert.ok(!issues.some(i => i.kind === 'repeat'), 'a switched-off copy is not a repeat');
+  assert.deepStrictEqual(issues.filter(i => i.kind === 'note').map(i => i.t), [2]);
+});

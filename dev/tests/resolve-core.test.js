@@ -6,7 +6,7 @@ const { test } = require('./harness');
 const Fake = require('./resolve-fake');
 const HOST = require('../../resolve/host');
 
-const NAMES = ['ping', 'context', 'listBins', 'listSequences', 'selectionSummary', 'selectionList', 'binList', 'selectedItems', 'binSummary', 'binItems', 'itemInfo', 'itemsInfo', 'sequenceInfo', 'openSequence', 'setPlayhead', 'showInSource', 'revealItem', 'ensureBin', 'moveItems', 'setLabels', 'renameItem', 'addClipMarkers', 'addSequenceMarkers', 'removeClipMarkers', 'removeSequenceMarkers', 'updateMarkers', 'clipMarkers', 'createSubclips', 'newSequence', 'placeClips', 'cloneSequence', 'extractRanges', 'muteTrack', 'setClipsDisabled', 'importFiles', 'sampleItems', 'deleteSequence', 'saveProject', 'audioClipRange', 'clipRanges'];
+const NAMES = ['ping', 'context', 'listBins', 'listSequences', 'selectionSummary', 'selectionList', 'binList', 'selectedItems', 'binSummary', 'binItems', 'itemInfo', 'itemsInfo', 'sequenceInfo', 'openSequence', 'setPlayhead', 'showInSource', 'revealItem', 'ensureBin', 'moveItems', 'setLabels', 'renameItem', 'addClipMarkers', 'addSequenceMarkers', 'removeClipMarkers', 'removeSequenceMarkers', 'updateMarkers', 'clipMarkers', 'createSubclips', 'newSequence', 'placeClips', 'cloneSequence', 'extractRanges', 'muteTrack', 'importFiles', 'sampleItems', 'deleteSequence', 'saveProject', 'audioClipRange', 'clipRanges'];
 
 function setup(opts) {
   const F = Fake.make(opts);
@@ -27,7 +27,7 @@ test('resolve core: every command is there', () => {
 test('resolve core: ping and context (project path stable and unique, timeline, playhead, selection)', async () => {
   const { F, run } = setup({ projectName: 'Wedding' });
   const p = await run('ping');
-  assert.strictEqual(p.version, '20.3.1'); assert.strictEqual(p.project, true); assert.ok(/Resolve/.test(p.app));
+  assert.strictEqual(p.version, '21.2.0.6'); assert.strictEqual(p.project, true); assert.ok(/Resolve/.test(p.app));
   let c = await run('context');
   assert.strictEqual(c.project.name, 'Wedding');
   assert.ok(path.isAbsolute(c.project.path) && /Wedding \[project1\]\.drp$/.test(c.project.path), c.project.path);
@@ -256,7 +256,21 @@ test('resolve core: sequenceInfo (tracks, clips, speed, disabled, mute/lock, In/
   assert.strictEqual((await run('sequenceInfo', {})).id, seqId, 'no id: the current timeline');
 });
 
-test('resolve core: openSequence, setPlayhead (drop frame), muteTrack, setClipsDisabled', async () => {
+test('resolve core: sequenceInfo says what each clip is (kind, as Premiere): footage, still, nested timeline, adjustment, title or generator', async () => {
+  const { F, run } = setup();
+  const v = F.addMedia('/m/V.mp4', { frames: 500 }), still = F.addMedia('/m/logo.png', { frames: 125, type: 'Still' });
+  const adj = F.addMedia('/m/adj', { frames: 125, type: 'Video' }), gen = F.addMedia('/m/gen', { frames: 125, type: 'Video' });
+  const inner = F.addTimeline('Inner', [{ item: v, in: 0, out: 50 }]);
+  const tl = F.addTimeline('Kinds', [{ item: v, in: 0, out: 100 }, { item: still, in: 0, out: 50 }, { item: inner.GetMediaPoolItem(), in: 0, out: 50 }]);
+  tl.AddTrack('video'); tl.AddTrack('video');
+  F.pool.AppendToTimeline([{ mediaPoolItem: adj, startFrame: 0, endFrame: 25, trackIndex: 2, recordFrame: tl._start }, { mediaPoolItem: gen, startFrame: 0, endFrame: 25, trackIndex: 3, recordFrame: tl._start }]);
+  adj._m.type = 'Adjustment Clip'; gen._m.type = 'Generator';   // the stand-in only lays clips with pictures
+  F.addTitle(tl, { track: 4, at: 0, len: 25 });
+  const i = await run('sequenceInfo', { seqId: tl.GetUniqueId() });
+  assert.deepStrictEqual(i.video.map(t => t.clips.map(c => c.kind)), [['footage', 'still', 'sequence'], ['adjustment'], ['graphic'], ['graphic']]);
+});
+
+test('resolve core: openSequence, setPlayhead (drop frame), muteTrack', async () => {
   const { F, run } = setup();
   const v = F.addMedia('/m/V.mp4', { frames: 5000 });
   const one = F.addTimeline('One', [{ item: v, in: 0, out: 100 }]), two = F.addTimeline('Two', [{ item: v, in: 0, out: 100 }, { item: v, in: 200, out: 300 }]);
@@ -277,9 +291,6 @@ test('resolve core: openSequence, setPlayhead (drop frame), muteTrack, setClipsD
   await run('muteTrack', { seqId: two.GetUniqueId(), video: true, index: 0, mute: false });
   assert.strictEqual(two.GetIsTrackEnabled('video', 1), true);
   assert.strictEqual((await run('muteTrack', { seqId: two.GetUniqueId(), video: true, index: 4, mute: true }).catch(e => e.res.error.code)), 'NOT_FOUND');
-  assert.strictEqual(await run('setClipsDisabled', { seqId: two.GetUniqueId(), video: true, index: 0, disabled: true }), 2);
-  assert.ok(two.GetItemListInTrack('video', 1).every(i => !i.GetClipEnabled()));
-  assert.ok(two.GetItemListInTrack('audio', 1).every(i => i.GetClipEnabled()));
 });
 
 test('resolve core: newSequence (unique name, bin, the clip’s size and rate when they differ)', async () => {
@@ -414,6 +425,17 @@ test('resolve core: extractRanges ripple-removes ranges on every track, markers 
   const info = await run('sequenceInfo', { seqId });
   assert.deepStrictEqual(info.markers.map(m => m.guid), ['us-a', 'us-c', 'us-d']);
   assert.strictEqual(F.currentTimeline, tl);
+});
+
+test('resolve core: extractRanges round “inward” (word cuts) takes only whole frames inside each range, as Premiere', async () => {
+  const near1 = interview(), in1 = interview();
+  // 4.41–5.99 s at 25 fps is frames 110.25–149.75: nearest gives 110–150, inward 111–149; exact frame edges stay put
+  const a = await near1.run('extractRanges', { seqId: near1.seqId, ranges: [[4.41, 5.99]] });
+  const b = await in1.run('extractRanges', { seqId: in1.seqId, ranges: [[4.41, 5.99]], round: 'inward' });
+  near(a.removed, 40 * 0.04); near(b.removed, 38 * 0.04);
+  assert.deepStrictEqual(geo(in1.tl, 'video', 1)[0], [0, 111, 0]);
+  const c = interview(), r = await c.run('extractRanges', { seqId: c.seqId, ranges: [[4.4, 6], [9.01, 9.03]], round: 'inward' });
+  assert.strictEqual(r.cuts, 1, 'a range with no whole frame inside is left alone'); near(r.removed, 40 * 0.04);
 });
 
 test('resolve core: extractRanges in chunks from the end gives the same result as one call', async () => {

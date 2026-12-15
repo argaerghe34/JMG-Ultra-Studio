@@ -3,7 +3,7 @@
    - the card in Story › 1 Interviews: the switch (off until switched on, per project), where it happens, where things
      stand, “Listen now” / “Do it in Overnight prep”, and the words it heard that Names and terms doesn't have –
      offered, never added by themselves;
-   - Settings › Listen to delivery (US.settingsSections): the full choices – this computer or the cloud with honest
+   - Settings › Listening models for Story (US.settingsSections): the full choices – this computer or the cloud with honest
      pros, cons, time and cost for this project's interviews, which model for each, and the languages to listen for;
    - the cloud's own yes for the project (US.ai.setDelivery), always asked with the estimate; a project set to
      “nothing leaves this computer” can't choose it;
@@ -191,7 +191,7 @@
     return h('div.dlv-heard', { title: 'Heard when the interview was listened to – the transcript had something else here' }, h('span.dlv-mark', '◆'), ' heard: ', US.keep(e.heard.map(x => (x.conf === 'unsure' ? 'perhaps ' : '') + D().heardText(x)).join(' · ')));
   }
 
-  /* ---------- Settings › Listen to delivery ---------- */
+  /* ---------- Settings › Listening models for Story ---------- */
   function create() {
     const box = h('div.und-settings.dlv-settings');
     function draw() {

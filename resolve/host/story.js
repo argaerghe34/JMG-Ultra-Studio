@@ -53,7 +53,7 @@ module.exports = (R, fns) => {
       const p = r.placed[k];
       if (c.label == null || !p) return;
       const s = R.tlFrame(tl, p.start), mpi = R.needItem(c.id);
-      colourItems(R.trackItems(tl, 'video').concat(R.trackItems(tl, 'audio')).filter(x => Math.abs(x.ti.GetStart() - s) < 1 && tryCall(() => R.id(x.ti.GetMediaPoolItem()), '') === R.id(mpi)).map(x => x.ti), c.label);
+      colourItems(R.trackItems(tl, 'video').concat(R.trackItems(tl, 'audio')).filter(x => Math.abs(x.ti.GetStart() - s) < 1 && R.id(R.mpiOf(x.ti)) === R.id(mpi)).map(x => x.ti), c.label);
     });
     const last = r.placed.filter(Boolean).pop();
     return { end: last ? Math.max(cursor, last.end) : cursor, placed: r.placed };
@@ -181,8 +181,8 @@ module.exports = (R, fns) => {
     const out = [], seen = new Set();
     for (const type of ['audio', 'video']) for (let k = 1, n = tl.GetTrackCount(type); k <= n; k++) {
       if (!enabled(tl, type, k)) continue;
-      for (const ti of R.list(tl.GetItemListInTrack(type, k)).filter(Boolean)) {
-        const m = tryCall(() => ti.GetMediaPoolItem(), null), id = m ? R.id(m) : '';
+      for (const ti of R.items(tl, type, k)) {
+        const m = R.mpiOf(ti), id = m ? R.id(m) : '';
         if (!id || seen.has(id)) continue;
         seen.add(id); out.push({ id, name: String(m.GetName() || ''), kind: sourceKind(m), track: type[0].toUpperCase() + k });
       }
@@ -199,9 +199,9 @@ module.exports = (R, fns) => {
     const f = R.tlFrame(tl, sec);
     for (const type of ['audio', 'video']) for (let k = type === 'video' ? tl.GetTrackCount(type) : 1, n = tl.GetTrackCount(type); type === 'video' ? k >= 1 : k <= n; k += type === 'video' ? -1 : 1) {
       if (!enabled(tl, type, k)) continue;
-      for (const ti of R.list(tl.GetItemListInTrack(type, k)).filter(Boolean)) {
+      for (const ti of R.items(tl, type, k)) {
         if (ti.GetStart() > f || ti.GetEnd() <= f) continue;
-        const m = tryCall(() => ti.GetMediaPoolItem(), null);
+        const m = R.mpiOf(ti);
         if (!m || !R.props(m)['File Path']) continue;
         const t = R.itemTimes(tl, ti);
         return { item: m, sec: t.in + (sec - t.start) * (t.speed || 1) };
@@ -220,21 +220,21 @@ module.exports = (R, fns) => {
     const rec0 = R.tlFrame(tl, at), got = [];
     for (const type of ['video', 'audio']) for (let k = 1, n = src.GetTrackCount(type); k <= n; k++) {
       if (!enabled(src, type, k)) continue;
-      for (const ti of R.list(src.GetItemListInTrack(type, k)).filter(Boolean)) {
+      for (const ti of R.items(src, type, k)) {   // transitions left out: they aren't layers
         const a = Math.max(ti.GetStart(), r0), b = Math.min(ti.GetEnd(), r1);
         if (b <= a) continue;
-        const m = tryCall(() => ti.GetMediaPoolItem(), null);
+        const m = R.mpiOf(ti);
         const name = () => String(tryCall(() => ti.GetName(), '') || '');
         if (!m) { if (missing && !missing.includes(name())) missing.push(name()); continue; }   // titles, generators: not media
         // source frames are the clip's own (a 25 fps clip in a 24 fps timeline): timeline frames -> clip frames
-        const cf = R.clipFps(m) || sf, s0 = Number(ti.GetSourceStartFrame()) + (a - ti.GetStart()) * cf / sf;
+        const ss = Number(tryCall(() => ti.GetSourceStartFrame(), NaN)), cf = R.clipFps(m) || sf, s0 = ss + (a - ti.GetStart()) * cf / sf;
         if (!isFinite(s0)) continue;
         // a speed change (slow motion, a ramp): the source it uses is longer or shorter than its place on the timeline
         // (not when the clip runs past the end of its media: Resolve then gives the media's last frame as the source end)
         const se = Number(tryCall(() => ti.GetSourceEndFrame(), NaN)), len = ti.GetEnd() - ti.GetStart();
         const cp = tryCall(() => m.GetClipProperty(), {}) || {};   // a sound file has no Frames, only its Duration
         const frames = Number(cp['Frames']) || R.tcToFrames(cp['Duration'], cf) || NaN, atEnd = isFinite(frames) && frames > 0 && se >= frames - 3;
-        if (isFinite(se) && len > 0 && !atEnd && Math.abs((se - Number(ti.GetSourceStartFrame())) * sf / cf - len) > Math.max(2, len * 0.02)) {
+        if (isFinite(se) && len > 0 && !atEnd && Math.abs((se - ss) * sf / cf - len) > Math.max(2, len * 0.02)) {
           const n = name() + ' (speed changed)'; if (missing && !missing.includes(n)) missing.push(n); continue;
         }
         ensureTracks(tl, type, k);
@@ -405,11 +405,11 @@ module.exports = (R, fns) => {
       if (!tl) return { found: false };
       const same = (x, y) => String(x || '').replace(/\\/g, '/').toLowerCase() === String(y || '').replace(/\\/g, '/').toLowerCase();
       const hit = R.trackItems(tl, 'audio').concat(R.trackItems(tl, 'video')).find(o => {
-        const mpi = (() => { try { return o.ti.GetMediaPoolItem(); } catch (e) { return null; } })();
+        const mpi = R.mpiOf(o.ti);
         return mpi && same(R.prop(mpi, 'File Path'), a.path);
       });
       if (!hit) return { found: false };
-      const at = R.tlSec(tl, hit.ti.GetStart()), mpi = hit.ti.GetMediaPoolItem(), track = hit.track - 1;
+      const at = R.tlSec(tl, hit.ti.GetStart()), mpi = R.mpiOf(hit.ti), track = hit.track - 1;
       tl.DeleteClips([hit.ti], false);
       try { R.pool().DeleteClips([mpi]); } catch (e) { /* the stand-in stays in the Media Pool */ }
       R.forget();
@@ -441,7 +441,7 @@ module.exports = (R, fns) => {
         catch (e) { if (copied) tryCall(() => R.pool().DeleteTimelines([tl])); throw e; }
       }
       const s = R.tlFrame(tl, at), e = R.tlFrame(tl, at + len);
-      const busy = (type, t) => R.list(t <= tl.GetTrackCount(type) ? tl.GetItemListInTrack(type, t) : []).some(ti => ti && ti.GetStart() < e && ti.GetEnd() > s);
+      const busy = (type, t) => (t <= tl.GetTrackCount(type) ? R.items(tl, type, t) : []).some(ti => ti.GetStart() < e && ti.GetEnd() > s);
       let track = 1;
       while (busy('video', track) || busy('audio', track)) track++;
       const r = placeRun(tl, a.clips || [], at, track - 1, track - 1);
@@ -568,8 +568,8 @@ module.exports = (R, fns) => {
      */
     storyMulticamsIn(a) {
       const tl = R.needSeq(a.seqId), found = new Map(), fps = R.fps(tl);
-      for (let k = 1, n = tl.GetTrackCount('video'); k <= n; k++) for (const ti of R.list(tl.GetItemListInTrack('video', k)).filter(Boolean)) {
-        const m = tryCall(() => ti.GetMediaPoolItem(), null);
+      for (let k = 1, n = tl.GetTrackCount('video'); k <= n; k++) for (const ti of R.items(tl, 'video', k)) {
+        const m = R.mpiOf(ti);
         if (!m || sourceKind(m) !== 'multicam') continue;
         const id = R.id(m);
         if (!found.has(id)) found.set(id, { id: '', itemId: id, name: String(m.GetName() || ''), uses: 0, seconds: 0 });

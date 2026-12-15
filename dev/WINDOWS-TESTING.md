@@ -50,7 +50,7 @@ Windows versions in `dev/win/` (PowerShell), modelled on the Mac ones:
 - `dev/win/link-dev.ps1` – park the installed copy outside the extensions folder (two copies with the same id stop
   the panel opening), then make **junctions** (`New-Item -ItemType Junction`, no admin needed):
   `%APPDATA%\Adobe\CEP\extensions\JMGUltraStudio` → the repository, and `…\JMGUltraStudioDevHelper` → `dev\helper`.
-  Set `HKCU\Software\Adobe\CSXS.<9–14>\PlayerDebugMode = 1` (the installer already does this).
+  Set `HKCU\Software\Adobe\CSXS.<9–14>\PlayerDebugMode = 1` (link-dev.ps1 does this; the installer won't run over the link).
 - `dev/win/restart-premiere.ps1` – save the **test** project and quit Premiere (via the helper on port 8891, as the
   Mac script does; else `Stop-Process -Id` the exact pid), wait for ports 8890/8891 to free, start Premiere with the
   test project (find `Adobe Premiere Pro.exe` under `C:\Program Files\Adobe\Adobe Premiere Pro <year>\`), wait for
@@ -62,8 +62,9 @@ Windows versions in `dev/win/` (PowerShell), modelled on the Mac ones:
 - Then run `node dev/e2e/run.js` (`set E2E_RETRY=1` first). Expected gaps: two large clips aren't in the repository
   (`dev/test-media/real/P1003525.MOV`, `dev/test-media/unreadable/C006_whip_pan_prores.mov`), so the Selects tests
   that use them may fail – say so rather than treating it as a Windows bug.
-- Afterwards: quit Premiere, remove the junctions, put the parked installed copy back (or run the installer again),
-  and check the user's settings are as they were.
+- Afterwards: quit Premiere, remove the junctions (`dev\win\unlink-dev.ps1` – it puts the parked installed copy back),
+  and only then run the installer again if you want to; it refuses to run while the development link is in place.
+  Check the user's settings are as they were.
 
 ## Phase D – things most likely to differ on Windows (check each)
 Media Encoder analysis copies (Selects on HEVC/ProRes/10-bit), Overnight prep keeping the PC awake (PowerShell),

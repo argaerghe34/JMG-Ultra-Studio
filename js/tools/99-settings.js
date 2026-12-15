@@ -40,7 +40,8 @@
       const aiStatus = h('div.field-hint');
       function keyField(name, label, hint, which) {
         const input = ui.input({ type: 'password', placeholder: US.secrets.get(name) ? '•••••••• saved on this computer' : 'Paste key here' });
-        const save = ui.button('Save', { small: true, onClick: () => { US.secrets.set(name, input.value.trim()); input.value = ''; input.placeholder = US.secrets.get(name) ? '•••••••• saved on this computer' : 'Paste key here'; ui.toast({ type: 'ok', title: 'Key saved on this computer', timeout: 2000 }); status(); } });
+        // an empty box never deletes the saved key (that's what Remove is for)
+        const save = ui.button('Save', { small: true, onClick: () => { if (!input.value.trim()) { ui.toast({ type: 'info', title: US.secrets.get(name) ? 'Your key is already saved – paste a new one to replace it.' : 'Paste a key first.', timeout: 3000 }); return; } US.secrets.set(name, input.value.trim()); input.value = ''; input.placeholder = US.secrets.get(name) ? '•••••••• saved on this computer' : 'Paste key here'; ui.toast({ type: 'ok', title: 'Key saved on this computer', timeout: 2000 }); status(); } });
         const test = ui.button('Test', { small: true, onClick: async () => {
           await US.jobs.run({ title: `Testing your ${label} key`, tool: 'settings', who: 'AI' }, async () => { await US.ai.test(which); ui.toast({ type: 'ok', title: `${label} key works` }); return { summary: 'works' }; });
         } });
@@ -126,12 +127,14 @@
       function renderSpend() {
         const m = US.ai.spending();
         US.clear(spendBox);
-        spendBox.appendChild(ui.stats(ui.stat(m.cost ? `$${m.cost.toFixed(2)}` : '$0', 'Claude this month'), ui.stat(m.calls, 'AI requests'), ui.stat(((m.tokensIn + m.tokensOut) / 1000).toFixed(0) + 'k', 'tokens')));
+        spendBox.appendChild(ui.stats(ui.stat(m.cost ? `$${m.cost.toFixed(2)}` : '$0', US.ai.geminiBilled && US.ai.geminiBilled() ? 'AI this month' : 'Claude this month'), ui.stat(m.calls, 'AI requests'), ui.stat(((m.tokensIn + m.tokensOut) / 1000).toFixed(0) + 'k', 'tokens')));
         const rows = Object.entries(m.byFeature || {}).sort((a, b) => b[1].cost - a[1].cost || b[1].calls - a[1].calls).slice(0, 8)
           .map(([name, f]) => ({ title: name, right: `${f.calls} × · ${f.cost ? '$' + f.cost.toFixed(2) : 'free'}` }));
         if (rows.length) spendBox.appendChild(ui.list(rows));
         renderKeys();
       }
+      /** Gemini: free within Google's allowance, with what it would cost at the paid rate (a billed key: what it cost). */
+      const geminiMoney = K => (K.cost > 0 ? `$${K.cost.toFixed(2)} (billed key)` : `no charge within Google’s free allowance${K.paid > 0.004 ? ` – about $${K.paid.toFixed(2)} at the paid rate` : ''}`);
       /* usage per API key: each key by when it was added (and the name you give it), its last 4 characters, what it used */
       const keysBox = h('div.settings-keys');
       const when = t => new Date(t).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
@@ -142,12 +145,12 @@
         const PROV = { claude: 'Claude', gemini: 'Gemini' };
         const rows = u.keys.map(K => {
           const label = K.name || `${PROV[K.provider]} key ${K.added ? 'added ' + when(K.added) : `in use before ${when(u.before.since || K.first || Date.now())}`}`;
-          const money = K.provider === 'gemini' ? 'no charge' : `$${K.cost.toFixed(2)}`;
+          const money = K.provider === 'gemini' ? geminiMoney(K) : `$${K.cost.toFixed(2)}`;
           return h('div.list-row',
             h('span.swatch', { style: { background: K.current ? 'var(--ok)' : 'var(--text-3)' }, title: K.current ? 'The key in use now' : 'Not in use now' }),
             h('div.list-main', h('div.list-title', label, K.current ? ui.pill('in use', 'var(--ok)') : null),
               h('div.list-sub', `${PROV[K.provider]} · …${K.last4}${K.name && K.added ? ` · added ${when(K.added)}` : ''} · ${US.plural(K.calls, 'request')} · ${kTok(K.tokensIn + K.tokensOut)} tokens · ${money}${K.last ? ` · last used ${when(K.last)}` : ' · not used yet'}`),
-              K.thisMonth.calls ? h('div.list-sub', `This month: ${US.plural(K.thisMonth.calls, 'request')} · ${kTok(K.thisMonth.tokensIn + K.thisMonth.tokensOut)} tokens${K.provider === 'gemini' ? '' : ` · $${K.thisMonth.cost.toFixed(2)}`}`) : null),
+              K.thisMonth.calls ? h('div.list-sub', `This month: ${US.plural(K.thisMonth.calls, 'request')} · ${kTok(K.thisMonth.tokensIn + K.thisMonth.tokensOut)} tokens · ${K.provider === 'gemini' ? geminiMoney(K.thisMonth) : `$${K.thisMonth.cost.toFixed(2)}`}`) : null),
             ui.button(K.name ? 'Rename' : 'Name it', { small: true, kind: 'ghost', title: 'Claude and Google don’t tell apps the name you gave a key – type it here', onClick: async () => { const nm = await ui.promptText({ title: 'Name this key', label: `${PROV[K.provider]} key …${K.last4}`, value: K.name, ok: 'Save' }); if (nm != null) { US.ai.nameKey(K.id, nm); renderKeys(); } } }));
         });
         const b = u.before, old = [];
@@ -170,7 +173,7 @@
       const hasKey = !!(US.secrets.get('anthropicKey') || US.secrets.get('geminiKey'));
       const sec = (id, title, kids, opts) => h('div', { dataset: { section: id } }, ui.section(title, kids, Object.assign({ open: false }, opts)));
       const aiCard = ui.card(h('div.card-title', 'AI (optional)'),
-        h('div.muted', 'Only the Assistant’s free-form requests and Story’s automatic themes use AI. Text (your request, or transcript lines) is sent, straight to the provider you choose. Your footage stays on this computer unless you allow it for a project: a few small stills (Footage, below), or stills and sound to a cloud model (Vision & listening models), or the sound of your interviews for Story’s Listen to delivery (its own choice, below). A project set to “nothing leaves this computer” sends nothing.'),
+        h('div.muted', 'Story (themes, moments, best lines, the wiki, translation), Ask, Producer, Name the speakers, Episode text and Overnight prep use AI when it’s set up; each says so, and shows the cost first when it’s more than your limit below. Text (your request, or transcript lines) is sent, straight to the provider you choose. Your footage stays on this computer unless you allow it for a project: a few small stills (Footage, below), or stills and sound to a cloud model (Vision & listening models), or the sound of your interviews for Story’s Listen to delivery (its own choice, below). A project set to “nothing leaves this computer” sends nothing.'),
         provider, aiStatus,
         sec('ai-keys', 'API keys', [
           keyField('anthropicKey', 'Claude API key', 'From console.anthropic.com › API keys. Pay-as-you-go; typical requests cost a fraction of a penny.', 'claude'),
@@ -186,6 +189,7 @@
         sec('ai-cost', 'Cost', [
           spendBox, keysBox,
           h('div.grid2', ui.field('Ask before a request costing', askSel), ui.field('Monthly limit (US$)', capInput, 'Ultra Studio stops before going over it. Also set a limit at console.anthropic.com.')),
+          ui.toggle({ label: 'My Gemini key is billed', hint: 'With billing switched on in Google AI Studio, Gemini is counted at Google’s paid rate – here and against the monthly limit. Off: counted as free (within Google’s allowance).', value: US.settings.get('ai.geminiBilled', false) === true, onChange: x => { US.settings.set('ai.geminiBilled', !!x); renderSpend(); } }),
           h('div.field-hint', 'Measured on a 54-interview project with Opus: Find themes ≈ 32¢, Find more ≈ 14¢, a narrative cut ≈ 28¢, Moments ≈ 31¢, an Assistant request 2–5¢ – about $5 for a whole documentary. Asking again soon after costs less. Gemini is free within its daily allowance.')
         ], { hint: 'spending, keys, limits' }));
       aiCard.dataset.section = 'ai';
@@ -285,7 +289,7 @@
           signIn.textContent = tk.from === 'settings' ? 'Signed in to GitHub with the token below.' : tk.from === 'gh' ? 'Signed in to GitHub through the GitHub CLI on this computer – no token needed.' : 'No sign-in needed while the releases are public. If the repository is made private, paste a token here or sign in with the GitHub CLI (gh auth login).';
         };
         const tokIn = ui.input({ type: 'password', placeholder: US.secrets.get('githubToken') ? '•••••••• saved on this computer' : 'Paste a GitHub token' });
-        const saveTok = ui.button('Save', { small: true, onClick: () => { US.secrets.set('githubToken', tokIn.value.trim()); tokIn.value = ''; tokIn.placeholder = US.secrets.get('githubToken') ? '•••••••• saved on this computer' : 'Paste a GitHub token'; drawSignIn(); } });
+        const saveTok = ui.button('Save', { small: true, onClick: () => { if (!tokIn.value.trim()) { ui.toast({ type: 'info', title: US.secrets.get('githubToken') ? 'Your token is already saved – paste a new one to replace it.' : 'Paste a token first.', timeout: 3000 }); return; } US.secrets.set('githubToken', tokIn.value.trim()); tokIn.value = ''; tokIn.placeholder = US.secrets.get('githubToken') ? '•••••••• saved on this computer' : 'Paste a GitHub token'; drawSignIn(); } });
         const rmTok = ui.button('Remove', { small: true, kind: 'ghost', onClick: () => { US.secrets.set('githubToken', ''); tokIn.placeholder = 'Paste a GitHub token'; drawSignIn(); } });
         drawSignIn();
         const last = US.settings.get('update.lastInstalled', null);
@@ -330,7 +334,7 @@
           return (last = deck.shift());
         };
         const joke = h('div.settings-joke.hidden');
-        const card = ui.card(h('div.card-title', 'About'), h('div.muted', `JMG Ultra Studio ${US.version}${US.build ? ` (unpublished${US.build.from ? ' – ' + US.build.from : ''})` : ''} · ${(US.premiere && US.premiere.app && /Resolve/.test(US.premiere.app) ? US.premiere.app : US.app.full)} ${US.premiere ? US.premiere.version : ''}`), h('div.muted.small', 'Works on a copy: tools that change a sequence always make a new one first. Nothing is uploaded.'), joke);
+        const card = ui.card(h('div.card-title', 'About'), h('div.muted', `JMG Ultra Studio ${US.version}${US.build ? ` (unpublished${US.build.from ? ' – ' + US.build.from : ''})` : ''} · ${(US.premiere && US.premiere.app && /Resolve/.test(US.premiere.app) ? US.premiere.app : US.app.full)} ${US.premiere ? US.premiere.version : ''}`), h('div.muted.small', 'Works on a copy: tools that change a sequence always make a new one first (Colour the selected clips changes the labels of the clips you selected). Nothing leaves this computer unless you choose AI, or Cloud for a project.'), joke);
         card.style.cursor = 'pointer';
         card.title = 'Click for a joke';
         card.addEventListener('click', () => { joke.textContent = JOKES[next()]; joke.classList.remove('hidden'); });
@@ -364,6 +368,8 @@
 
       /* what was sent to AI: the exact text of every request, kept on this computer per project */
       function sentCard() {
+        /** Who a request went to: Claude, Gemini, or a model on this computer (where nothing left it). */
+        const provName = e => (e.provider === 'gemini' ? 'Gemini' : e.provider === 'local' ? 'On this computer' : 'Claude');
         const openGroups = new Set();   // jobs opened to show their requests
         const S = US.ai.sent, list = h('div'), count = h('span.section-hint'), projSel = ui.select({ options: [], onChange: () => draw() });
         const when = t => new Date(t).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
@@ -376,7 +382,7 @@
         async function show(e) {
           const text = S.text(e);
           const v = await ui.modal({ title: `${e.feature || 'AI request'} · ${when(e.at)}`, wide: true,
-            body: h('div', h('div.field-hint', `${e.provider === 'gemini' ? 'Gemini' : 'Claude'} ${e.model || ''} · ${kChars(e.chars)} characters${e.tokensIn ? ` · ${e.tokensIn.toLocaleString('en-GB')} tokens in${e.cacheRead ? ` (${e.cacheRead.toLocaleString('en-GB')} from the cache)` : ''}, ${(e.tokensOut || 0).toLocaleString('en-GB')} out` : ''}${e.usd ? ` · $${e.usd.toFixed(3)}` : e.provider === 'gemini' ? ' · no charge' : ''}${e.ok === false ? ` · failed: ${e.error}` : ''}. This is exactly the text that went to the provider – nothing else was sent.`),
+            body: h('div', h('div.field-hint', `${e.provider === 'local' ? `${e.model || 'A model'} on this computer – nothing left it` : `${provName(e)} ${e.model || ''}`} · ${kChars(e.chars)} characters${e.tokensIn ? ` · ${e.tokensIn.toLocaleString('en-GB')} tokens in${e.cacheRead ? ` (${e.cacheRead.toLocaleString('en-GB')} from the cache)` : ''}, ${(e.tokensOut || 0).toLocaleString('en-GB')} out` : ''}${e.usd ? ` · $${e.usd.toFixed(3)}` : e.provider === 'gemini' ? ' · no charge' : ''}${e.ok === false ? ` · failed: ${e.error}` : ''}. ${e.provider === 'local' ? 'This is exactly the text the model on this computer was given.' : 'This is exactly the text that went to the provider – nothing else was sent.'}`),
               h('textarea.input.mono.ai-preview', { readOnly: true, rows: 18 }, text)),
             buttons: [{ label: 'Save as a text file', value: 'save' }, { label: 'Copy', value: 'copy' }, { label: 'Close', value: 'close', kind: 'primary' }] });
           if (v === 'copy') { ui.copy(text); ui.toast({ type: 'ok', title: 'Copied', timeout: 1500 }); }
@@ -391,11 +397,11 @@
           count.textContent = S.on() ? US.plural(items.length, 'request') : 'the log is off';
           if (!items.length) { list.appendChild(h('div.field-hint', S.on() ? 'Nothing sent from this project yet.' : 'The log is off.')); return; }
           const total = items.reduce((n, e) => n + (e.usd || 0), 0), chars = items.reduce((n, e) => n + e.chars, 0);
-          const groups = S.groups(items), cost = (usd, est, prov) => (usd ? `$${usd.toFixed(usd < 0.1 ? 3 : 2)}` : prov === 'gemini' ? 'free' : est ? `~$${est.toFixed(3)}` : '');
+          const groups = S.groups(items), cost = (usd, est, prov) => (usd ? `$${usd.toFixed(usd < 0.1 ? 3 : 2)}` : prov === 'gemini' ? 'free' : prov === 'local' ? 'stayed here' : est ? `~$${est.toFixed(3)}` : '');
           const span = g => { const a = when(g.from), b = new Date(g.to).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }); return g.to - g.from > 60000 ? `${a}–${b}` : a; };
           const reqRow = e => h('div.list-row.clickable.sent-req', { onclick: () => show(e) },
             h('span.swatch', { style: { background: e.ok === false ? 'var(--err)' : e.ok ? 'var(--ok)' : 'var(--text-3)' }, title: e.ok === false ? 'Failed' : e.ok ? 'Answered' : 'No answer recorded' }),
-            h('div.list-main', h('div.list-title', e.feature || 'AI request'), h('div.list-sub', `${new Date(e.at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' })} · ${e.provider === 'gemini' ? 'Gemini' : 'Claude'} · ${kChars(e.chars)} characters${e.parts && e.parts.some(p => p.cached) ? ' (part cached)' : ''}${e.ok === false && e.error ? ' · failed: ' + e.error : ''}`)),
+            h('div.list-main', h('div.list-title', e.feature || 'AI request'), h('div.list-sub', `${new Date(e.at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' })} · ${provName(e)} · ${kChars(e.chars)} characters${e.parts && e.parts.some(p => p.cached) ? ' (part cached)' : ''}${e.ok === false && e.error ? ' · failed: ' + e.error : ''}`)),
             h('span.list-right', cost(e.usd, e.estUsd, e.provider)));
           const groupRow = g => {
             if (g.items.length === 1) return h('div.sent-group', reqRow(Object.assign({}, g.items[0], { feature: g.about ? `${g.title}` : g.items[0].feature })), g.about ? h('div.list-sub.sent-about', g.about) : null);
@@ -415,7 +421,7 @@
         }
         const keepToggle = ui.toggle({ label: 'Keep a copy of everything sent to AI', hint: 'On this computer only, per project, for 90 days. Large parts sent again and again (the shared transcript) are kept once.', value: S.on(), onChange: x => { US.settings.set('ai.sentLog', x); draw(); } });
         const previewSeg = ui.segmented({ options: [{ value: 'cost', label: 'Only when it costs more than the limit above' }, { value: 'always', label: 'Always show me first' }], value: US.settings.get('ai.preview', 'cost'), onChange: x => US.settings.set('ai.preview', x) });
-        const clearBtn = ui.button('Clear this project’s log', { small: true, kind: 'ghost', onClick: async () => { if (await ui.confirm({ title: 'Clear the log for this project?', text: 'The record of what was sent is deleted from this computer. Nothing changes at Claude or Google.', ok: 'Clear', danger: true })) { S.clear(projSel.get()); fillProjects(); draw(); } } });
+        const clearBtn = ui.button('Clear this project’s log', { small: true, kind: 'ghost', onClick: async () => { if (await ui.confirm({ title: 'Clear the log for this project?', text: 'The record of what was sent is deleted from this computer. Nothing changes at Claude or Google, or in a model on this computer.', ok: 'Clear', danger: true })) { S.clear(projSel.get()); fillProjects(); draw(); } } });
         const card = ui.card(h('div.card-title', 'What was sent to AI'),
           h('div.muted', 'Every AI request carries text – transcript lines, names, your request – and, only for projects where you allowed it, small stills or pieces of sound from the footage (each listed with its size; the pictures and sound themselves aren’t kept here). Here is exactly what went, request by request, so you (or a client) can check.'),
           ui.section('Show the requests', [

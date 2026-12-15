@@ -4,11 +4,18 @@
   'use strict';
   const US = window.US, h = US.h, ui = US.ui, kit = US.audioKit;
 
-  /* Resolve's scripting API can't change clip volume (no level property or keyframes in Resolve 20), so in Resolve
-     Sound Check says so up front: it still measures, marks the speech and mutes tracks, and tells you the step to take
-     in Resolve instead of making a louder or ducked copy. */
+  /* Resolve 21.1+ lets add-ons set a clip's volume (AudioVolume), so the louder copy is made there as in Premiere.
+     Resolve 20 has no clip volume by script, and no Resolve lets add-ons keyframe it: there Sound Check still
+     measures, marks the speech and mutes tracks, and tells you the step to take in Resolve instead. */
   const inResolve = () => US.app.is('resolve');
-  const NO_VOLUME = 'Resolve doesn’t let add-ons change clip volume yet.';
+  const NO_VOLUME = 'Resolve 20 doesn’t let add-ons change clip volume (21.1 and later do).';
+  const NO_KEYS = 'Resolve doesn’t let add-ons keyframe clip volume yet.';
+  /** Can a louder or quieter copy be made by script? Premiere: yes. Resolve: from 21.1 (an unknown version is tried – soundGain refuses plainly). */
+  function canGain() {
+    if (!inResolve()) return true;
+    const m = /(\d+)\.(\d+)/.exec(String((US.ctx && US.ctx.app) || ''));
+    return !m || +m[1] > 21 || (+m[1] === 21 && +m[2] >= 1);
+  }
   /** The step to take by hand in Resolve to reach the target. */
   function manualFix(r) {
     const T = r.T, L = r.meter, diff = T.lufs - L.integrated;
@@ -71,7 +78,7 @@
     if (!isFinite(L.integrated)) throw new US.UserError('NOTHING_FOUND', { title: 'There’s almost no sound to fix.' });
     let gain = T.lufs - L.integrated, limited = false;
     if (gain > 0 && L.truePeakDb + gain > T.peak) { gain = Math.max(0, T.peak - L.truePeakDb); limited = true; }
-    if (inResolve()) throw new US.UserError('HOST_SCRIPT', { title: NO_VOLUME, action: manualFix(r), detail: 'Resolve 20’s scripting API has no clip volume property' });
+    if (!canGain()) throw new US.UserError('HOST_SCRIPT', { title: NO_VOLUME, action: manualFix(r), detail: 'Resolve 20’s scripting API has no clip volume property' });
     if (Math.abs(gain) < 0.1) throw new US.UserError('NOTHING_FOUND', { title: 'It can’t get louder without the peaks going over the limit.', action: 'Put a Hard Limiter on the Mix track (maximum −1.5 dB), check again, then fix it.' });
     job.set({ who: 'premiere', msg: `Making a copy ${gain > 0 ? 'louder' : 'quieter'} by ${Math.abs(gain).toFixed(1)} dB` });
     const copy = await US.host.call('cloneSequence', { seqId: r.target.id, name: `${r.target.name} – ${T.lufs} LUFS` });
@@ -79,7 +86,7 @@
     job.progress(0.4);
     const after = await check(Object.assign({}, r.target, { id: copy.id, name: copy.name }), Object.keys(TARGETS).find(k => TARGETS[k] === T) || 'social', job, { from: 0.4, to: 1 });
     await US.host.call('openSequence', { seqId: copy.id }); await US.refreshContext();
-    const notes = [limited ? `held at ${gain.toFixed(1)} dB so the peaks stay under ${T.peak} dB – add a limiter for the rest` : '', g.capped ? `${US.plural(g.capped, 'clip')} reached Premiere’s +6 dB clip limit` : ''].filter(Boolean);
+    const notes = [limited ? `held at ${gain.toFixed(1)} dB so the peaks stay under ${T.peak} dB – add a limiter for the rest` : '', g.capped ? `${US.plural(g.capped, 'clip')} reached ${inResolve() ? 'Resolve’s +30 dB' : 'Premiere’s +6 dB'} clip limit` : ''].filter(Boolean);
     return { copy, after, gain, summary: `“${copy.name}”: ${L.integrated.toFixed(1)} → ${after.meter.integrated.toFixed(1)} LUFS${notes.length ? ' (' + notes.join('; ') + ')' : ''}` };
   }
 
@@ -160,11 +167,11 @@
     const regions = speechRegions(spans);
     if (!regions.length) throw new US.UserError('NOTHING_FOUND', { title: 'No speech found to duck under.', action: 'Check the dialogue tracks are switched on.' });
     if (inResolve()) {
-      // no clip volume by script in Resolve: mark each stretch of speech on the copy so the music can be lowered there by hand
+      // no volume keyframes by script in Resolve: mark each stretch of speech on the copy so the music can be lowered there by hand
       job.set({ who: 'premiere' }).progress(0.9, `Marking ${US.plural(regions.length, 'stretch', 'stretches')} of speech`);
       await US.host.call('addSequenceMarkers', { seqId: copy.id, where: 'sequence', markers: regions.map(x => ({ start: x.start, end: x.end, name: 'Speech – duck the music', comment: `Lower the music here by about ${db} dB`, color: 6 })) });
       await US.host.call('openSequence', { seqId: copy.id }); await US.refreshContext();
-      return { copy, regions, via, tracks, marked: true, summary: `“${copy.name}”: ${US.plural(regions.length, 'stretch', 'stretches')} of speech marked in blue (found from the ${via === 'transcript' ? 'transcripts' : 'sound'}). ${NO_VOLUME} Lower the music on ${tracks.map(i => 'A' + (i + 1)).join(', ')} by about ${db} dB under each marker with Volume keyframes in the Inspector, or a sidechain compressor on the Fairlight page.` };
+      return { copy, regions, via, tracks, marked: true, summary: `“${copy.name}”: ${US.plural(regions.length, 'stretch', 'stretches')} of speech marked in blue (found from the ${via === 'transcript' ? 'transcripts' : 'sound'}). ${NO_KEYS} Lower the music on ${tracks.map(i => 'A' + (i + 1)).join(', ')} by about ${db} dB under each marker with Volume keyframes in the Inspector, or a sidechain compressor on the Fairlight page.` };
     }
     const clips = [];
     for (const i of tracks) info.audio[i].clips.forEach((c, index) => { const keys = duckKeys(regions, c); if (keys.length) clips.push({ track: i, index, keys }); });
@@ -175,7 +182,7 @@
   }
   US.actions.register({
     id: 'sound.duck', tool: 'sound', title: 'Duck the music under speech (on a copy)', changes: true,
-    describe: US.app.is('resolve') ? 'Makes a copy of the active timeline with each stretch of speech marked, so the music can be lowered there (Resolve doesn’t let add-ons change volume).' : 'Makes a copy of the active sequence with the music lowered while people speak, with smooth fades.',
+    describe: US.app.is('resolve') ? 'Makes a copy of the active timeline with each stretch of speech marked, so the music can be lowered there (Resolve doesn’t let add-ons keyframe volume).' : 'Makes a copy of the active sequence with the music lowered while people speak, with smooth fades.',
     params: { db: { type: 'number', default: 12, desc: 'How far down, in dB' } },
     examples: ['duck the music under the interviews', 'lower the music when people talk'],
     match: t => (/\bmusic\b/i.test(t) && /\b(duck|lower|dip|under|quieter|down)\b/i.test(t) ? { db: +((/(\d+)\s*db/i.exec(t) || [])[1] || 12), _score: 2.6 } : null),
@@ -192,8 +199,8 @@
       return { target: /broadcast|tv|bbc|ebu|r128|-?23/.test(t) ? 'broadcast' : /podcast|-?16/.test(t) ? 'podcast' : 'social', _score: 2.6 };
     },
     async run(p, job) {
-      if (inResolve()) {
-        // Resolve: measure, then say what to do by hand (no louder copy can be made by script)
+      if (!canGain()) {
+        // Resolve 20: measure, then say what to do by hand (no louder copy can be made by script)
         const m = await check(await kit.activeSequenceTarget(), p.target, job);
         US.bus.emit('sound.result', m);
         if (!isFinite(m.meter.integrated)) return { summary: 'Almost no sound to measure.' };
@@ -271,7 +278,7 @@
         return US.jobs.run({ title: 'Ducking the music', tool: 'sound' }, job => duckMusic(job, { seqId: US.ctx.sequence && US.ctx.sequence.id, tracks: duckSel, db: duckDb.get() }));
       }, { icon: 'sound', kind: 'secondary' });
       const duckHint = inResolve()
-        ? `${NO_VOLUME} So this makes a copy of the active timeline with each stretch of speech marked in blue, ready for you to lower the music there (Volume keyframes in the Inspector, or a sidechain compressor on the Fairlight page). Speech is found from the transcripts (or the sound).`
+        ? `${NO_KEYS} So this makes a copy of the active timeline with each stretch of speech marked in blue, ready for you to lower the music there (Volume keyframes in the Inspector, or a sidechain compressor on the Fairlight page). Speech is found from the transcripts (or the sound).`
         : 'A copy of the active sequence with the music lowered while people speak, fading down just before and back up after. Speech is found from the transcripts (or the sound).';
       const duckCard = ui.section('Duck the music under speech', [h('div.field-hint', duckHint), duckTracks, duckDb, duckBtn], { open: false });
       duckCard.querySelector('.section-head').addEventListener('click', () => listTracks().catch(ui.showError));
@@ -298,7 +305,8 @@
           tl.el,
           kit.legend([['Loudness over time (3 s)', kit.cssColor('var(--text-2)')], ['Target', ok], ['Clipping', red], ['Wind', warn], ['Silent gap', dim]]),
           h('div.list', r.issues.map(is => issueRow(r, is))),
-          r.target.kind === 'sequence' && isFinite(L.integrated) && Math.abs(T.lufs - L.integrated) > T.tol && inResolve()
+          r.target.kind === 'sequence' && isFinite(L.integrated) && Math.abs(T.lufs - L.integrated) > T.tol && !canGain()
+
             ? ui.note(`${NO_VOLUME} To reach ${T.lufs} LUFS: ${manualFix(r)}`, 'info')
             : r.target.kind === 'sequence' && isFinite(L.integrated) && Math.abs(T.lufs - L.integrated) > T.tol
             ? ui.actionButton(`Make a copy at ${T.lufs} LUFS`, () => US.jobs.run({ title: 'Fixing the loudness', tool: 'sound' }, async job => { const x = await fixLoudness(r, job); results = [x.after]; render(); return x; }), { icon: 'sound' })
@@ -331,5 +339,6 @@
     }
   });
 
-  US.soundCheck = { manualFix, check, TARGETS, fixLoudness, speechRegions, duckKeys, musicTracks, guessMusic, duckMusic };
+  US.soundCheck = { manualFix, canGain, check,
+ TARGETS, fixLoudness, speechRegions, duckKeys, musicTracks, guessMusic, duckMusic };
 })();

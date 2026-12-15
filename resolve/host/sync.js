@@ -36,7 +36,8 @@ module.exports = (R, fns) => {
         if (!colour) return;
         for (const [type, idx] of [['video', wantV ? L.v : null], ['audio', wantA ? L.a : null]]) {
           if (idx == null) continue;
-          for (const ti of R.list(tl.GetItemListInTrack(type, Math.round(idx) + 1)).filter(Boolean)) if (Math.abs(ti.GetStart() - rec) <= 1) tryCall(() => ti.SetClipColor(colour), false);
+          for (const ti of R.items(tl, type, Math.round(idx) + 1)) if
+ (Math.abs(ti.GetStart() - rec) <= 1) tryCall(() => ti.SetClipColor(colour), false);
         }
       });
       let named = 0;

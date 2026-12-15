@@ -37,6 +37,7 @@
     failed: [],       // [{item, error, needsCopy}]
     sourceLabel: '',  // "“Concert” bin" / "12 selected clips" / "“Assembly v3” sequence"
     seq: null,        // {id, name} when grading a sequence
+    plan: null,       // the last plan graded (copyFailed rebuilds the sequence uses from it)
     forced: [],
     result: null,
     settings: loadSettings()
@@ -103,6 +104,21 @@
     return { items, label: `“${bin.path.split(' / ').pop()}” bin` };
   }
 
+  /**
+   * Where a select is in the graded sequence: {start, end} in sequence seconds, or null. The length follows the use's
+   * speed (a 4 s select at 50 % runs 8 s), and a reversed use is mapped from its other end.
+   */
+  function seqSpan(s) {
+    if (!s || s.tl == null) return null;
+    const uses = state.clips.filter(c => (c.item.srcId || c.item.id) === s.clipId && c.item.seq && c.item.range && s.start >= c.item.range[0] - 0.01 && s.start <= c.item.range[1] + 0.01);
+    const fwd = c => c.item.seq.start + (s.start - c.item.range[0]) / (c.item.seq.speed || 1);
+    // the use the select came from: the one the grader placed it in (its forward place matches s.tl)
+    const u = uses.find(c => Math.abs(fwd(c) - s.tl) < 0.01) || uses[0];
+    if (!u) return { start: s.tl, end: s.tl + s.dur };
+    const q = u.item.seq, sp = q.speed || 1, start = q.reversed ? q.start + (u.item.range[1] - s.end) / sp : fwd(u);
+    return { start: +start.toFixed(3), end: +(start + s.dur / sp).toFixed(3) };
+  }
+
   /** Plan for plain clips: analyse each clip once. */
   function planForItems(items, label) {
     return { analysisItems: items, label, seq: null, makeClips: data => items.filter(it => data.has(it.id)).map(it => ({ item: it, data: data.get(it.id) })) };
@@ -133,7 +149,7 @@
       const out = [];
       for (const [id, list] of usesBy) {
         if (!data.has(id)) continue;
-        list.forEach((u, k) => out.push({ item: Object.assign({}, info.get(id), { id: `${id}#${k}`, srcId: id, range: [u.lo, u.hi], seq: { start: u.start, speed: Math.abs(u.speed) || 1, track: u.track } }), data: data.get(id) }));
+        list.forEach((u, k) => out.push({ item: Object.assign({}, info.get(id), { id: `${id}#${k}`, srcId: id, range: [u.lo, u.hi], seq: { start: u.start, speed: Math.abs(u.speed) || 1, track: u.track, reversed: u.speed < 0 || u.in > u.out } }), data: data.get(id) }));
       }
       return out;
     };
@@ -165,14 +181,14 @@
       failed = failed.filter(f => !fixed.has(f.item.id)).concat(res2.failed).concat(copies.failed.filter(f => !failed.some(x => x.item.id === f.item.id)));
     }
     job.range(0, 1);
-    state.clips = plan.makeClips(data); state.failed = failed; state.sourceLabel = plan.label; state.seq = plan.seq; state.forced = [];
+    state.clips = plan.makeClips(data); state.failed = failed; state.sourceLabel = plan.label; state.seq = plan.seq; state.forced = []; state.plan = plan;
     rescore();
     const secs = res.seconds, footage = res.footage;
     US.log('info', `Selects analysed ${US.fmtDur(footage)} of footage in ${US.fmtDur(secs)} (${(footage / Math.max(0.1, secs)).toFixed(1)}× real time)${copies ? `; ${copies.made.length} analysis copies made` : ''}`, '', 'selects');
     changed();
     if (!state.result || !state.clips.length) {
       if (failed.length) throw new US.UserError('CANT_DECODE', { title: `None of the ${US.plural(plan.analysisItems.length, 'clip')} could be read.`, action: autoCopies ? 'Check Media Encoder is installed and the clips play in Premiere, then try again.' : 'Switch on “Make analysis copies” (or create H.264 proxies), then try again.', detail: failed.map(f => `${f.item.name}: ${f.error.detail || f.error.title}`).join('\n') });
-      throw new US.UserError('NOTHING_FOUND');
+      throw new US.UserError('NOTHING_FOUND', { title: 'There were no clips here for Selects to grade.', action: 'Check what it works on – Selects grades video clips, not graphics, stills or nested sequences – then try again.' });
     }
     const s = state.result.stats;
     return { summary: `${US.plural(s.kept, 'select')} (${s.best} BEST, ${s.good} GOOD, ${s.ok} OK) from ${US.plural(s.clips, 'clip')}${copies && copies.made.length ? ` · ${copies.made.length} read via analysis copies` : ''}${failed.length ? ` · ${failed.length} couldn’t be read` : ''}` };
@@ -187,11 +203,11 @@
     const res = await V().analyseMany(copies.made, { job, parallel: US.settings.get('visionParallel', 3) });
     job.range(0, 1);
     const fixed = new Set(res.results.map(r => r.item.id));
-    if (state.seq) {
-      // sequence uses: rebuild the clip list for the newly readable sources
-      for (const r of res.results) for (const c of state.clips) if (c.item.srcId === r.item.id) c.data = r.data;
-      const known = new Set(state.clips.map(c => c.item.srcId));
-      for (const r of res.results) if (!known.has(r.item.id)) state.clips.push({ item: Object.assign({}, r.item, { srcId: r.item.id, id: r.item.id + '#0' }), data: r.data });
+    if (state.plan) {
+      // rebuilt from the plan with what's read so far: a sequence keeps one entry per use, each with its place
+      const data = new Map(state.clips.map(c => [c.item.srcId || c.item.id, c.data]));
+      for (const r of res.results) data.set(r.item.id, r.data);
+      state.clips = state.plan.makeClips(data);
     } else for (const r of res.results) state.clips.push({ item: r.item, data: r.data });
     state.failed = state.failed.filter(f => !fixed.has(f.item.id)).concat(res.failed, copies.failed);
     rescore(); changed();
@@ -336,8 +352,8 @@
     }
     if (stages.includes('seqMarkers')) {
       stage();
-      const list = chosen.filter(s => s.tl != null).sort((a, b) => a.tl - b.tl);
-      const marks = list.map(s => ({ start: s.tl, end: s.tl + s.dur, name: markName(s), comment: `${s.clipName} · ${s.reasons.join(' · ')}`, color: markColor(s) }));
+      const list = chosen.map(s => ({ s, at: seqSpan(s) })).filter(x => x.at).sort((a, b) => a.at.start - b.at.start);
+      const marks = list.map(({ s, at }) => ({ start: at.start, end: at.end, name: markName(s), comment: `${s.clipName} · ${s.reasons.join(' · ')}`, color: markColor(s) }));
       let guids = [];
       for (let i = 0; i < marks.length; i += 50) { job.progress(i / Math.max(1, marks.length)); guids = guids.concat(await US.host.call('addSequenceMarkers', { seqId: state.seq.id, markers: marks.slice(i, i + 50) })); }
       const saved = store.get('selects.seqMarkers', []); saved.push({ seqId: state.seq.id, guids }); store.set('selects.seqMarkers', saved); store.flush();
@@ -473,7 +489,7 @@
   US.tools.register({
     id: 'selects', name: 'Selects', short: 'Selects', icon: 'selects', group: 'selects', order: 10,
     blurb: 'Grades any footage BEST / GOOD / OK; sorts it by shot, move and more.',
-    hostFns: ['selectsPlaceWhole', 'storyPlace', 'selectsSequenceUses', 'selectsAttachProxy', 'createSubclips', 'newSequence', 'addClipMarkers', 'removeClipMarkers', 'addSequenceMarkers', 'removeSequenceMarkers', 'setLabels', 'showInSource', 'storyCue', 'setPlayhead', 'itemsInfo', 'encoderPresets'],
+    hostFns: ['selectsPlaceWhole', 'storyPlace', 'selectsSequenceUses', 'selectsAttachProxy', 'createSubclips', 'newSequence', 'addClipMarkers', 'removeClipMarkers', 'addSequenceMarkers', 'removeSequenceMarkers', 'setLabels', 'showInSource', 'storyCue', 'setPlayhead', 'itemsInfo', 'encoderPresets', 'selectsStills'],
     create() {
       const help = h('div',
         h('p', h('b', 'What it looks at. '), 'Selects plays each clip quickly on this computer (nothing is uploaded) and looks at about three frames a second. For each frame it measures:'),
@@ -627,8 +643,8 @@
         const toggleBtn = isRej
           ? ui.button('Keep', { small: true, kind: 'ghost', title: 'Keep this moment anyway', onClick: e => { e.stopPropagation(); state.forced = state.forced.filter(f => !(f.clipId === s.clipId && f.mode === 'out' && f.t >= s.start && f.t <= s.end)); state.forced.push({ clipId: s.clipId, mode: 'in', start: s.start, end: s.end }); rescore(); changed(); } })
           : ui.button('', { small: true, kind: 'ghost', icon: 'close', title: 'Leave this one out', onClick: e => { e.stopPropagation(); state.forced = state.forced.filter(f => !(f.clipId === s.clipId && f.mode === 'in' && Math.abs(f.start - s.start) < 0.3)); state.forced.push({ clipId: s.clipId, mode: 'out', t: (s.start + s.end) / 2 }); rescore(); changed(); } });
-        const where = s.tl != null ? ` · at ${US.fmtDur(s.tl)} in the sequence` : '';
-        const goTo = () => (s.tl != null && state.seq ? US.host.call('setPlayhead', { seqId: state.seq.id, seconds: s.tl }) : US.host.cue(s.clipId, s.start)).catch(e => ui.showError(e));
+        const span = seqSpan(s), where = span ? ` · at ${US.fmtDur(span.start)} in the sequence` : '';
+        const goTo = () => (span && state.seq ? US.host.call('setPlayhead', { seqId: state.seq.id, seconds: span.start }) : US.host.cue(s.clipId, s.start)).catch(e => ui.showError(e));
         return h('div.list-row.clickable', { title: s.tl != null ? 'Go to this moment in the sequence' : US.app.is('resolve') ? 'Select this clip in the Media Pool' : 'Show in the Source Monitor', onclick: goTo },
           h('span.swatch', { style: { background: color } }),
           h('div.list-main',
@@ -745,7 +761,7 @@
     }
   });
 
-  US.selects = { known, sizeOf, searchSelects, applyType, state, rescore, effective, makeOutputs, bestFrame, runPlan, planForItems, planForSequence, copyFailed, removeMarkers, saveSettings,
+  US.selects = { known, sizeOf, searchSelects, applyType, state, rescore, effective, makeOutputs, bestFrame, runPlan, planForItems, planForSequence, copyFailed, removeMarkers, saveSettings, seqSpan,
     /** Older callers (and tests): analyse items with the current settings. */
     analyse: (items, label, job) => runPlan(planForItems(items, label), job) };
 })();

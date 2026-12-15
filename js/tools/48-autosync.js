@@ -516,7 +516,7 @@
           !c.synced ? ui.note(S.mode === 'timecode' ? 'No two cameras or recorders have timecode that overlaps. Try “Sound”.' : 'None of these clips share sound that is clear enough to go by. If the cameras ran on the same timecode, try “Timecode”.', 'warn') : null,
           c.loose && c.synced ? ui.note(`${US.plural(c.loose, 'clip')} couldn’t be placed. ${c.loose === 1 ? 'It is' : 'They are'} at the end of the sequence, after the “Not synced” marker – the list below says why.`, 'warn') : null,
           drifting ? ui.note(`${US.plural(drifting, 'clip')} slowly slip${drifting === 1 ? 's' : ''} out of step (two devices never run at exactly the same speed). The start is in sync; check the end of long takes.`, 'warn') : null,
-          r.missing ? ui.note(`${US.plural(r.missing, 'clip')} couldn’t be laid on the sequence. Details are in the log (Settings › Help).`, 'warn') : null,
+          r.missing ? ui.note(`${US.plural(r.missing, 'clip')} couldn’t be laid on the sequence. Open the activity log (☰) for the details.`, 'warn') : null,
           c.skipped ? h('div.field-hint', `${US.plural(c.skipped, 'item')} left out (stills, titles, nested sequences, offline or speed-changed clips).`) : null,
           c.synced ? lanes : null,
           r.sequence ? h('div.row', ui.button('Open the synced sequence', { small: true, onClick: () => US.host.call('openSequence', { seqId: r.sequence.id }).catch(ui.showError) })) : null,

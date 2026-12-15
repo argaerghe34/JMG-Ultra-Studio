@@ -11,15 +11,30 @@ if not exist "%SRC%\CSXS\manifest.xml" (
   echo Unzip the whole download first ^(right-click the zip, Extract All^), then run this again.
   pause & exit /b 1
 )
+rem Never install over a development link (dev\win\link-dev.ps1 makes this folder a junction to the code itself):
+rem replacing or mirroring it would wipe the working copy - its .git, dev folder and any unsaved work.
+set "DEVCOPY="
+dir /AL /B "%APPDATA%\Adobe\CEP\extensions" 2>nul | findstr /X /I /C:"JMGUltraStudio" >nul && set "DEVCOPY=1"
+if exist "%DEST%\.git" set "DEVCOPY=1"
+if exist "%DEST%\dev\build.sh" set "DEVCOPY=1"
+if defined DEVCOPY (
+  echo This PC uses a development link for JMG Ultra Studio ^(dev\win\link-dev.ps1^).
+  echo Installing over it would overwrite that working copy, so nothing has been changed.
+  echo Run dev\win\unlink-dev.ps1 first, then run this installer again.
+  pause & exit /b 1
+)
 :inplace
 rem An update while Premiere is open: only the panel's files change, so they're replaced where they are and the panel's
 rem Reload button picks them up. If the manifest changed (anything but the version), Premiere has to be quit after all.
 tasklist /FI "IMAGENAME eq Adobe Premiere Pro.exe" 2>nul | find /I "Adobe Premiere Pro.exe" >nul
 if errorlevel 1 goto waitppro
 if not exist "%DEST%\CSXS\manifest.xml" goto waitppro
-powershell -NoProfile -Command "$a=(Get-Content -Raw '%SRC%\CSXS\manifest.xml') -replace 'Version=\x22[^\x22]*\x22','' -replace '[\r\uFEFF]',''; $b=(Get-Content -Raw '%DEST%\CSXS\manifest.xml') -replace 'Version=\x22[^\x22]*\x22','' -replace '[\r\uFEFF]',''; if ($a -ceq $b) { exit 0 } else { exit 1 }"
+rem the paths go to PowerShell through the environment, so an apostrophe or accent in them can't break the command
+powershell -NoProfile -Command "$a=(Get-Content -Raw -LiteralPath (Join-Path $env:SRC 'CSXS\manifest.xml')) -replace 'Version=\x22[^\x22]*\x22','' -replace '[\r\uFEFF]',''; $b=(Get-Content -Raw -LiteralPath (Join-Path $env:DEST 'CSXS\manifest.xml')) -replace 'Version=\x22[^\x22]*\x22','' -replace '[\r\uFEFF]',''; if ($a -ceq $b) { exit 0 } else { exit 1 }"
 if errorlevel 1 goto waitppro
-robocopy "%SRC%" "%DEST%" /MIR /NFL /NDL /NJH /NJS /NP >nul
+echo Updating the panel's files...
+rem /R:2 /W:1 - a file held open (antivirus, indexer) fails after a few seconds instead of a million 30-second retries
+robocopy "%SRC%" "%DEST%" /MIR /R:2 /W:1 /NFL /NDL /NJH /NJS /NP >nul
 if errorlevel 8 (
   echo Couldn't update in place - quit Premiere and run this again.
   goto waitppro

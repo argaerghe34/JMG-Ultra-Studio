@@ -195,7 +195,7 @@
 
   /* ---------- running them ---------- */
   function need() {
-    if (!S() || !S().askInterviews) throw new US.UserError('NOTHING_FOUND', { title: 'Producer reads Story’s transcripts.' });
+    if (!S() || !S().askInterviews) throw new US.UserError('NOTHING_FOUND', { title: 'Producer reads Story’s transcripts.', action: 'Update or reinstall JMG Ultra Studio (Settings › Updates), then try again.' });
     S().loadState();
     if (!(S().state().transcripts || []).length) throw new US.UserError('NOTHING_FOUND', { title: 'There are no transcripts yet.', action: 'Read or import them in Story › 1 Interviews first.' });
     if (!US.ai || !US.ai.available()) throw new US.UserError('AI_KEY');
@@ -411,7 +411,9 @@
         const inp = ui.input({ placeholder, onEnter: x => { if (x.trim()) go(x.trim()); } });
         return h('div.row.producer-reply', h('div.grow', inp), ui.button('Send', { small: true, onClick: () => { if (inp.value.trim()) go(inp.value.trim()); } }));
       };
-      const seqPicker = () => ui.sourcePicker({ modes: ['sequence'], label: 'The cut' });
+      // one picker for the tab's life, re-appended on each render (a new one each time piled up listeners – HK3)
+      let cutPicker = null;
+      const seqPicker = () => cutPicker || (cutPicker = ui.sourcePicker({ modes: ['sequence'], label: 'The cut' }));
       const briefBox = () => h('textarea.input', { rows: 3, placeholder: 'Optional: what it’s for – e.g. a 3-minute film for the charity’s donors about how the bakery brought the street together', oninput: e => US.settings.set('producer.brief', e.target.value) }, US.settings.get('producer.brief', US.settings.get('story.brief', '')));
       const costLine = () => { try { return h('div.field-hint', S().contextLine()); } catch (e) { return null; } };
       const clientHint = () => (String(S().state().narrativeContext || '').trim() ? h('div.field-hint', 'The client’s notes from Story › 4 Build are read too.') : null);

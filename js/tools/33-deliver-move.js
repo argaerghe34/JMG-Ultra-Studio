@@ -7,6 +7,13 @@
   'use strict';
   const US = window.US, h = US.h, ui = US.ui;
   const fs = require('fs'), path = require('path');
+  /** "Name.fcpxml" → "Name (2).fcpxml" if it exists, so earlier files are never overwritten. */
+  const freeName = f => {
+    if (!US.fsx.exists(f)) return f;
+    const ext = path.extname(f), base = f.slice(0, f.length - ext.length);
+    for (let i = 2; i < 1000; i++) { const g = `${base} (${i})${ext}`; if (!US.fsx.exists(g)) return g; }
+    return f;
+  };
   const N = () => US.nleXml;
   const inResolve = () => US.app.is('resolve');
   const safeName = s => String(s).replace(/[\\/:*?"<>|]+/g, '-').replace(/\s+/g, ' ').trim().slice(0, 80) || 'Timeline';
@@ -58,7 +65,7 @@
     job.check();
     job.set({ who: 'computer' }).progress(0.5, 'Converting');
     try { tl = native ? N().readXmeml(native) : N().finish(Object.assign(N().blank(), r.model)); }
-    catch (e) { throw new US.UserError('HOST_SCRIPT', { title: 'The sequence couldn’t be read for the other editors.', action: 'Try again; if it keeps happening, send the log from Settings › Help.', detail: e.message }); }
+    catch (e) { throw new US.UserError('HOST_SCRIPT', { title: 'The sequence couldn’t be read for the other editors.', action: 'Try again; if it keeps happening, open the activity log (☰) and send the details.', detail: e.message }); }
     if (r.model && native) tl.lost = Object.assign({}, r.model.lost, tl.lost);
     // FCPXML describes every file as it really is: read from the files (not the edit's clip settings)
     let probes = {};
@@ -68,7 +75,8 @@
     }
     const files = plan(tl, { targets: o.targets || [], edl: !!o.edl, otio: !!o.otio, native, probes, compat: !!o.compat });
     const dir = US.fsx.ensureDir(o.folder || path.join(US.fsx.exportsDir(), 'Exports', `${safeName(tl.name)} – other editors ${new Date().toISOString().slice(0, 10)}`));
-    for (const f of files) { f.path = path.join(dir, f.file); fs.writeFileSync(f.path, f.text); delete f.text; }
+    // a second export the same day never replaces the first (it may have been handed over or fixed by hand): "Name (2).fcpxml"
+    for (const f of files) { f.path = freeName(US.encoder && US.encoder.fitPath ? US.encoder.fitPath(path.join(dir, f.file)) : path.join(dir, f.file)); f.file = path.basename(f.path); fs.writeFileSync(f.path, f.text); delete f.text; }
     try { fs.rmSync(path.dirname(tmp), { recursive: true, force: true }); } catch (e) { /* temp */ }
     const lost = N().lostLines(tl), notes = [...new Set(files.flatMap(f => f.notes))].concat(translationLines(r.report).map(l => 'Premiere: ' + l));
     const st = N().stats(tl);
@@ -184,7 +192,7 @@
     match: t => (/(import|bring in|open|load).*(fcpxml|final ?cut|xml|edl|otio|timeline file|other editor|another editor)/i.test(t) ? { _score: 2 } : null),
     async run(p, job) {
       let file = p.file;
-      if (!file) { file = US.app.pickFiles({ title: 'Choose a timeline from another editor', ext: ['fcpxml', 'fcpxmld', 'xml', 'edl', 'otio'].concat(inResolve() ? ['aaf'] : []) })[0]; if (!file) throw new US.UserError('BAD_INPUT', { title: 'No file chosen.' }); }
+      if (!file) { file = US.app.pickFiles({ title: 'Choose a timeline from another editor', ext: ['fcpxml', 'fcpxmld', 'xml', 'edl', 'otio'].concat(inResolve() ? ['aaf'] : []) })[0]; if (!file) throw new US.UserError('BAD_INPUT', { title: 'No file chosen.', action: 'Press the button again and choose one.' }); }
       return bringIn({ file, mediaFolder: p.mediaFolder }, job);
     }
   });
@@ -198,7 +206,7 @@
     const editorToggle = k => ui.toggle({ label: lit(EDITORS[k] + (k === here ? ' (another computer)' : '')), hint: lit(k === 'fcp' ? 'FCPXML 1.10 – Final Cut Pro 10.6 and later.' : k === 'premiere' ? 'FCP 7 XML (.xml).' : inResolve() ? 'FCPXML 1.10.' : 'Premiere’s own FCP 7 XML – Resolve reads it well.'), value: o.targets.includes(k), onChange: on => { o.targets = on ? o.targets.concat(k) : o.targets.filter(x => x !== k); save(); } });
     const out = h('div');
     let lastDir = '';
-    const openFolder = () => lastDir && require('child_process').exec((US.fsx.isWin ? 'explorer "' : 'open "') + lastDir + '"');
+    const openFolder = () => lastDir && require('child_process').execFile(US.fsx.isWin ? 'explorer' : 'open', [lastDir], () => {});   // no shell: names with $ or ` stay names
     const lostBlock = (lost, notes) => [
       lost.length ? ui.section('Didn’t come across', [ui.list(lost.map(l => ({ title: lit(l) })))], { open: true, hint: 'Rebuild these in the other editor, or render them in place first.' }) : ui.note('Everything in the sequence came across as clips, cuts and markers.', 'info'),
       notes && notes.length ? ui.section('Good to know', [ui.list(notes.map(n => ({ title: lit(n) })))], { open: false }) : null

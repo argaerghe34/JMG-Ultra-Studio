@@ -162,11 +162,18 @@ function make({ fps = 25, width = 1920, height = 1080, projectName = 'Test', leg
     };
     tl.GetCurrentTimecode = () => require('../../resolve/host/base').framesToTC(tl._playhead, fps, false);
     tl.SetCurrentTimecode = tc => { tl._playhead = require('../../resolve/host/base').tcToFrames(tc, fps); return true; };
-    tl.GetCurrentVideoItem = () => tl._v.flat().find(i => i._start <= tl._playhead && i._end > tl._playhead) || null;
+    tl.GetCurrentVideoItem = () => tl._v.flat().find(i => !i._transition && i._start <= tl._playhead && i._end > tl._playhead) || null;
     tl.DuplicateTimeline = n => { const c = timeline(n || tl._name + ' copy'); for (const k of ['_v', '_a']) c[k] = tl[k].map(tr => tr.map(it => cloneItem(it, c))); c._settings = Object.assign({}, tl._settings); c._markers = JSON.parse(JSON.stringify(tl._markers)); timelines.push(c); return c; };
     tl.GetMediaPoolItem = () => tl._mpi;
     tl.GetMarkInOut = () => JSON.parse(JSON.stringify(tl._mark || {}));
-    tl.SetMarkInOut = (a, b) => { tl._mark = { video: { in: a, out: b }, audio: { in: a, out: b } }; return true; };
+    // marks are offsets from the timeline's first frame, the Out frame included (measured in Resolve 21.2: In 2 s / Out 6 s
+    // at 25 fps are 50 and 149). Real Resolve takes frames past the end without a word and reads them back an hour late;
+    // the stand-in refuses them, so a command that sends absolute frames (from 01:00:00:00) is caught
+    tl.SetMarkInOut = (a, b) => {
+      const last = tl.GetEndFrame() - tl._start - 1;
+      if (!(a >= 0 && b >= a && b <= Math.max(0, last))) { log.push(['SetMarkInOut refused', a, b]); return false; }
+      tl._mark = { video: { in: a, out: b }, audio: { in: a, out: b } }; return true;
+    };
     tl.ClearMarkInOut = () => { tl._mark = {}; return true; };
     tl.InsertGeneratorIntoTimeline = () => null;
     // Fusion titles/generators from the Effects Library: laid at the playhead on the first video track with room, 5 s
@@ -201,8 +208,8 @@ function make({ fps = 25, width = 1920, height = 1080, projectName = 'Test', leg
           throw new Error('Execute: Parse - Unknown object type detected for key:result (type:-1)');
         };
       }
-      // like a title in Resolve: no Media Pool clip behind it (its name stays)
-      ti._title = true; ti._name = name; ti.GetMediaPoolItem = () => null;
+      // like a title in Resolve: no Media Pool clip behind it (its name stays; GetMediaPoolItem throws, see timelineItem)
+      ti._title = true; ti._name = name;
       tl._v[track - 1].push(ti);
       return ti;
     };
@@ -227,14 +234,18 @@ function make({ fps = 25, width = 1920, height = 1080, projectName = 'Test', leg
     ti.GetStart = () => ti._start;
     ti.GetEnd = () => ti._end;
     ti.GetDuration = () => ti._end - ti._start;
-    ti.GetSourceStartFrame = () => ti._srcStart;
-    ti.GetSourceEndFrame = () => ti._srcStart + (ti._end - ti._start);
+    // like Resolve 21.2.0.6 (measured 15 Dec): a title, a generator or a clip whose Media Pool clip was deleted is "not a
+    // media" – GetMediaPoolItem, GetSourceStartFrame and GetSourceEndFrame throw rather than answer
+    const noMedia = () => !mpi || !!ti._title || !!mpi._dead;
+    const notMedia = k => { throw new Error(`Execute: ${k}: Error response (errorStr:Item is not a media)`); };
+    ti.GetSourceStartFrame = () => (noMedia() ? notMedia('GetSourceStartFrame') : ti._srcStart);
+    ti.GetSourceEndFrame = () => (noMedia() ? notMedia('GetSourceEndFrame') : ti._srcStart + (ti._end - ti._start));
     ti.GetLeftOffset = () => ti._srcStart;
     // a title or generator (no Media Pool clip – or one made by insertFusion, flagged _title) can be stretched far;
     // a Media Pool clip only as far as its media
     const isTitle = () => !!ti._title || !mpi;
     ti.GetRightOffset = () => (isTitle() ? 100000 - (ti._srcStart + ti._end - ti._start) : Math.max(0, ((mpi._m && mpi._m.frames) || 0) - (ti._srcStart + (ti._end - ti._start))));
-    ti.GetMediaPoolItem = () => mpi;
+    ti.GetMediaPoolItem = () => (noMedia() ? notMedia('GetMediaPoolItem') : mpi);
     ti.GetTrackTypeAndIndex = () => [ti._type, ti._track];
     ti.GetType = () => ti._type;
     // flags, and a grade (node count + effects) that CopyGrades / CopyAttributes copy
@@ -254,8 +265,19 @@ function make({ fps = 25, width = 1920, height = 1080, projectName = 'Test', leg
     };
     // Resolve 21.1.2+: its position and edit points (refused when the place is taken, like Timeline.MoveItems);
     // F.noMoves / F.noTrims refuse them, make({legacy: true}) is a Resolve without them
-    const room = (track, s, e) => !((ti._type === 'video' ? tl._v : tl._a)[track - 1] || []).some(o => o !== ti && o._start < e && o._end > s);
+    const room = (track, s, e) => !((ti._type === 'video' ? tl._v : tl._a)[track - 1] || []).some(o => o !== ti && !o._transition && o._start < e && o._end > s);
     if (!legacy) {
+      // Resolve 21.1+: a transition at one end of the clip, which then shows among the track's items (see transitionItem)
+      ti.AddTransition = o => {
+        if (!['type', 'category', 'position', 'alignment'].every(k => typeof o[k] === 'string')) throw new Error('Execute: AddTransition: Error response (errorStr:type, category, position and alignment must be strings) (errorCode:2)');
+        const len = Math.max(1, Math.round(Number(o.duration) || fps)), half = Math.floor(len / 2);
+        const at = o.position === 'start' ? (o.alignment === 'center' ? ti._start - half : ti._start) : (o.alignment === 'center' ? ti._end - half : ti._end - len);
+        const tr = transitionItem(tl, ti._type, ti._track, o.type, at, len);
+        (ti._type === 'video' ? tl._v : tl._a)[ti._track - 1].push(tr);
+        return tr;
+      };
+      // Resolve 21.1+: the clip's volume in dB (measured in 21.2: read 0, set 3, read 3)
+      if (type === 'audio') Object.assign(ti._props, { AudioVolume: 0, AudioVolumeEnabled: true });
       ti.GetPosition = () => ({ trackType: ti._type, trackIndex: ti._track, startFrame: ti._start });
       ti.SetPosition = (pos) => {
         if (F.noMoves || F.fail.SetPositionQuietly) return false;
@@ -286,7 +308,33 @@ function make({ fps = 25, width = 1920, height = 1080, projectName = 'Test', leg
     markerHost(ti, () => 'item:' + ti.GetName());
     return strict(ti);
   }
-  function cloneItem(it, tl) { const c = timelineItem(tl, it._type, it._track, it._mpi, it._srcStart, it._srcEnd, it._start); c._end = it._end; c._enabled = it._enabled; c._color = it._color; c._name = it._name; c._flags = it._flags.slice(); c._nodes = it._nodes; c._fx = it._fx; return c; }
+  /**
+   * A transition as Resolve 21.1+ lists it among a track's items (measured in 21.2: two Cross Dissolves on V1 made 5
+   * items): GetType 'transition', and like a title it is "not a media" – its Media Pool clip and source frames throw.
+   */
+  function transitionItem(tl, type, track, name, start, len) {
+    const notMedia = k => () => { throw new Error(`Execute: ${k}: Error response (errorStr:Item is not a media)`); };
+    const tr = { _id: uid('transition'), _transition: true, _type: type, _track: track, _name: String(name || 'Cross Dissolve'), _start: Math.round(start), _end: Math.round(start) + Math.max(1, Math.round(len)), _props: {} };
+    tr.GetName = () => tr._name;
+    tr.GetUniqueId = () => tr._id;
+    tr.GetType = () => 'transition';
+    tr.GetStart = () => tr._start;
+    tr.GetEnd = () => tr._end;
+    tr.GetDuration = () => tr._end - tr._start;
+    tr.GetTrackTypeAndIndex = () => [tr._type, tr._track];
+    tr.GetMediaPoolItem = notMedia('GetMediaPoolItem');
+    tr.GetSourceStartFrame = notMedia('GetSourceStartFrame');
+    tr.GetSourceEndFrame = notMedia('GetSourceEndFrame');
+    tr.GetLeftOffset = () => 0;
+    tr.GetRightOffset = () => 0;
+    tr.GetClipEnabled = () => true;
+    tr.GetClipColor = () => '';
+    tr.GetProperty = k => (k ? undefined : {});
+    // what a command does to a transition as if it were a clip is logged, so a test can say it never happens
+    for (const k of ['SetClipEnabled', 'SetClipColor', 'SetProperty', 'SetName', 'AddMarker', 'SetPosition']) tr[k] = () => { log.push(['transition touched', k, tr._name]); return false; };
+    return strict(tr);
+  }
+  function cloneItem(it, tl) { if (it._transition) return transitionItem(tl, it._type, it._track, it._name, it._start, it._end - it._start); const c = timelineItem(tl, it._type, it._track, it._mpi, it._srcStart, it._srcEnd, it._start); c._end = it._end; c._enabled = it._enabled; c._color = it._color; c._name = it._name; c._flags = it._flags.slice(); c._nodes = it._nodes; c._fx = it._fx; return c; }
   function place(tl, info, type, track, at) {
     const a = type === 'video' ? tl._v : tl._a;
     while (a.length < track) tl.AddTrack(type);
@@ -409,8 +457,10 @@ function make({ fps = 25, width = 1920, height = 1080, projectName = 'Test', leg
     GetProjectManager: () => pm,
     GetMediaStorage: () => storage,
     GetProductName: () => 'DaVinci Resolve Studio',
-    GetVersion: () => [20, 3, 1, 0, ''],
-    GetVersionString: () => '20.3.1',
+    // the default stand-in has Resolve 21.2's calls (AddTransition, AudioVolume, SetPosition, trims, MoveItems,
+    // CopyAttributes); make({legacy: true}) is a Resolve 20.3 without them
+    GetVersion: () => (legacy ? [20, 3, 1, 0, ''] : [21, 2, 0, 6, '']),
+    GetVersionString: () => (legacy ? '20.3.1' : '21.2.0.6'),
     GetCurrentPage: () => page,
     OpenPage: p => { page = p; return true; }
   };
@@ -432,6 +482,12 @@ function make({ fps = 25, width = 1920, height = 1080, projectName = 'Test', leg
     addTitle(tl, { track = 2, at = 0, len = 125, name = 'Title' } = {}) {
       while (tl._v.length < track) tl.AddTrack('video');
       const ti = timelineItem(tl, 'video', track, null, 0, len, tl._start + at); ti._name = name; ti._title = true; tl._v[track - 1].push(ti); return ti;
+    },
+    /** A transition among a track's items (Resolve 21.1+): F.addTransition(tl, {type, track, at, len, name}) in frames from the start */
+    addTransition(tl, { type = 'video', track = 1, at = 0, len = 25, name = 'Cross Dissolve' } = {}) {
+      const a = type === 'video' ? tl._v : tl._a;
+      while (a.length < track) tl.AddTrack(type);
+      const tr = transitionItem(tl, type, track, name, tl._start + at, len); a[track - 1].push(tr); return tr;
     },
     addTimeline(name, parts = []) {
       const tl = pool.CreateEmptyTimeline(name);

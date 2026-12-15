@@ -69,16 +69,47 @@
     } catch (e) { /* ignore */ }
   };
 
-  /* ---------- settings ---------- */
+  /* ---------- settings ----------
+     More than one panel may share this file (Premiere's and Resolve's, the installed and the development copy). So a
+     panel never writes back its whole copy: it reads the file again and writes only the keys it changed itself (the
+     others keep what another panel saved), and it takes in what other panels saved when the file changes. */
   const settingsFile = path.join(dataDir, 'settings.json');
   let settings = readJSON(settingsFile, {});
-  const saveSettings = US.debounce(() => { try { writeJSON(settingsFile, settings); } catch (e) { console.error(e); } }, 300);
+  const dirty = new Set();          // keys this panel changed and hasn't written yet
+  const sigOf = () => { try { const st = fs.statSync(settingsFile); return st.mtimeMs + ':' + st.size; } catch (e) { return ''; } };
+  let seen = sigOf(), lastLook = 0;
+  /** Take in what another panel saved (keys this panel changed and hasn't written yet stay as they are here). */
+  function takeIn(disk) { if (disk && typeof disk === 'object' && !Array.isArray(disk)) for (const k of Object.keys(disk)) if (!dirty.has(k)) settings[k] = disk[k]; }
+  /** force: look now; otherwise at most once a second (get() is called often). */
+  function refresh(force) {
+    const now = Date.now();
+    if (!force && now - lastLook < 1000) return;
+    lastLook = now;
+    const sig = sigOf();
+    if (!sig || sig === seen) return;
+    const disk = readJSON(settingsFile, null);
+    if (!disk) return;   // half-written by someone else: next time
+    seen = sig; takeIn(disk);
+  }
+  function writeSettings() {
+    try {
+      const disk = readJSON(settingsFile, null);
+      takeIn(disk);
+      const out = Object.assign({}, disk && typeof disk === 'object' && !Array.isArray(disk) ? disk : {}, settings);
+      for (const k of dirty) out[k] = settings[k];
+      writeJSON(settingsFile, out);
+      dirty.clear(); seen = sigOf(); lastLook = Date.now();
+    } catch (e) { console.error(e); }
+  }
+  const saveSettings = US.debounce(writeSettings, 300);
   US.settings = {
-    get(key, def) { return key in settings ? settings[key] : def; },
-    set(key, val) { settings[key] = val; saveSettings(); US.bus.emit('settings', key, val); },
+    get(key, def) { refresh(false); return key in settings ? settings[key] : def; },
+    set(key, val) { settings[key] = val; dirty.add(key); saveSettings(); US.bus.emit('settings', key, val); },
+    /** The value as saved now, read from the file (for choices another panel may have changed a moment ago). */
+    fresh(key, def) { refresh(true); return key in settings ? settings[key] : def; },
     all() { return settings; },
     /** Write now rather than in a moment (before the panel reloads or closes). */
-    flush() { try { writeJSON(settingsFile, settings); } catch (e) { console.error(e); } }
+    flush() { writeSettings(); }
   };
   window.addEventListener('beforeunload', () => US.settings.flush());
 

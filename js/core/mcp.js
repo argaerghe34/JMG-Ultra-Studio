@@ -69,6 +69,26 @@
     if (left.images || left.audio) text += `\n[${[left.images ? left.images + ' picture(s)' : '', left.audio ? left.audio + ' sound clip(s)' : ''].filter(Boolean).join(' and ')} left out: footage stays on this computer]`;
     return { text, left, isError: !!(result && result.isError) };
   }
+  /* An earlier change through the MCP whose outcome it couldn't confirm (Premiere quit, a time-out): the MCP then refuses
+     every change in that project until the current state is inspected and the editor acknowledges it. */
+  const RECOVERY = /RECOVERY_REQUIRED|unknown (execution )?outcome|recoveryRequired|STALE_RECOVERY/i;
+  const RECOVERY_NOTE = 'Premiere’s MCP is waiting for an earlier change to be checked: a change made through it was interrupted (Premiere quit or took too long), so it can’t tell whether it happened, and it refuses every new change until someone looks. Nothing is wrong with the project itself. To clear it: Settings › Premiere MCP › Check the earlier change – it shows what it found and asks before clearing.';
+  /** Is a tool's answer that refusal? */
+  const needsRecovery = text => RECOVERY.test(String(text || ''));
+  /** inspect_operation_recovery's answer -> {required, backend, args (for acknowledge_operation_recovery), what} */
+  function recoveryOf(data, backend) {
+    const d = (data && (data.data || data)) || {};
+    const required = !!(d.recoveryRequired || (d.panel && d.panel.recoveryRequired) || (d.transport && d.transport.recoveryRequired) || (d.shared && d.shared.recoveryRequired));
+    const args = { backend, reviewed: true, expected_host_state_revision: String(d.hostStateRevision || '') };
+    if (backend === 'uxp') {
+      args.expected_recovery_revision = String((d.transport && d.transport.recoveryRevision) || '');
+      args.expected_panel_recovery_revision = String((d.panel && d.panel.recoveryRevision) || '');
+      if (d.shared && d.shared.recoveryRequired) args.expected_shared_recovery_revision = String(d.shared.recoveryRevision || '');
+    } else args.expected_recovery_revision = String(d.recoveryRevision || '');
+    const ops = [].concat((d.panel && d.panel.operations) || [], d.operations || []);
+    const what = ops.length ? ops.slice(0, 5).map(o => String(o.tool || o.name || o.method || o.id || 'a change')).join(', ') : String(d.reason || (d.shared && d.shared.reason) || '');
+    return { required, backend, args, what };
+  }
   /** Can a tool run, given which of the server's bridges answer? backends from its catalog: ['uxp'], ['cep', 'extendscript'],
       or neither (it works on files on this computer). */
   function canRun(backends, live) {
@@ -253,6 +273,8 @@
       // Premiere was busy (another script running): a tool that only reads is asked once more
       const t = (await c.tools()).find(x => x.name === name);
       if (r.isError && /timed out|UXP_NOT_CONNECTED|HANDOFF_IN_PROGRESS/i.test(r.text) && t && readsOnly(t)) { await new Promise(z => setTimeout(z, 1500)); r = asText(await c.call(name, args, timeoutMs)); r.retried = true; }
+      // an earlier interrupted change blocks every new one: said plainly (the AI passes it on), with where to clear it
+      if (r.isError && needsRecovery(r.text)) { r.recovery = true; r.text += '\n[' + RECOVERY_NOTE + ']'; }
       r.ms = Date.now() - t0; return r;
     },
     /** For Ultra Studio's own code (not the AI): a tool's whole answer as data -> {ok, data, text, isError}. */
@@ -266,6 +288,24 @@
       if (data && typeof data === 'object' && 'tool' in data && 'data' in data) { failed = data.ok === false; data = data.data; }
       if (!data) { try { data = JSON.parse(text); } catch (e) { data = null; } }
       return { ok: !(r && r.isError) && !failed && !(data && data.ok === false), data, text, isError: !!(r && r.isError) };
+    },
+    RECOVERY_NOTE, needsRecovery, recoveryOf,
+    /** Is an earlier change waiting to be checked? Reads only. -> [{required, backend, args, what}] for the bridges that answer */
+    async recovery() {
+      const r = await reachable(), out = [];
+      for (const b of ['cep', 'uxp']) {
+        if (!r.live[b]) continue;
+        const x = await api.callJSON('inspect_operation_recovery', { backend: b, include_snapshot: false }, { timeoutMs: 60000 }).catch(e => ({ ok: false, text: String(e && e.message || e) }));
+        if (x.ok && x.data) out.push(recoveryOf(x.data, b)); else out.push({ required: false, backend: b, error: x.text || 'no answer' });
+      }
+      return out;
+    },
+    /** Clear one, after the editor has seen it (Settings): the revisions must still match, or the MCP refuses and it is
+        inspected again. Doesn't undo or redo anything in Premiere. -> {ok, text} */
+    async acknowledgeRecovery(found) {
+      if (!found || !found.required || !found.args) return { ok: false, text: 'Nothing is waiting.' };
+      const x = await api.callJSON('acknowledge_operation_recovery', found.args, { timeoutMs: 60000 });
+      return { ok: x.ok, text: x.text };
     },
     stop() { if (conn) conn.close(); conn = null; reach = null; }
   };

@@ -3,34 +3,15 @@
   'use strict';
   const US = window.US, h = US.h, ui = US.ui;
 
-  const WHATS_NEW = [
-    'New in 1.3.6 – MC Selects: from a cut multicam edit, choose the cameras to keep and get a new sequence of just their shots, back to back in edit order, each camera in its own label colour, scratch audio if you like. Subclip Maker: every clip in a bin becomes a subclip of only the part between its In and Out, so long clips show just that part when you browse.',
-    'New in 1.3.5 – Ask › My interviews: ask anything about your interviews and get the clips, grouped, to check and then build, mark or save. Story › Find › Questions finds every full answer to your interview questions. Story reads your interviews once an hour and shares them, so AI costs far less after the first request. Narratives take the client’s notes and offer alternative selects; Find has Select all and a named new sequence; keep clips in the order they were filmed. ▶ now plays from the right place on camera footage. Three quick clicks on Stop stop at once. The top bar shows the version and which AI is in use.',
-    'New in 1.3.4 – Song Splitter can put each song on a “Songs” track as a numbered, colour-coded adjustment layer (talk and applause too). Deliver › Render ranges renders from any layer track, only one colour if you like, with an ending such as _v2 on every file name – and you can rename, move, recolour and delete ranges right in the list, which follows the Timeline by itself.',
-    'New in 1.3.3 – Markers on the clips themselves: Settings › Markers › Clips (or Both), for every tool that marks a sequence. Also new: JMG Ultra Studio for DaVinci Resolve Studio. Colour and Camera Switch are paused for now.',
-    'New in 1.3.2 – Render ranges (Deliver): put adjustment layers on a “Renders” track above your edit and name each one. Every range goes to Media Encoder, one after another, with the export preset you choose, and each file is named after its layer. Plus fixes from the first full test on Windows.',
-    'New in 1.3.1 – Story travels with the project: it’s also saved in a “JMG Ultra Studio” folder next to the project, so the same project opened on your Mac or your PC (from the same drive, or a copy of the folder) opens Story where you left it.',
-    'New in 1.3 – Selects names every camera move (pan left/right, tilt, push-in, pull-out, reveals) and how smooth it is, and smooth moves count. Colour previews appear by themselves as you move the playhead, with a before/after viewer. Moments are colour-coded and labelled by type in the timeline. ▶ in Story plays from the exact line.',
-    'Story is the heart of Ultra Studio, now step by step: 1 Interviews · 2 Themes · 3 Find · 4 Build · 5 Share, each with a Next button. Choose what to work on once – all interviews, some of them, or just the lines in a sequence such as your selects (between its In and Out if you like).',
-    'Type your own themes and Story finds them and its own in one pass – the AI reads your lines once. Then: How picky per theme, a sequence from your themes in their colours, a narrative cut from one sentence (and a promo with B-roll, captions and a vertical version), Moments, highlights in your string-outs, an interview log with a summary of each interview, a paper edit, and word-timed captions.',
-    'Selects works on any footage: it keeps everything usable as B-roll and leaves out only what’s technically unusable (blurry, far too dark or bright, too shaky). It also works on sequences, sorts selects into bins by type, marks the best with a magenta ★, and saves full-size stills.',
-    'New: Colour – looks and LUTs previewed on your shot, quick grading, automatic camera matching, and a log-footage check.',
-    'New: B-roll – covers the jump cuts in your interviews with your best B-roll, on a copy. And Camera Switch – cuts between interview angles at sentence ends.',
-    'New: Overnight prep (below) – transcripts, themes, moments, the interview log and Selects analysis while you’re away, with a morning report.',
-    'Sound Check fixes the loudness and ducks the music under speech, on a copy. Safe Zones: plain grey guides and letterboxing. AI costs shown before anything runs, with a monthly limit.'
-  ];
-  /** In DaVinci Resolve the Premiere history above doesn't apply (some of it works differently there). */
-  const WHATS_NEW_RESOLVE = [
-    'New in 1.3.6 – Subclip Maker: every clip in a bin becomes a subclip of only the part between its Mark In and Mark Out, so long clips show just that part when you browse. (MC Selects, also new in Premiere, isn’t in Resolve: Resolve doesn’t let add-ons see which camera a multicam cut shows.)',
-    'New in 1.3.5 – Ask › My interviews: ask anything about your interviews and get the clips, grouped, to check and then build, mark or save. Story › Find › Questions finds every full answer to your interview questions. Story reads your interviews once an hour and shares them, so AI costs far less after the first request. Narratives take the client’s notes and offer alternative selects; Find has Select all and a named new timeline; keep clips in the order they were filmed. Three quick clicks on Stop stop at once.',
-    'New in 1.3.4 – Song Splitter can mark each song with a numbered, coloured range marker (talk and applause too). Deliver › Render ranges renders the Songs or your own ranges, only one colour if you like, with an ending such as _v2 on every file name – and you can rename, move, recolour and delete ranges right in the list, which follows the timeline by itself.',
-    'New: JMG Ultra Studio in DaVinci Resolve Studio – the same tools and screens as in Premiere, in Resolve’s words (timelines, the Media Pool, the render queue).',
-    'Works on a copy, as in Premiere: tools that change a timeline make a new one first, and new bins go in a “JMG Ultra Studio” bin.',
-    'Markers can go on the clips themselves: Settings › Markers › Clips (or Both). They show wherever the clip is used.',
-    'A few things work differently in Resolve – the guide lists them (“In DaVinci Resolve Studio”).'
-  ];
-
   /** The guide shipped inside the extension (or the development copy). */
+  /** The installed Resolve plugin's version (its manifest's <Version>), or '' when it isn't installed on this computer. */
+  function resolvePluginVersion() {
+    const path = require('path'), ID = 'com.jmgphotography.ultrastudio';
+    const file = process.platform === 'win32'
+      ? path.join(process.env.PROGRAMDATA || 'C:\\ProgramData', 'Blackmagic Design', 'DaVinci Resolve', 'Support', 'Workflow Integration Plugins', ID, 'manifest.xml')
+      : path.join('/Library/Application Support/Blackmagic Design/DaVinci Resolve/Workflow Integration Plugins', ID, 'manifest.xml');
+    try { const v = (/<Version>\s*([^<\s]+)\s*<\/Version>/.exec(require('fs').readFileSync(file, 'utf8')) || [])[1] || ''; return /^__/.test(v) ? '' : v; } catch (e) { return ''; }
+  }
   function openGuide() {
     const path = require('path'), fs = require('fs'), dir = US.host.extensionDir();
     const f = [path.join(dir, 'docs', 'guide.html'), path.join(dir, 'dev', 'docs', 'Read me first.html')].find(x => fs.existsSync(x));
@@ -105,12 +86,11 @@
       const hero = h('div.hero', h('h2', 'Welcome to JMG Ultra Studio'), ctxLine,
         h('div.row', ui.button('Check my setup', { kind: 'primary', icon: 'check', onClick: () => selfTest() }), ui.button('Guide', { kind: 'ghost', icon: 'info', onClick: openGuide }), ui.button('Activity log', { kind: 'ghost', icon: 'log', onClick: () => US.toggleLog(true) })));
       // once per version: what changed, folded away so it doesn't push the tools down (open it to read)
-      const notes = latestNews(3), fallback = US.app.is('resolve') ? WHATS_NEW_RESOLVE.map(US.keep) : WHATS_NEW;
-      const newsBody = notes.length
-        ? notes.map(n => h('div.news-version', h('div.field-label', US.keep(`New in ${n.version}`)), h('ul.news', n.items.map(x => h('li', US.keep(x))))))
-        : [h('ul.news', fallback.map(x => h('li', x)) /* the Resolve list is in Resolve's words already (it names Premiere on purpose) */)];
-      const newsCount = notes.reduce((k, n) => k + n.items.length, 0) || fallback.length;
-      const news = US.settings.get('seenVersion') === US.version ? h('div') : ui.card(
+      // the news comes only from the shipped whats-new.md (both builds copy it); without it, no card
+      const notes = latestNews(3);
+      const newsBody = notes.map(n => h('div.news-version', h('div.field-label', US.keep(`New in ${n.version}`)), h('ul.news', n.items.map(x => h('li', US.keep(x))))));
+      const newsCount = notes.reduce((k, n) => k + n.items.length, 0);
+      const news = US.settings.get('seenVersion') === US.version || !notes.length ? h('div') : ui.card(
         h('div.news-card', ui.section(`What's new in ${US.version}`, newsBody.concat([h('div.row', ui.button('Read the guide', { small: true, icon: 'info', onClick: openGuide }))]), { open: false, hint: US.plural(newsCount, 'change') }),
           ui.button('Got it', { small: true, kind: 'ghost', title: 'Hide this until the next version', onClick: () => { US.settings.set('seenVersion', US.version); news.remove(); } })));
       const results = h('div');
@@ -304,12 +284,21 @@
             if (!fs.existsSync(path.join(dir, 'WorkflowIntegration.node'))) add('warn', 'Resolve’s connection file isn’t next to the plugin', 'Run the installer again: it copies WorkflowIntegration.node from DaVinci Resolve Studio.');
           }
 
+          if (!resolve) {
+            // the Resolve plugin on this computer too: its version next to Premiere's (nothing said when it isn't installed)
+            const rv = resolvePluginVersion();
+            if (rv) add(rv === US.version ? 'ok' : 'warn', `The Resolve plugin is installed too (${rv})`, rv === US.version ? '' : `Not the same version as this panel (${US.version}) – run the Resolve installer of this version so both match.`);
+          }
+
           step(resolve ? 'Checking the Resolve commands' : 'Checking the Premiere scripts');
           let fns = [];
           try {
             fns = await US.host.call('listFns');
             // per tool, so it's clear which tool can't work yet
             const missing = US.tools.list().filter(d => !US.PAUSED_TOOLS.includes(d.id)).map(d => [d.name, (d.hostFns || []).filter(f => !fns.includes(f))]).filter(([, m]) => m.length);
+            // the panel's own commands (Resolve-only ones only in Resolve)
+            const core = (US.host.coreFns.both || []).concat(resolve ? US.host.coreFns.resolve || [] : []).filter(f => !fns.includes(f));
+            if (core.length) missing.unshift(['The panel itself', core]);
             if (missing.length) add('bad', resolve ? 'Some tools are missing Resolve commands' : 'Some Premiere scripts didn’t load', missing.map(([name, m]) => `${name}: ${m.join(', ')}`).join(' · '));
             else add('ok', `All ${fns.length} Premiere commands loaded`);
           } catch (e) { add('bad', resolve ? 'The Resolve commands didn’t load' : 'Premiere scripts didn’t load', US.errors.explain(e).detail); }
@@ -364,7 +353,7 @@
           }
 
           step('Checking the AI (optional)');
-          if (!US.ai || !US.ai.available()) add('ok', 'No AI key set – that’s fine', 'Everything works without one. A key only adds free-form requests in the Assistant and automatic themes in Story.');
+          if (!US.ai || !US.ai.available()) add('ok', 'No AI key set – that’s fine', 'Everything works without one. A key adds AI to Story, Ask, Producer and translation – text only, unless you allow more for a project.');
           else {
             job.set({ who: 'ai', msg: 'Testing your AI key' });
             try { await US.ai.test(US.ai.provider()); add('ok', `${US.ai.label()} key works`); }

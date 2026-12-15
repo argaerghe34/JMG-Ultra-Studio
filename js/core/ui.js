@@ -70,9 +70,19 @@
   /** Primary action that greys out while any job runs. */
   ui.actionButton = function (label, onClick, opts = {}) {
     const b = ui.button(label, Object.assign({ kind: 'primary', block: true }, opts, { onClick: async () => { if (US.jobs.current) return; await onClick(); } }));
-    const sync = () => { b.disabled = !!US.jobs.current || !!b._forceDisabled; };
-    US.bus.on('jobstart', sync); US.bus.on('jobend', () => setTimeout(sync, 0));
-    b.setEnabled = v => { b._forceDisabled = !v; sync(); };
+    // Redraws throw buttons away, so a button that has left the page drops its bus listeners (they kept the old
+    // DOM alive and ran on every job end). If it is put back later, the first pointer or focus on it listens again.
+    let offs = null, seen = false;
+    const listen = () => { if (!offs) offs = [US.bus.on('jobstart', sync), US.bus.on('jobend', () => setTimeout(sync, 0))]; };
+    const drop = () => { if (offs) { offs.forEach(f => f()); offs = null; } };
+    function sync() {
+      if (b.isConnected) seen = true; else if (seen) { drop(); return; }
+      b.disabled = !!US.jobs.current || !!b._forceDisabled;
+    }
+    listen();
+    const back = () => { if (!offs && b.isConnected) { listen(); sync(); } };
+    b.addEventListener('pointerenter', back); b.addEventListener('focus', back);
+    b.setEnabled = v => { b._forceDisabled = !v; if (!offs && b.isConnected) listen(); sync(); };
     return b;
   };
 
@@ -95,6 +105,8 @@
   ui.toggle = function ({ label, value, onChange, hint }) {
     const input = h('input', { type: 'checkbox', checked: !!value });
     input.addEventListener('change', () => onChange && onChange(input.checked));
+    // Space flips a focused checkbox on its own; Enter does too here, like the panel's buttons
+    input.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); input.click(); } });
     const wrap = h('label.toggle', input, h('span.toggle-track', h('span.toggle-knob')), h('span.toggle-text', h('span', label), hint && h('span.field-hint', hint)));
     wrap.set = v => { input.checked = !!v; }; wrap.get = () => input.checked;
     return wrap;
@@ -238,9 +250,15 @@
     }
     layout(); refreshLists();
     const el = h('div.src-picker', h('div.field-label', label), modes.length > 1 && seg, extra, status);
-    const refreshSoon = US.debounce(() => { if (mode === 'selection' && el.offsetParent) refreshStatus(); }, 400);
-    US.bus.on('context', refreshSoon);
-    new IntersectionObserver(es => { if (es.some(e => e.isIntersecting)) refreshSoon(); }).observe(el);
+    // A picker thrown away by a redraw stops listening the first time it notices it has left the page.
+    let onPage = false, offContext = null, io = null;
+    const refreshSoon = US.debounce(() => {
+      if (el.isConnected) onPage = true;
+      else if (onPage) { if (offContext) offContext(); offContext = null; if (io) io.disconnect(); io = null; return; }
+      if (mode === 'selection' && el.offsetParent) refreshStatus();
+    }, 400);
+    offContext = US.bus.on('context', refreshSoon);
+    if (typeof IntersectionObserver === 'function') { io = new IntersectionObserver(es => { if (es.some(e => e.isIntersecting)) refreshSoon(); }); io.observe(el); }
     return {
       el,
       get: () => ({ mode, binId: binSel.get(), seqId: seqSel.get(), filePath }),

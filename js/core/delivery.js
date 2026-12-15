@@ -9,7 +9,7 @@
    when it has one), how to read it, the language, what it means, and what the transcript had. Speech the transcript
    missed between lines is kept too. Times always come from the transcript, never from the model.
 
-   Per project, all of it a choice (Story › 1 Interviews › Listen to delivery, and Settings › Listen to delivery):
+   Per project, all of it a choice (Story › 1 Interviews › Listen to delivery, and Settings › Listening models for Story):
      off by default;
      on this computer – a listening model run by Ultra Studio's helper (US.models; nothing leaves), in the background
                         when the computer is calm, like US.understand;

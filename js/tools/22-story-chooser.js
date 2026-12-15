@@ -30,11 +30,15 @@
     if (!on() || list.length < 2) { if (bar) bar.remove(); list.forEach(c => c.el.classList.remove('story-folded')); return; }
     const want = wanted && list.some(c => c.id === wanted) ? wanted : picked();
     const pick = want === 'all' || list.some(c => c.id === want) ? want : list[0].id;
+    // the bar is rebuilt only when its cards or the choice change (a redraw mid-click would lose the click)
+    const sig = pick + '|' + list.map(c => c.id + ':' + c.title).join('|');
+    if (bar && bar._sig === sig) { list.forEach(c => c.el.classList.toggle('story-folded', pick !== 'all' && c.id !== pick)); return; }
     if (!bar) {
       bar = h('div.story-chooser', { dataset: { section: 'chooser' } });
       const first = list[0].el;
       pane.insertBefore(bar, first);
     }
+    bar._sig = sig;
     US.clear(bar);
     const choose = id => { wanted = null; US.settings.set('story.buildPick', id); apply(pane); };
     bar.append(h('div.field-label', 'What do you want to make?'),
@@ -48,7 +52,14 @@
     if (!el || watched.has(el) || typeof MutationObserver === 'undefined') return;
     watched.add(el);
     let busy = false;
-    new MutationObserver(() => { if (busy) return; busy = true; try { const p = buildPane(el); if (p) apply(p); } finally { Promise.resolve().then(() => { busy = false; }); } }).observe(el, { childList: true, subtree: true });
+    // only changes in or around the Build pane matter; the rest of Story (search results, progress) is left alone
+    new MutationObserver(recs => {
+      if (busy) return;
+      const p = buildPane(el);
+      if (!p || !recs.some(r => r.target === p || p.contains(r.target) || r.target.contains(p))) return;
+      busy = true;
+      try { apply(p); } finally { Promise.resolve().then(() => { busy = false; }); }
+    }).observe(el, { childList: true, subtree: true });
     const p = buildPane(el); if (p) apply(p);
   }
   US.bus.on('tool-shown', (id, opts, el) => {
@@ -60,5 +71,4 @@
     if (wanted && on()) setTimeout(() => { const pp = buildPane(el), bar = pp && pp.querySelector(':scope > .story-chooser'); if (bar && bar.scrollIntoView && !bar.closest('.hidden')) bar.scrollIntoView({ block: 'start' }); }, 80);
   });
   US.bus.on('settings', k => { if (k === 'story.buildChooser') document.querySelectorAll('.story-pane').forEach(p => { if (p.querySelector(':scope > .card[data-section="build"]')) apply(p); }); });
-  US.storyChooser = { apply, cards };
 })();

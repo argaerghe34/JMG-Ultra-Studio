@@ -109,7 +109,8 @@
         const k = e.lineId + '@' + Math.round(e.start * 10);
         if (seen.has(k)) continue;
         seen.add(k);
-        entries.push(Object.assign(e, { clipKey: t.key, clip: c.name, itemId: c.itemId, speakerKey: t.key + '|' + e.speaker }));
+        // limit: where the clip it's heard in ends on the timeline – a caption for it never runs on over the cut
+        entries.push(Object.assign(e, { clipKey: t.key, clip: c.name, itemId: c.itemId, speakerKey: t.key + '|' + e.speaker, limit: c.end }));
       }
     }
     entries.sort((p, q) => p.start - q.start || p.end - q.end);

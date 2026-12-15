@@ -9,7 +9,9 @@
 const fs = require('fs'), path = require('path'), os = require('os'), cp = require('child_process');
 const S = US.story, V = US.storyVoices, P = US.storyProof;
 T.assert(S && V && P, 'Story, voices and Check the words are loaded');
-const DIR = path.join(os.tmpdir(), 'us-e2e-voices-v2'), BIN = 'Test – Voices';
+// kept in the test project's own (ignored) exports folder: macOS clears the temporary folder, and the clips in the bin
+// would then point at files that are gone
+const DIR = path.join(fs.realpathSync(US.host.extensionDir()), 'dev', 'test-project', 'exports', 'voices'), BIN = 'Test – Voices';
 fs.mkdirSync(DIR, { recursive: true });
 const Q = ['So tell me where you grew up.', 'And what happened after that?', 'How did you get involved with the charity?', 'What would you say to a new volunteer?'];
 const A = {

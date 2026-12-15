@@ -58,7 +58,7 @@
     if (!range.subclip && it.path && US.audio.isPlainWav(it.path)) {
       job && job.set({ who: 'computer', msg: `Reading ${it.name}` });
       const a = await US.audio.readWav(it.path, { targetRate: 16000, onProgress: f => job && job.progress(f * 0.3), check: job && (() => job.check()) });
-      return Object.assign(a, { offset: 0 });
+      return kit.wavRange(a, range);
     }
     const out = path.join(US.fsx.tempDir(), `snd-${US.fsx.hash(it.path + '|' + US.fsx.mediaKey(it.path || '') + '|' + range['in'] + '|' + range.out)}.wav`);
     if (!US.fsx.exists(out) || US.fsx.size(out) < 100) await US.audio.render({ id: it.id, out }, { job, name: it.name });   // in the background (Media Encoder)
@@ -68,6 +68,50 @@
     const whole = range.duration && Math.abs(a.duration - range.duration) < 0.5 && Math.abs(range.out - range['in'] - range.duration) > 0.5;
     const offset = !whole && range['in'] > 0.001 ? range['in'] : 0;
     return Object.assign(a, { offset, partial: !whole && (offset > 0 || range.out < range.duration - 0.05) });
+  };
+
+  /**
+   * A whole WAV read from disk, cut to the clip's In and Out (the same part Premiere would render): {data, sr, duration,
+   * offset: where in the file it starts, partial}. Without In/Out, or one past the end of the file, the whole file.
+   */
+  kit.wavRange = function (a, range) {
+    const lo = Math.max(0, Number(range && range['in']) || 0), out = Number(range && range.out) || 0, hi = out > lo + 0.05 ? Math.min(out, a.duration) : a.duration;
+    if ((lo <= 0.001 && hi >= a.duration - 0.05) || lo >= a.duration - 0.05 || hi - lo < 0.05) return Object.assign(a, { offset: 0 });
+    const data = a.data.subarray(Math.round(lo * a.sr), Math.round(hi * a.sr));
+    return Object.assign(a, { data, duration: data.length / a.sr, offset: lo, partial: true });
+  };
+
+  /**
+   * What a sequence looks like now, as one string: its length and where every clip on every track starts and ends.
+   * Kept with an analysis, so a cut made later can tell the sequence was edited in between (kit.checkSame).
+   */
+  kit.fingerprint = async function (seqId) {
+    const s = await US.host.call('sequenceInfo', { seqId });
+    const tr = (list, k) => (list || []).map((t, i) => `${k}${i + 1}:` + (t.clips || []).map(c => `${(+c.start).toFixed(2)}-${(+c.end).toFixed(2)}`).join(',')).join('|');
+    return `${(+s.duration || 0).toFixed(2)}#${tr(s.video, 'V')}#${tr(s.audio, 'A')}`;
+  };
+  /** Stop before cutting when the sequence changed since fp was taken (the stored times would land in the wrong places). */
+  kit.checkSame = async function (fp, target, again = 'Find the pauses') {
+    if (!fp) return;
+    const now = await kit.fingerprint(target.id).catch(() => fp);
+    if (now !== fp) throw new US.UserError('BAD_INPUT', { title: `“${target.name}” has changed since it was analysed.`, action: `Press “${again}” again, then cut – the old times would land in the wrong places.` });
+  };
+
+  /**
+   * A cut copy whose cutting stopped part-way would look finished in the bin: delete it (it's Ultra Studio's own copy),
+   * or – if that fails – rename it "… – INCOMPLETE". -> the error to throw, saying what happened to the copy.
+   */
+  kit.dropHalfCut = async function (copy, e, done, total) {
+    if (e && e.code === 'CANCELLED') { await US.host.call('deleteSequence', { seqId: copy.id }).catch(() => {}); return e; }
+    const x = US.errors.explain(e);
+    let what;
+    try { await US.host.call('deleteSequence', { seqId: copy.id }); what = `The half-cut copy “${copy.name}” was deleted.`; }
+    catch (e2) {
+      const info = await US.host.call('sequenceInfo', { seqId: copy.id, clips: false }).catch(() => null);
+      const ok = info && info.itemId && await US.host.call('renameItem', { id: info.itemId, name: `${copy.name} – INCOMPLETE` }).then(() => true, () => false);
+      what = ok ? `The copy is named “${copy.name} – INCOMPLETE” – don’t use it.` : `The copy “${copy.name}” is only part cut – delete it.`;
+    }
+    return new US.UserError(x.code || 'HOST_SCRIPT', { title: x.title, action: `${what} ${x.action || ''}`.trim(), detail: `${x.detail || ''}${x.detail ? ' · ' : ''}stopped after ${done} of ${total} cuts` });
   };
 
   /** Jump Premiere to a time: the playhead for sequences, the Source Monitor for clips. */

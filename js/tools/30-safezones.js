@@ -288,7 +288,7 @@
           }
           return { summary: `${total} PNGs saved in Documents › JMG Ultra Studio › Safe zone guides` };
         });
-        require('child_process').exec((US.fsx.isWin ? 'explorer "' : 'open "') + dir + '"');
+        require('child_process').execFile(US.fsx.isWin ? 'explorer' : 'open', [dir], () => {});
       }
 
       const socialPane = h('div.tool-body',

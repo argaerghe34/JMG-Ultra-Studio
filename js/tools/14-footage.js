@@ -16,7 +16,8 @@
   const US = window.US;
   const VERSION = 1;   // bump when what a description holds changes (the cache starts again)
   const clip = (s, n) => { s = String(s == null ? '' : s).replace(/\s+/g, ' ').trim(); return s.length > n ? s.slice(0, n) + '…' : s; };
-  const fmtT = s => { s = Math.max(0, +s || 0); const m = Math.floor(s / 60), ss = Math.round(s - m * 60); return `${m}:${ss < 10 ? '0' : ''}${ss}`; };
+  // whole seconds first, so 59.6 s reads 1:00 (not 0:60)
+  const fmtT = s => { s = Math.round(Math.max(0, +s || 0)); const m = Math.floor(s / 60), ss = s - m * 60; return `${m}:${ss < 10 ? '0' : ''}${ss}`; };
   const IMAGE = /\.(png|jpe?g|tiff?|bmp|gif|webp|heic)$/i;
 
   /* ---------- the optional models for this computer (Settings › AI › Models on this computer) ---------- */

@@ -28,7 +28,8 @@ for (const f of [...jsIn('resolve/host'), ...jsIn('resolve/plugin')]) {
 const bad = ['js', 'css', 'resolve'].flatMap(d => walk(path.join(ROOT, d))).filter(f => /\.(js|css|html|json|xml)$/.test(f)).concat([path.join(ROOT, 'index.html')])
   .filter(f => /[\x00-\x08\x0b\x0c\x0e-\x1f]/.test(fs.readFileSync(f, 'latin1')));
 if (bad.length) die(bad.map(rel).join('\n') + '\nControl characters in the files above – not building.');
-try { node('dev/tests/run.js'); } catch (e) { die('Unit tests failed – not building.\n' + String(e.stdout).split('\n').filter(l => l.includes('✗')).join('\n')); }
+// exit 0 is not enough: the run must also print its "N passed, 0 failed" line (a hung test can't slip through)
+try { const out = node('dev/tests/run.js'); if (!/^\d+ passed, 0 failed$/m.test(out)) throw Object.assign(new Error('no summary'), { stdout: out }); } catch (e) { die('Unit tests failed – not building.\n' + String(e.stdout).split('\n').filter(l => l.includes('✗')).join('\n')); }
 
 /* ---------- the package ---------- */
 fs.rmSync(OUT, { recursive: true, force: true }); fs.rmSync(ZIP, { force: true });

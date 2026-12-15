@@ -1,3 +1,12 @@
+## What's new in 1.3.47.1
+
+**Fixes from the full review of 1.3.47** – about 90 problems put right across every tool, in Premiere and Resolve on Mac and Windows. **Not yet tried in Premiere, Resolve or on Windows**: all 1,032 unit tests pass, but nothing has run in an editor yet.
+- **Privacy:** Ollama "cloud" models no longer count as on this computer; "Nothing leaves this computer" now survives Save As, a rename and opening on the other computer; two open panels no longer undo each other's settings (including the offline switch); Overnight prep keeps to a real spending limit and keeps the screen awake while it runs.
+- **Resolve 21.2:** timelines with a title, a generator or a clip whose Media Pool clip was deleted can be read again (most tools stopped on them); transitions are no longer taken for clips; Ask's In and Out land where you asked and setting one keeps the other; Sound Check can make a louder or quieter copy on Resolve 21.1 and later; Silence Cut cuts in one pass.
+- **Your work:** placing picture-only B-roll no longer damages the sound below it; changing a guide no longer deletes other clips on the Guides track, and hiding guides no longer hides your titles; Replace earlier renders keeps the old file until the new one exists; Story highlights and Song Splitter leave your own adjustment layers alone; a cut that fails or is stopped no longer leaves a finished-looking half-cut copy.
+- **Right results:** marker timecodes are right on 23.976 and 29.97 sequences (and drop-frame); Final Check finds black gaps under adjustment layers and titles; relinking picks the right camera file when names repeat; Beat Cut no longer leaves black gaps and honours In and Out on WAV music; an untranscribed clip is no longer given another file's transcript; cut copies stop if the sequence changed since it was analysed.
+- **Smaller things:** clearer error advice, switches you can reach with the keyboard, the guide and tours cover B-roll finder, Auto Sync, Download, the Premiere MCP and 1.3.44–1.3.47, and the installers refuse to overwrite a development copy.
+
 ## What's new in 1.3.47
 
 **Deliver › Other editors › Move the whole project** (Premiere ↔ Resolve), on Mac and Windows. Moves a whole project to the other editor, with every sequence and your bins, not just one sequence at a time.

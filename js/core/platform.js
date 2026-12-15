@@ -85,10 +85,9 @@
     name: id === 'resolve' ? 'Resolve' : 'Premiere',
     full: id === 'resolve' ? 'DaVinci Resolve Studio' : 'Premiere Pro',
     /** Show a folder in Finder / Explorer. */
-    reveal(p) { require('child_process').exec(process.platform === 'win32' ? `explorer "${p}"` : `open "${p}"`); },
+    reveal(p) { require('child_process').execFile(process.platform === 'win32' ? 'explorer' : 'open', [String(p)], () => {}); },   // no shell: a quote or $ in the path is just a character
     pluginDir: () => path.dirname(decodeURIComponent(location.pathname).replace(/^\/([A-Za-z]:\/)/, '$1'))
   }, id === 'resolve' ? resolve : premiere);
   US.say = say;
   US.keep = keep;
-  US.RESOLVE_WORDS = RESOLVE_WORDS;
 })();

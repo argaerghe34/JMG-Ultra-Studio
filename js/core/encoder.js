@@ -63,7 +63,7 @@
       job.set({ who: 'encoder', msg: opts.keepProgress ? `${label} – starting Media Encoder` : 'Starting Media Encoder (it opens in its own window)' });
       for (const t of tasks) {
         job.check();
-        const id = await queue(t);
+        const id = await queue(t, opts);
         if (!id || id === '0') throw new US.UserError('RENDER_FAILED', { title: 'Media Encoder didn’t accept the job.', action: 'Open Media Encoder once by hand, then try again.', detail: `queue returned ${id} for ${t.out}` });
         t.id = String(id); t.progress = 0; t.done = false; byJob.set(t.id, t);
       }
@@ -74,18 +74,75 @@
       const quiet = (opts.quietMinutes || 20) * 60000;
       while (state.done < tasks.length) {
         await Promise.race([finished, US.sleep(1000)]);
-        if (job.cancelled) throw new US.UserError('CANCELLED', { title: 'Stopped following Media Encoder.', action: 'Renders already queued carry on there; cancel them in Media Encoder if you want them gone.' });
+        if (job.cancelled) {
+          settleReplaced(tasks.filter(t => t.done));
+          const still = tasks.some(t => !t.done && t.replaces);
+          throw new US.UserError('CANCELLED', { title: 'Stopped following Media Encoder.', action: `Renders already queued carry on there; cancel them in Media Encoder if you want them gone.${still ? ' Files they would replace are kept; the new ones finish with “(rendering)” in the name.' : ''}` });
+        }
         if (Date.now() - state.last > quiet) throw new US.UserError('RENDER_FAILED', { title: 'Media Encoder has gone quiet.', action: 'Check its window – it may be waiting for you.', detail: `${state.done}/${tasks.length} done` });
       }
       for (const t of tasks) if (t.ok && !US.fsx.exists(t.out)) { t.ok = false; t.error = 'Media Encoder said it finished, but the file isn’t there'; }
-      return tasks;
+      return settleReplaced(tasks);
     } finally { listeners.delete(onEvent); }
   }
 
-  /** Add one task to the queue (Media Encoder or Resolve's Render Queue). → job id */
-  async function queue(t) {
-    if (!t.overwrite) t.out = unique(t.out);
-    else { try { require('fs').unlinkSync(t.out); } catch (e) { /* not there */ } }
+  /*
+   * Windows' 260-character limit: Node writes longer paths, but Premiere's XML export and import and Media Encoder
+   * generally don't (a OneDrive Documents folder plus a long project and sequence name gets there). Paths we make are
+   * kept under MAX_PATH by shortening our own folder and file names, with a short hash so they stay apart.
+   */
+  const MAX_PATH = 250;
+  const isWin = () => (US.fsx && US.fsx.isWin != null ? !!US.fsx.isWin : process.platform === 'win32');
+  const shortHash = s => { let x = 5381; for (let i = 0; i < s.length; i++) x = ((x * 33) ^ s.charCodeAt(i)) >>> 0; return x.toString(36).padStart(5, '0').slice(-5); };
+  const shorten = (name, len) => (name.length <= len ? name : `${name.slice(0, Math.max(1, len - 7)).trim()} ~${shortHash(name)}`);
+  function noteShort(from, to) { if (from !== to && US.log) US.log('info', 'Shortened a long name for Windows', `${from}\n→ ${to}`, 'deliver'); return to; }
+  /** A file path short enough for Windows (the file name shortened; the folder is left as it is). win: for tests. */
+  function fitPath(file, win = isWin()) {
+    if (!win || String(file).length <= MAX_PATH) return file;
+    const dir = path.dirname(file), ext = path.extname(file), base = path.basename(file, ext), room = MAX_PATH - dir.length - 1 - ext.length;
+    if (room < 8) return file;   // the folder alone is too long: nothing sensible to cut here
+    return noteShort(file, path.join(dir, shorten(base, room) + ext));
+  }
+  /** A folder of ours short enough to leave `keep` characters for what goes inside it (its own name shortened). */
+  function fitDir(dir, keep = 60, win = isWin()) {
+    if (!win || String(dir).length + keep <= MAX_PATH) return dir;
+    const parent = path.dirname(dir), room = MAX_PATH - keep - parent.length - 1;
+    if (room < 8) return dir;
+    return noteShort(dir, path.join(parent, shorten(path.basename(dir), room)));
+  }
+
+  /** "Name.mp4" → "Name (rendering).mp4" (one that isn't there yet). */
+  function renderingName(file) {
+    const ext = path.extname(file);
+    return unique(`${file.slice(0, file.length - ext.length)} (rendering)${ext}`);
+  }
+  /**
+   * Replacing a file: the old one stays until the new one exists. The render goes to "Name (rendering).mp4" and is
+   * renamed over the old file only once it finished; a failed, stopped or never-started render leaves the old file
+   * as it was. Queue only: nothing waits to swap them, so the new file gets a name of its own ("Name (2).mp4").
+   */
+  function settleReplaced(tasks) {
+    const fs = require('fs');
+    for (const t of tasks) {
+      if (!t.replaces) continue;
+      if (t.ok && US.fsx.exists(t.out)) {
+        // Media Encoder may change the extension: keep the one it wrote
+        const ext = path.extname(t.out), base = t.replaces.slice(0, t.replaces.length - path.extname(t.replaces).length), dest = base + ext;
+        try { if (US.fsx.exists(dest)) fs.unlinkSync(dest); fs.renameSync(t.out, dest); t.out = dest; }
+        catch (e) { t.notReplaced = true; US.log('warn', `Couldn’t replace ${path.basename(dest)}`, `The new render is ${t.out}. ${e.message}`, 'deliver'); }
+      } else if (!t.ok && !t.queued) {
+        try { if (US.fsx.exists(t.out)) fs.unlinkSync(t.out); } catch (e) { /* a part-written render: leave it */ }
+      }
+    }
+    return tasks;
+  }
+
+  /** Add one task to the queue (Media Encoder or Resolve's Render Queue). → job id. opts.queueOnly: see settleReplaced. */
+  async function queue(t, opts = {}) {
+    t.out = fitPath(t.out);
+    if (!t.overwrite || !US.fsx.exists(t.out)) { if (!t.overwrite) t.out = unique(t.out); }
+    else if (opts.queueOnly) { t.out = unique(t.out); t.notReplaced = true; }
+    else { t.replaces = t.out; t.out = renderingName(t.out); }
     US.fsx.ensureDir(path.dirname(t.out));
     let id = t.audio
       ? await US.host.call('queueAudioExport', { id: t.itemId, seqId: t.seqId, out: t.out, preset: t.preset, soloAudio: t.soloAudio })
@@ -120,7 +177,7 @@
     try {
       for (const t of tasks) {
         job.check();
-        const id = await queue(t);
+        const id = await queue(t, opts);
         if (!id) throw new US.UserError('RENDER_FAILED', { title: 'Resolve didn’t add the render to its queue.', action: 'Open the Deliver page, check the render settings there, then try again.', detail: `queue returned ${id} for ${t.out}` });
         t.id = String(id); t.progress = 0; t.done = false; byJob.set(t.id, t);
       }
@@ -139,6 +196,7 @@
       await US.sleep(US.encoder.pollMs);
       if (job.cancelled) {
         await stopAll();
+        settleReplaced(tasks.map(t => Object.assign(t, t.done ? {} : { ok: false })));
         throw new US.UserError('CANCELLED', { title: 'Stopped rendering.', action: 'Files that had finished are kept; the rest were taken off Resolve’s Render Queue.' });
       }
       const ids = tasks.filter(t => !t.done).map(t => t.id);
@@ -158,8 +216,8 @@
       }
     }
     for (const t of tasks) if (t.ok && !US.fsx.exists(t.out)) { t.ok = false; t.error = 'Resolve said it finished, but the file isn’t there'; }
-    return tasks;
+    return settleReplaced(tasks);
   }
 
-  US.encoder = { run, unique, queue, pollMs: 1000, presets: () => US.host.call('encoderPresets') };
+  US.encoder = { run, unique, queue, settleReplaced, fitPath, fitDir, MAX_PATH, pollMs: 1000, presets: () => US.host.call('encoderPresets') };
 })();

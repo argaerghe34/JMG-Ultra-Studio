@@ -19,20 +19,28 @@
   const colourOf = w => { const k = String(w || '').toLowerCase().trim(); return k in COLOUR_WORDS ? COLOUR_WORDS[k] : /^\d$/.test(k) && +k < 8 ? +k : null; };
 
   /* ---------- timecodes ---------- */
-  /** "01:02:03:12", "01:02:03;12", "1:02:03", "02:03", "2:03.5", "75s", "75" -> seconds (null if it isn't one). */
-  function parseTime(str, fps = 25) {
+  // Frame counting and drop-frame are US.time's (js/core/time.js): one rule for every timecode in the panel.
+  /** Seconds -> "01:00:00:00" (drop-frame: "01:00:00;00", in Premiere "01;00;00;00") at the sequence's rate. */
+  const secToTC = (sec, fps = 25, drop = false) => US.time.toTC(sec, fps, drop);
+  const tcToSec = (hh, mm, ss, ff, fps, drop) => US.time.tcToSec(hh, mm, ss, ff, fps, drop);
+  /**
+   * "01:02:03:12", "01:02:03;12", "01;02;03;12", "1:02:03", "02:03", "2:03.5", "75s", "75" -> seconds (null if it
+   * isn't one). Full timecodes count frames at fps; ";" (or drop: true) means drop-frame at 29.97 / 59.94.
+   */
+  function parseTime(str, fps = 25, drop = false) {
     const s = String(str || '').trim();
-    let m = /^(\d{1,2}):(\d{2}):(\d{2})[:;.](\d{2})$/.exec(s);
-    if (m) return +m[1] * 3600 + +m[2] * 60 + +m[3] + +m[4] / fps;
+    let m = /^(\d{1,2})([:;])(\d{2})[:;](\d{2})([:;.])(\d{2})$/.exec(s);
+    if (m) return tcToSec(+m[1], +m[3], +m[4], +m[6], fps, drop || m[2] === ';' || m[5] === ';');
+    if ((m = /^(\d{1,2}):(\d{2}):(\d{2})$/.exec(s))) return tcToSec(+m[1], +m[2], +m[3], 0, fps, drop);
     if ((m = /^(\d{1,2}):(\d{2}):(\d{2}(?:\.\d+)?)$/.exec(s))) return +m[1] * 3600 + +m[2] * 60 + +m[3];
     if ((m = /^(\d{1,3}):(\d{2}(?:\.\d+)?)$/.exec(s))) return +m[1] * 60 + +m[2];
     if ((m = /^(\d+(?:\.\d+)?)\s*s(?:ec(?:onds?)?)?$/i.exec(s))) return +m[1];
     if ((m = /^(\d+(?:\.\d+)?)$/.exec(s))) return +m[1];
     return null;
   }
-  const TC_RE = /(\d{1,2}:\d{2}:\d{2}[:;.]\d{2}|\d{1,2}:\d{2}:\d{2}(?:\.\d+)?|\d{1,3}:\d{2}(?:\.\d+)?)/;
+  const TC_RE = /(\d{1,2}[:;]\d{2}[:;]\d{2}[:;.]\d{2}|\d{1,2}:\d{2}:\d{2}(?:\.\d+)?|\d{1,3}:\d{2}(?:\.\d+)?)/;
   /** Seconds -> "00:01:23:12" at the sequence's rate, from its start timecode (zero). */
-  const tc = (t, fps = 25, zero = 0) => (US.time && US.time.toTC ? US.time.toTC(t + zero, fps) : US.fmtDur(t + zero));
+  const tc = (t, fps = 25, zero = 0, drop = false) => secToTC(t + zero, fps, drop);
 
   /* ---------- markers from text ---------- */
   function splitCSV(line, sep) {
@@ -50,7 +58,7 @@
    * every line with a timecode becomes a marker: "01:23 Fix the colour here", "01:23–01:30 Too long", "[red] 2:10 …".
    * Times past the sequence's start timecode (01:00:00:00) are counted from it. -> [{start, end?, name, comment, color}]
    */
-  function fromText(text, { fps = 25, zero = 0, color = 0 } = {}) {
+  function fromText(text, { fps = 25, zero = 0, color = 0, drop = false } = {}) {
     const lines = String(text || '').replace(/\r\n?/g, '\n').split('\n').filter(l => l.trim());
     if (!lines.length) return [];
     const sep = [',', ';', '\t'].find(c => splitCSV(lines[0], c).length > 1 && splitCSV(lines[0], c).some(x => /^(time|timecode|tc|in|start|record in|frame)/i.test(x)));
@@ -60,9 +68,9 @@
       const col = re => head.findIndex(x => re.test(x));
       const ti = col(/^(timecode|time|tc|in|start|record in)/), te = col(/^(out|end|record out)/), tn = col(/^(name|title|marker( name)?)$/), tm = col(/^(comments?|notes?|description|text|feedback)$/), tcl = col(/^colou?r/), tw = col(/^(author|commenter|user|by|from|name of)/);
       for (const l of lines.slice(1)) {
-        const c = splitCSV(l, sep), start = parseTime(c[ti], fps);
+        const c = splitCSV(l, sep), start = parseTime(c[ti], fps, drop);
         if (start == null) continue;
-        const end = te >= 0 ? parseTime(c[te], fps) : null, comment = tm >= 0 ? c[tm] || '' : '';
+        const end = te >= 0 ? parseTime(c[te], fps, drop) : null, comment = tm >= 0 ? c[tm] || '' : '';
         const name = tn >= 0 && c[tn] ? c[tn] : firstSentence(comment);
         out.push({ start, end: end != null && end > start ? end : null, name, comment: [comment !== name ? comment : '', tw >= 0 && c[tw] ? `– ${c[tw]}` : ''].filter(Boolean).join(' '), color: tcl >= 0 && colourOf(c[tcl]) != null ? colourOf(c[tcl]) : color });
       }
@@ -71,10 +79,10 @@
         let l = raw.trim(), col = color;
         const cw = /\[(\w+)\]|\((\w+)\)/.exec(l); if (cw && colourOf(cw[1] || cw[2]) != null) { col = colourOf(cw[1] || cw[2]); l = l.replace(cw[0], ' ').trim(); }
         const m = TC_RE.exec(l); if (!m) continue;
-        const start = parseTime(m[1], fps); if (start == null) continue;
+        const start = parseTime(m[1], fps, drop); if (start == null) continue;
         let rest = l.slice(m.index + m[1].length), end = null;
         const r = /^\s*(?:-|–|—|to)\s*/.exec(rest), m2 = r && TC_RE.exec(rest.slice(r[0].length));
-        if (m2 && m2.index === 0) { end = parseTime(m2[1], fps); rest = rest.slice(r[0].length + m2[1].length); }
+        if (m2 && m2.index === 0) { end = parseTime(m2[1], fps, drop); rest = rest.slice(r[0].length + m2[1].length); }
         const before = l.slice(0, m.index).replace(/^[\s\-–—•*\d.)]*$/, '').trim();
         const words = (before + ' ' + rest).replace(/^[\s\-–—:|,]+/, '').trim();
         const name = firstSentence(words.split(/\s[–—|]\s/)[0]);
@@ -87,11 +95,11 @@
   }
 
   /* ---------- markers out as text ---------- */
-  const lineOf = (m, fps, zero) => `${tc(m.start, fps, zero)}${m.end > m.start + 1e-6 ? ` – ${tc(m.end, fps, zero)}` : ''}\t${COLOURS[m.color] ? COLOURS[m.color].name : ''}\t${m.name || ''}${m.comment ? '\t' + m.comment.replace(/\s+/g, ' ') : ''}`;
-  function toText(markers, { fps = 25, zero = 0 } = {}) { return markers.map(m => lineOf(m, fps, zero)).join('\n') + '\n'; }
-  function toCSV(markers, { fps = 25, zero = 0 } = {}) {
+  const lineOf = (m, fps, zero, drop) => `${tc(m.start, fps, zero, drop)}${m.end > m.start + 1e-6 ? ` – ${tc(m.end, fps, zero, drop)}` : ''}\t${COLOURS[m.color] ? COLOURS[m.color].name : ''}\t${m.name || ''}${m.comment ? '\t' + m.comment.replace(/\s+/g, ' ') : ''}`;
+  function toText(markers, { fps = 25, zero = 0, drop = false } = {}) { return markers.map(m => lineOf(m, fps, zero, drop)).join('\n') + '\n'; }
+  function toCSV(markers, { fps = 25, zero = 0, drop = false } = {}) {
     const q = v => (/[",\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : String(v));
-    return ['In,Out,Duration,Colour,Name,Comment'].concat(markers.map(m => [tc(m.start, fps, zero), m.end > m.start ? tc(m.end, fps, zero) : '', m.end > m.start ? (m.end - m.start).toFixed(2) : '', COLOURS[m.color] ? COLOURS[m.color].name : '', m.name || '', m.comment || ''].map(q).join(','))).join('\r\n') + '\r\n';
+    return ['In,Out,Duration,Colour,Name,Comment'].concat(markers.map(m => [tc(m.start, fps, zero, drop), m.end > m.start ? tc(m.end, fps, zero, drop) : '', m.end > m.start ? (m.end - m.start).toFixed(2) : '', COLOURS[m.color] ? COLOURS[m.color].name : '', m.name || '', m.comment || ''].map(q).join(','))).join('\r\n') + '\r\n';
   }
   /** YouTube chapters: the first at 0:00, at least 10 s apart (closer ones are skipped). */
   function toChapters(markers) {
@@ -176,8 +184,8 @@
     return markers.filter(m => (!colours || colours.has(m.color)) && (!q || `${m.name} ${m.comment}`.toLowerCase().includes(q)));
   }
   /** New names from a pattern: {n} number, {name} the old name, {tc} its timecode. */
-  function rename(markers, pattern, { fps = 25, zero = 0, from = 1 } = {}) {
-    return markers.map((m, i) => ({ guid: m.guid, name: String(pattern).replace(/\{n\}/g, String(from + i)).replace(/\{name\}/g, m.name || '').replace(/\{tc\}/g, tc(m.start, fps, zero)).trim() }));
+  function rename(markers, pattern, { fps = 25, zero = 0, from = 1, drop = false } = {}) {
+    return markers.map((m, i) => ({ guid: m.guid, name: String(pattern).replace(/\{n\}/g, String(from + i)).replace(/\{name\}/g, m.name || '').replace(/\{tc\}/g, tc(m.start, fps, zero, drop)).trim() }));
   }
 
   /* ---------- the marker pad: big buttons that each make one kind of marker ---------- */
@@ -255,7 +263,7 @@
       }
       markers = markers.concat(clipMarkersInSequence(Object.assign({ frame: 1 / fps }, info), byItem).map(m => Object.assign(m, { owner: seqId }))).sort((a, b) => a.start - b.start);
     }
-    return { kind: 'sequence', id: seqId, name: info.name, fps, zero: timing.zero || 0, frame: info.frame || 1 / fps, duration: info.duration, info, markers };
+    return { kind: 'sequence', id: seqId, name: info.name, fps, zero: timing.zero || 0, drop: timing.drop != null ? !!timing.drop : !!info.drop, frame: info.frame || 1 / fps, duration: info.duration, info, markers };
   }
   /** The clips selected in the Project panel / Media Pool, each with its markers. */
   async function readClips() {
@@ -306,7 +314,7 @@
       else { await US.refreshContext(); const at = US.ctx.sequence && US.ctx.sequence.playhead; if (at == null) throw new US.UserError('NOTHING_FOUND', { title: 'Couldn’t read where the playhead is.' }); ms = [{ start: at, end: null, name: p.name || 'Marker', comment: '', color: p.color }]; }
       if (!ms.length) return { summary: 'No markers to add.' };
       await US.host.call('addSequenceMarkers', { seqId: s.id, markers: ms });
-      return { summary: `${US.plural(ms.length, 'marker')} added to “${s.name}”${p.where === 'playhead' ? ` at ${tc(ms[0].start, src.fps, src.zero)}` : ''}.` };
+      return { summary: `${US.plural(ms.length, 'marker')} added to “${s.name}”${p.where === 'playhead' ? ` at ${tc(ms[0].start, src.fps, src.zero, src.drop)}` : ''}.` };
     }
   });
   US.actions.register({
@@ -377,7 +385,7 @@
         return h('div.marker-row' + (ticked.has(m.guid) ? '.on' : ''),
           h('input', { type: 'checkbox', checked: ticked.has(m.guid), onchange: e => { if (e.target.checked) ticked.add(m.guid); else ticked.delete(m.guid); drawBulk(); } }),
           swatch(m.color, c => ch({ color: c })),
-          h('button.btn.small.ghost.marker-tc', { title: src.kind === 'sequence' ? 'Move the playhead here' : 'Show in the Source Monitor', onclick: () => jump(m) }, tc(m.start, src.fps, src.zero) + (m.end > m.start + 1e-6 ? ` · ${US.fmtDur(m.end - m.start, true)}` : '')),
+          h('button.btn.small.ghost.marker-tc', { title: src.kind === 'sequence' ? 'Move the playhead here' : 'Show in the Source Monitor', onclick: () => jump(m) }, tc(m.start, src.fps, src.zero, src.drop) + (m.end > m.start + 1e-6 ? ` · ${US.fmtDur(m.end - m.start, true)}` : '')),
           h('div.grow.marker-texts', m.clip ? h('div.field-hint', m.clip) : null,
             m.itemId ? h('div.field-hint.marker-on-clip', { title: 'A marker on the source clip: it shows in every sequence that uses this part of the clip, and moves with the clip' }, `On the clip “${m.onClip}”${m.uses > 1 ? ` · shows ${m.uses} times here` : ''}`) : null, name, comment),
           h('button.icon-btn', { title: m.itemId ? 'Delete this marker from the clip (it goes from every sequence that uses the clip)' : 'Delete this marker', onclick: () => run('Deleting the marker', () => after(remove(src, [m]))) }, US.icon('close', 14)));
@@ -455,7 +463,7 @@
         await read(); return { summary: `${US.plural(ms.length, 'marker')} added${what ? ' ' + what : ''}${onClips ? ` · ${onClips === ms.length ? 'on the clips' : `${onClips} on the clips`}` : ''}` };
       };
       const needSeq = () => { if (!src || src.kind !== 'sequence') throw new US.UserError('BAD_INPUT', { title: 'This adds to the open sequence.', action: 'Choose “The open sequence” at the top.' }); };
-      const hereBtn = ui.button('At the playhead', { small: true, icon: 'plus', onClick: () => run('Adding a marker', async () => { needSeq(); await US.refreshContext(); const at = US.ctx.sequence && US.ctx.sequence.playhead; if (at == null) throw new US.UserError('NOTHING_FOUND', { title: 'Couldn’t read where the playhead is.' }); return addTo([{ start: at, end: null, name: nameIn.value.trim() || 'Marker', comment: '', color: addColour.c }], `at ${tc(at, src.fps, src.zero)}`); }) });
+      const hereBtn = ui.button('At the playhead', { small: true, icon: 'plus', onClick: () => run('Adding a marker', async () => { needSeq(); await US.refreshContext(); const at = US.ctx.sequence && US.ctx.sequence.playhead; if (at == null) throw new US.UserError('NOTHING_FOUND', { title: 'Couldn’t read where the playhead is.' }); return addTo([{ start: at, end: null, name: nameIn.value.trim() || 'Marker', comment: '', color: addColour.c }], `at ${tc(at, src.fps, src.zero, src.drop)}`); }) });
       const everyIn = ui.input({ value: US.settings.get('markers.every', '30'), placeholder: 'Seconds' }); everyIn.classList.add('marker-every');
       const everyBtn = ui.button('Every … seconds', { small: true, onClick: () => run('Adding markers', async () => { needSeq(); US.settings.set('markers.every', everyIn.value); const s = parseTime(everyIn.value, src.fps); if (!s) throw new US.UserError('BAD_INPUT', { title: 'Say how often – e.g. 30 or 1:00.' }); return addTo(every(s, { to: src.duration, name: nameIn.value.trim() || 'Marker', color: addColour.c })); }) });
       const tracks = () => (src && src.kind === 'sequence' ? (src.info.video || []).map(t => ({ value: 'v' + t.index, label: `V${t.index + 1}${t.name ? ' ' + t.name : ''} (${(t.clips || []).length})` })).concat((src.info.audio || []).map(t => ({ value: 'a' + t.index, label: `A${t.index + 1} (${(t.clips || []).length})` }))) : []);
@@ -616,5 +624,5 @@
     }
   });
 
-  US.markerKit = { PAD_DEFAULTS, LENGTHS, WHERES, PLACE, press, endFields, clipMarkersInSequence, moveFields, markerAt, clipAt, describePad, COLOURS, colourOf, parseTime, fromText, toText, toCSV, toChapters, every, atClips, clipMarkersOnTimeline, duplicates, filter, rename, readSequence, update };
+  US.markerKit = { secToTC, PAD_DEFAULTS, LENGTHS, WHERES, PLACE, press, endFields, clipMarkersInSequence, moveFields, markerAt, clipAt, describePad, COLOURS, colourOf, parseTime, fromText, toText, toCSV, toChapters, every, atClips, clipMarkersOnTimeline, duplicates, filter, rename, readSequence, update };
 })();

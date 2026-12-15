@@ -1,5 +1,7 @@
 # Ultra Studio for DaVinci Resolve or Final Cut Pro – notes for later (26 Oct 2026)
 
+> Historical: notes from 26 Oct 2026. Since then the Resolve version ships (`dev/RESOLVE.md`) and Deliver › Other editors exchanges timelines with Final Cut Pro and others (`dev/docs/research-nle-exchange.md`).
+
 Not started; kept for when the user wants to decide.
 
 **What moves across.** About half the code doesn't depend on Premiere: transcripts, themes, How picky, the narrative,

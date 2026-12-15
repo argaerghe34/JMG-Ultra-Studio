@@ -56,7 +56,17 @@
   }
 
   let pending = null;
+  // The stand-in's file is deleted only once the swap has taken the stand-in out of the project. If it landed somewhere
+  // the swap doesn't look (the Project panel, another sequence), deleting it would leave an offline clip behind, so it
+  // stays; stand-ins older than a day are cleared from the drag folder at the next drag.
   function tidy(p) { try { require('fs').unlinkSync(p.file); } catch (e) { /* already gone */ } }
+  function clearOld(dir) {
+    const fs = require('fs'), path = require('path'), day = Date.now() - 864e5;
+    try { for (const f of fs.readdirSync(dir)) { const fp = path.join(dir, f); try { if (/\.wav$/i.test(f) && fs.statSync(fp).mtimeMs < day) fs.unlinkSync(fp); } catch (e) { /* in use */ } } } catch (e) { /* no folder */ }
+  }
+  function notPlaced(p) {
+    US.ui.toast({ type: 'warn', title: 'The line wasn’t placed.', text: `Drop it on a track of the open sequence. If a silent “${p.name}” clip landed in the Project panel or another sequence, delete it.`, timeout: 8000 });
+  }
 
   /**
    * Start a drag from a row. pieces: what it carries (spans()); itemsFor(pieces) -> Promise<[{id, in, out, label?}]>
@@ -68,11 +78,12 @@
     const fs = require('fs'), path = require('path'), os = require('os');
     const dir = path.join(os.tmpdir(), 'JMG Ultra Studio', 'drag');
     try { fs.mkdirSync(dir, { recursive: true }); } catch (er) { /* exists */ }
+    clearOld(dir);
     const safe = String(name).replace(/[\\/:*?"<>|\u0000-\u001f]/g, '-').slice(0, 60).trim() || 'Ultra Studio line';
     const file = path.join(dir, `${safe} ${Date.now().toString(36)}.wav`);
     fs.writeFileSync(file, wav(seconds(pieces)));
-    if (pending) { clearTimeout(pending.timer); tidy(pending); }
-    const p = pending = { file, clips: itemsFor(pieces), timer: null, tries: 0 };
+    if (pending) clearTimeout(pending.timer);   // its file stays: it may already be in the project
+    const p = pending = { file, name: path.basename(file, '.wav'), clips: itemsFor(pieces), timer: null, tries: 0 };
     p.clips.catch(() => {});
     if (US.app.is('resolve')) {
       // a real file drag from Electron; the page gets no dragend, so watch for the drop straight away
@@ -99,9 +110,9 @@
           US.ui.toast({ type: 'ok', title: `${US.plural(clips.length, 'line')} placed at ${US.fmtDur(r.start)}`, text: 'Video and audio, cut to the line’s In and Out.', timeout: 3000 });
           return;
         }
-      } catch (err) { pending = null; tidy(p); US.ui.showError(err); return; }
+      } catch (err) { pending = null; US.ui.showError(err); return; }
       if (p.tries < times) p.timer = setTimeout(look, 750);
-      else if (pending === p) { pending = null; tidy(p); }
+      else if (pending === p) { pending = null; notPlaced(p); }
     };
     p.timer = setTimeout(look, 500);
   }

@@ -125,8 +125,10 @@ input.slider::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; heig
 input.slider:focus { outline: none; }
 input.slider:focus::-webkit-slider-thumb { box-shadow: 0 0 0 4px var(--accent-soft); }
 
-.toggle { display: flex; gap: 9px; align-items: flex-start; cursor: pointer; }
-.toggle input { display: none; }
+.toggle { display: flex; gap: 9px; align-items: flex-start; cursor: pointer; position: relative; }
+/* hidden from sight but not from Tab or screen readers: Space flips it, Enter too (ui.toggle) */
+.toggle input { position: absolute; left: 0; top: 0; width: 1px; height: 1px; margin: 0; opacity: 0; pointer-events: none; }
+.toggle input:focus-visible + .toggle-track { box-shadow: 0 0 0 2px var(--accent-hi); }
 .toggle-track { width: 28px; height: 16px; border-radius: 16px; background: var(--surface-3); position: relative; flex: none; margin-top: 1px; transition: background .15s; }
 .toggle-knob { position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%; background: var(--text-2); transition: transform .15s, background .15s; }
 .toggle input:checked + .toggle-track { background: var(--accent); }

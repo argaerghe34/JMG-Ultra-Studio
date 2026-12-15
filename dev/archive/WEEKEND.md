@@ -1,5 +1,7 @@
 # Weekend plan (Fri 23 Oct 2026, 5pm → Mon 26 Oct, morning)
 
+> Historical: the plan and log of 23 Oct–2 Nov 2026, kept for the record. How the code works now: `dev/CONVENTIONS.md`; what changed since: `dev/docs/whats-new.md`.
+
 Jacob is away from the Mac from 5pm Friday until Monday morning. Goal: a better, fully tested JMG Ultra Studio
 installed and working in Premiere by **Monday 07:30**, plus a short "What's new" note for him.
 
@@ -457,8 +459,8 @@ S8. **Colour tab** – Jacob, Fri evening: "add a colour tab. It should provide 
   confirmed his project was saved. Found in Premiere and fixed: frames taken at 160×90 (previews need 320×180).
   Measured: identity table exact (0); film look vs Premiere 0.00; SpeedLooks Blue Cold 4.1/255 (its slight
   softening isn't a colour). Full e2e 33/33 first time; unit 216; monday.sh green (89 commands), Premiere closed,
-  shared settings intact (Any footage, Smooth moves count). Vision model research: dev/VISION-MODELS.md.
-- Tue 27 Oct – 1.3.1, Story travels with the project (dev/PLAN-STORY-SYNC.md; Jacob uses one drive on both
+  shared settings intact (Any footage, Smooth moves count). Vision model research: dev/archive/VISION-MODELS.md.
+- Tue 27 Oct – 1.3.1, Story travels with the project (dev/archive/PLAN-STORY-SYNC.md; Jacob uses one drive on both
   computers). Story also writes "<project> – Story.json" in a "JMG Ultra Studio" folder next to the .prproj (3 s
   after the last change, and when the panel hides/closes or the project changes); the copy in Application Support
   stays. Which copy opens: the one that changed since this computer last synced (id kept in the project store);

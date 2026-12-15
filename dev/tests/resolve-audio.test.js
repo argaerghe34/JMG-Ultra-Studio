@@ -21,12 +21,32 @@ test('lockedTracksWithClips: locked tracks that hold clips, as V1 / A1', async (
   await assert.rejects(S.run('lockedTracksWithClips', { seqId: 'nope' }), e => e.code === 'NOT_FOUND');
 });
 
-test('soundGain / soundDuck: a plain “can’t” with the step to take in Resolve, and nothing changed', async () => {
+test('soundGain: every clip’s volume on the tracks that play changed through AudioVolume (Resolve 21.1+), capped at +30 dB; soundDuck: a plain “can’t”', async () => {
   const S = withTimeline();
-  const before = JSON.stringify(S.tl._a.flat().map(i => i._props));
-  await assert.rejects(S.run('soundGain', { seqId: S.seqId, db: 3.5 }), e => e.code === 'HOST_SCRIPT' && /clip volume/.test(e.title) && /Normalize Audio Levels/.test(e.action) && /3\.5 dB/.test(e.action));
-  await assert.rejects(S.run('soundDuck', { seqId: S.seqId, clips: [], db: 12 }), e => e.code === 'HOST_SCRIPT' && /clip volume/.test(e.title) && /Fairlight/.test(e.action));
-  assert.strictEqual(JSON.stringify(S.tl._a.flat().map(i => i._props)), before);
+  S.tl.AddTrack('audio');
+  const music = S.F.addMedia(path.join(S.dir, 'M.wav'), { frames: 500, type: 'Audio', audioCh: 2 });
+  S.F.pool.AppendToTimeline([{ mediaPoolItem: music, startFrame: 0, endFrame: 100, trackIndex: 2, mediaType: 2, recordFrame: S.tl._start }]);
+  S.F.addTransition(S.tl, { type: 'audio', track: 1, at: 0, len: 10, name: 'Cross Fade 0 dB' });   // not a clip
+  const [dia] = S.tl.GetItemListInTrack('audio', 1).filter(i => !i._transition), [mus] = S.tl.GetItemListInTrack('audio', 2);
+  dia._props.AudioVolume = 28;
+  let r = await S.run('soundGain', { seqId: S.seqId, db: 3.5 });
+  assert.deepStrictEqual(r, { clips: 2, capped: 1, keyframed: 0 });
+  assert.deepStrictEqual([dia.GetProperty('AudioVolume'), mus.GetProperty('AudioVolume')], [30, 3.5]);
+  assert.ok(!S.F.log.some(l => l[0] === 'transition touched'), 'transitions are left alone');
+  // a track switched off is left as it is (Premiere: a muted track)
+  S.tl.SetTrackEnable('audio', 2, false);
+  r = await S.run('soundGain', { seqId: S.seqId, db: -6 });
+  assert.deepStrictEqual([r.clips, dia.GetProperty('AudioVolume'), mus.GetProperty('AudioVolume')], [1, 24, 3.5]);
+  await assert.rejects(S.run('soundDuck', { seqId: S.seqId, clips: [], db: 12 }), e => e.code === 'HOST_SCRIPT' && /keyframe clip volume/.test(e.title) && /Fairlight/.test(e.action));
+});
+
+test('soundGain on Resolve 20 (no AudioVolume): a plain “can’t” with the step to take in Resolve, and nothing changed', async () => {
+  const S = setup({ legacy: true });
+  const file = path.join(S.dir, 'I001.mp4'); fs.writeFileSync(file, 'x');
+  const clip = S.F.addMedia(file, { frames: 500 }), tl = S.F.addTimeline('Cut', [{ item: clip, in: 0, out: 250 }]);
+  const before = JSON.stringify(tl._a.flat().map(i => i._props));
+  await assert.rejects(S.run('soundGain', { seqId: tl.GetUniqueId(), db: 3.5 }), e => e.code === 'HOST_SCRIPT' && /clip volume/.test(e.title) && /21\.1/.test(e.action) && /Normalize Audio Levels/.test(e.action) && /3\.5 dB/.test(e.action));
+  assert.strictEqual(JSON.stringify(tl._a.flat().map(i => i._props)), before);
 });
 
 test('Sound Check in Resolve: measured from Resolve’s 48 kHz stereo render, with Resolve’s own steps to fix it', async () => {
@@ -42,17 +62,42 @@ test('Sound Check in Resolve: measured from Resolve’s 48 kHz stereo render, wi
     const quiet = r.issues.find(i => /Too quiet/.test(i.title));
     assert.ok(quiet && /Normalize Audio Levels/.test(quiet.action), JSON.stringify(r.issues));
     assert.ok(!r.issues.some(i => /Essential Sound|Mix track|Loudness Normalisation|Measured in mono/.test(i.title + i.action)), 'no Premiere-only advice');
-    // the louder copy: said plainly before any copy is made
-    await assert.rejects(US.soundCheck.fixLoudness(r, job), e => e.code === 'HOST_SCRIPT' && /clip volume/.test(e.title) && /Normalize Audio Levels/.test(e.action) && /-14 LUFS/.test(e.action));
-    assert.ok(!env.calls.some(c => c[0] === 'cloneSequence' || c[0] === 'soundGain'));
-    // the Assistant's “fix the loudness” measures and says what to do instead of failing
-    const keepCtx = { project: US.ctx.project, sequence: US.ctx.sequence };
-    US.ctx.project = { name: 'Test' }; US.ctx.sequence = { id: S.seqId, name: 'Cut', duration: 6, fps: 25 };
+    // Resolve 20 (no clip volume by script): the louder copy is said plainly before any copy is made
+    const keepCtx = { project: US.ctx.project, sequence: US.ctx.sequence, app: US.ctx.app };
+    US.ctx.app = '20.3.1.6';
     try {
+      assert.strictEqual(US.soundCheck.canGain(), false);
+      await assert.rejects(US.soundCheck.fixLoudness(r, job), e => e.code === 'HOST_SCRIPT' && /clip volume/.test(e.title) && /21\.1/.test(e.title) && /Normalize Audio Levels/.test(e.action) && /-14 LUFS/.test(e.action));
+      assert.ok(!env.calls.some(c => c[0] === 'cloneSequence' || c[0] === 'soundGain'));
+      // the Assistant's “fix the loudness” measures and says what to do instead of failing
+      US.ctx.project = { name: 'Test' }; US.ctx.sequence = { id: S.seqId, name: 'Cut', duration: 6, fps: 25 };
       const x = await US.actions.get('sound.fix').run({ target: 'social' }, fakeJob());
-      assert.ok(/LUFS \(target -14\) – Resolve doesn’t let add-ons change clip volume yet\. Select all the clips/.test(x.summary), x.summary);
+      assert.ok(/LUFS \(target -14\) – Resolve 20 doesn’t let add-ons change clip volume \(21\.1 and later do\)\. Select all the clips/.test(x.summary), x.summary);
+      // Resolve 21.1 and later (and a version not known): the copy is made through soundGain, as in Premiere
+      for (const v of ['21.1.0.3', '21.2.0.6', '22.0', '']) { US.ctx.app = v; assert.strictEqual(US.soundCheck.canGain(), true, v); }
     } finally { Object.assign(US.ctx, keepCtx); }
+
   } finally { env.restore(); }
+});
+
+test('Sound Check in Resolve 21.1+: the louder copy is made through soundGain, as in Premiere, with Resolve’s +30 dB clip limit', async () => {
+  const S = withTimeline();
+  S.F.wavSeconds = 6; S.F.wavTone = { amp: 0.02, freq: 1000 };
+  const gains = [];
+  const env = asResolve(US, S.host, {
+    cloneSequence: a => ({ id: S.seqId, name: a.name }),
+    soundGain: a => { gains.push(a); return { clips: 2, capped: 1, keyframed: 0 }; },
+    openSequence: () => true
+  });
+  const keep = US.ctx.app;
+  US.ctx.app = '21.2.0.6';
+  try {
+    const job = fakeJob();
+    const r = await US.soundCheck.check({ kind: 'sequence', id: S.seqId, name: 'Cut', duration: 6, fps: 25 }, 'social', job);
+    const x = await US.soundCheck.fixLoudness(r, job);
+    assert.strictEqual(gains.length, 1); assert.ok(gains[0].db > 0, JSON.stringify(gains));
+    assert.ok(/Resolve’s \+30 dB clip limit/.test(x.summary) && !/Premiere/.test(x.summary), x.summary);
+  } finally { US.ctx.app = keep; env.restore(); }
 });
 
 test('Sound Check in Resolve: a 24-bit render (Resolve ignoring the bit depth asked for) measures the same', async () => {

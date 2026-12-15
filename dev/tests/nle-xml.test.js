@@ -237,3 +237,14 @@ test('nle-xml: sniff – what a file is from its name or first lines', () => {
   assert.strictEqual(N.sniff('notes.txt', 'hello'), '');
   assert.throws(() => N.read('<html/>', 'xmeml'), /Not an FCP 7 XML/);
 });
+
+test('nle-xml: relink – cameras reuse file names: the file in the matching folders, or listed, never the first one found', () => {
+  assert.deepStrictEqual(N.pickFile('/Volumes/SSD/Day 2/B001/C0001.MP4', ['/Footage/Day 1/A001/C0001.MP4', '/Footage/Day 2/B001/C0001.MP4']), { file: '/Footage/Day 2/B001/C0001.MP4' });
+  assert.deepStrictEqual(N.pickFile('C:\\Cards\\A001\\C0001.MP4', ['/F/B001/C0001.MP4', '/F/A001/C0001.MP4']), { file: '/F/A001/C0001.MP4' }, 'Windows paths too, whatever the case');
+  assert.deepStrictEqual(N.pickFile('/Volumes/CardA/C0001.MP4', ['/F/A001/C0001.MP4', '/F/B001/C0001.MP4']), { file: null, ambiguous: true });
+  assert.deepStrictEqual(N.pickFile('/x/C0001.MP4', ['/F/C0001.MP4']), { file: '/F/C0001.MP4' }, 'only one: that one');
+  const tl = { media: { m1: { name: 'C0001.MP4', path: '/Volumes/CardA/A001/C0001.MP4' }, m2: { name: 'C0001.MP4', path: '/Volumes/CardB/B001/C0001.MP4' }, m3: { name: 'GX010001.MP4', path: '/G/GX010001.MP4' } } };
+  const r = N.relink(tl, () => false, ['/F/A001/C0001.MP4', '/F/B001/C0001.MP4', '/F/1/GX010001.MP4', '/F/2/GX010001.MP4']);
+  assert.strictEqual(tl.media.m1.path, '/F/A001/C0001.MP4'); assert.strictEqual(tl.media.m2.path, '/F/B001/C0001.MP4');
+  assert.strictEqual(r.found, 2); assert.strictEqual(r.missing.length, 1); assert.ok(/^GX010001\.MP4 \(more than one file/.test(r.missing[0]));
+});

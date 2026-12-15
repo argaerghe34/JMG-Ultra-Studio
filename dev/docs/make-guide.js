@@ -10,8 +10,26 @@ for (const f of ['tools-cut.md', 'tools-find.md', 'tools-finish.md', 'tools-stor
 }
 // the rail's order (js/core/app.js US.PLACES, 19 Nov 2026): Story, Edit, Deliver, Advanced, Ask – then the tools in development
 const ORDER = [[null, ['Story']], ['Story', ['Story wiki', 'Word cloud']], ['Edit', ['Quick effects', 'Markers', 'Safe Zones', 'Silence Cut', 'Beat Cut', 'Producer']],
-  ['Deliver', ['Final Check', 'Deliver']], ['Advanced', ['Selects', 'Subclip Maker', 'Timeline Footage', 'Export from Bin', 'MC Selects', 'Take Sets', 'Podcast', 'mVFX']], ['Ask', ['Assistant']],
+  ['Deliver', ['Final Check', 'Deliver']], ['Advanced', ['Selects', 'Subclip Maker', 'Timeline Footage', 'Export from Bin', 'MC Selects', 'Take Sets', 'Podcast', 'mVFX', 'B-roll finder', 'Auto Sync', 'Download']], ['Ask', ['Assistant']],
   ['Advanced › In development', ['Colour', 'Camera Switch', 'B-roll', 'Sound Check', 'Song Splitter', 'Memory Box']]];
+// every tool in Advanced (js/core/app.js US.ADVANCED_TOOLS, plus the ones a tool file adds itself) must be in ORDER
+const advancedNames = (function () {
+  const root = path.join(dir, '..', '..'), toolsDir = path.join(root, 'js', 'tools');
+  const app = fs.readFileSync(path.join(root, 'js', 'core', 'app.js'), 'utf8');
+  const ids = new Set(((/US\.ADVANCED_TOOLS = \[([^\]]*)\]/.exec(app) || [])[1] || '').match(/[\w-]+/g) || []);
+  const names = {};
+  for (const f of fs.readdirSync(toolsDir).filter(f => f.endsWith('.js'))) {
+    const src = fs.readFileSync(path.join(toolsDir, f), 'utf8');
+    let m; const re = /US\.tools\.register\(\{\s*id: '([\w-]+)', name: '([^']+)'/g;
+    while ((m = re.exec(src))) names[m[1]] = m[2];
+    const add = /ADVANCED_TOOLS\.includes\('([\w-]+)'\)\)/g;
+    while ((m = add.exec(src))) ids.add(m[1]);
+  }
+  return Array.from(ids).map(id => names[id] || id);
+})();
+const inAdvanced = (ORDER.find(([g]) => g === 'Advanced') || [null, []])[1];
+const notInGuide = advancedNames.filter(n => !inAdvanced.includes(n));
+if (notInGuide.length) throw new Error('Advanced has tools the guide leaves out (add a ### section in a tools-*.md and put it in ORDER): ' + notInGuide.join(', '));
 const tools = ORDER.map(([group, names]) => (group ? `**${group}**\n\n` : '') + names.map(n => { if (!sections[n]) throw new Error('No guide section for ' + n); return sections[n]; }).join('\n\n')).join('\n\n');
 md = md.replace('{{TOOLS}}', tools);
 const aiCosts = fs.existsSync(path.join(dir, 'ai-costs.md')) ? fs.readFileSync(path.join(dir, 'ai-costs.md'), 'utf8') : '';
@@ -76,5 +94,9 @@ footer { color:var(--muted); font-size:13px; text-align:center; padding:20px; }
 <main>${out.join('\n')}</main>
 <footer>JMG Ultra Studio ${version} · works offline · your footage stays on your computer unless you choose otherwise</footer>
 </body></html>`;
-fs.writeFileSync(path.join(dir, 'Read me first.html'), html);
-console.log('Wrote', path.join(dir, 'Read me first.html'), html.length, 'bytes');
+// --check: build it and report, without writing the page (dev/tests/guide-sections.test.js)
+if (process.argv.includes('--check')) console.log('OK', html.length, 'bytes');
+else {
+  fs.writeFileSync(path.join(dir, 'Read me first.html'), html);
+  console.log('Wrote', path.join(dir, 'Read me first.html'), html.length, 'bytes');
+}

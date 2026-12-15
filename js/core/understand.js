@@ -604,26 +604,30 @@
   function kick() { if (started) schedule(3000); }
   /**
    * Do everything that's waiting, as a job (Run now, Overnight prep). heavy: the editor's app may render sound that
-   * can't be read otherwise. -> {summary, done, failed, skipped, usd}
+   * can't be read otherwise. limitUsd (Overnight prep): stop before the cloud would go over it – Claude at its price,
+   * Gemini at Google's paid rate – judged by what the clips so far cost. -> {summary, done, failed, skipped, usd, stopped}
    */
-  async function runAll(job, { heavy = true, items = null, force = false } = {}) {
+  async function runAll(job, { heavy = true, items = null, force = false, limitUsd = null } = {}) {
     const P = plan();
     if (P.route === 'off') throw new US.UserError('NOTHING_FOUND', { title: 'Seeing and hearing is off for this project.', action: 'Switch it on in Settings › Vision & listening models.' });
     if (!items) { if (!Q.listed || Q.project !== curProject()) await listProject(); items = Q.items; }
     if (!items.length) throw new US.UserError('NOTHING_FOUND', { title: 'There’s no footage in this project yet.' });
     const todo = force ? items.slice() : items.filter(it => { const r = peek(it.path), n = needs(r, P); if (heavy && r && r.listening && r.listening.waiting) n.listening = true; return anyNeed(n); });
-    const out = { done: 0, failed: 0, skipped: 0, usd: 0, paidUsd: 0, already: items.length - todo.length };
-    let firstError = null;
+    const out = { done: 0, failed: 0, skipped: 0, usd: 0, paidUsd: 0, already: items.length - todo.length, stopped: '' };
+    const limit = limitUsd != null && isFinite(+limitUsd) ? Math.max(0, +limitUsd) : null;
+    let firstError = null, most = 0;   // the most one clip has cost so far
     Q.running = true;
     try {
       for (let i = 0; i < todo.length; i++) {
         job.check();
+        const spent = out.usd + out.paidUsd;
+        if (limit != null && P.route === 'cloud' && (limit <= 0 || spent + most > limit + 1e-9)) { out.stopped = 'limit'; break; }
         job.progress(i / todo.length, `${i + 1} of ${todo.length}: ${todo[i].name}`);
         Q.last = todo[i].name;
         try {
           if (heavy) { const r = peek(todo[i].path); if (r && r.listening && r.listening.waiting) { const c = Object.assign({}, r); delete c.listening; mem.set(keyOf(todo[i].path), c); try { US.cache.set('understand', keyOf(todo[i].path), c); } catch (e) { /* memory */ } } }
           const r = await analyse(todo[i], { job, heavy, force });
-          out.usd += r.usd; out.paidUsd += r.paidUsd; if (r.skipped) out.skipped++; out.done++;
+          out.usd += r.usd; out.paidUsd += r.paidUsd; most = Math.max(most, (r.usd || 0) + (r.paidUsd || 0)); if (r.skipped) out.skipped++; out.done++;
         } catch (e) {
           if (e instanceof US.UserError && e.code === 'CANCELLED') throw e;
           out.failed++; firstError = firstError || e;
@@ -631,12 +635,13 @@
         }
       }
     } finally { Q.running = false; Q.failed = 0; US.bus.emit('understand', status()); }
-    if (!out.done && firstError) throw firstError;
+    if (!out.done && !out.stopped && firstError) throw firstError;
     const bits = [`${US.plural(out.done, 'clip')} looked at and listened to`];
     if (P.vision.kind === 'none') bits[0] = `${US.plural(out.done, 'clip')} listened to (no vision model yet)`;
     if (out.already) bits.push(`${out.already} already done`);
     if (out.skipped) bits.push(`${out.skipped} only partly (couldn’t be read)`);
     if (out.failed) bits.push(`${out.failed} didn’t work`);
+    if (out.stopped === 'limit') bits.push(`stopped before the limit of ${US.ai.fmtUSD(limit)} – the rest waits`);
     if (out.paidUsd > 0.004) bits.push(`about ${US.ai.fmtUSD(out.paidUsd)} at Google’s paid rate (nothing within the free allowance)`); else if (out.usd > 0.004) bits.push(`about ${US.ai.fmtUSD(out.usd)}`);
     return Object.assign(out, { summary: bits.join(' · ') });
   }

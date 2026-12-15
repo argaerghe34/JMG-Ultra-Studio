@@ -907,21 +907,34 @@
     let cursor = 0, how = '', layers = 0, oneHalf = 0;
     const missing = new Set();
     const total = plan.clips.length;
-    for (let i = 0; i < total;) {
-      job.check();
-      // up to 6 lines at a time, all from the sequence or all from their clips
-      const fromSeq = !!plan.clips[i].range;
-      let j = i; while (j < total && j - i < 6 && !!plan.clips[j].range === fromSeq) j++;
-      const chunk = plan.clips.slice(i, j);
-      const g = groups[chunk[0].group];
-      job.progress(i / total * 0.85, `Placing line ${i + 1} of ${total}${g && g.name ? ' · ' + g.name : ''}${fromSeq ? ' with everything in the sequence' : ''}`);
-      const r = fromSeq
-        ? await US.host.call('storyPlaceFromSequence', { seqId: seq.id, srcSeqId: src.id, cursor, ranges: chunk.map(c => c.range), layersBin: `${binBase()}/Layers` })
-        : await US.host.call('storyPlace', { seqId: seq.id, cursor, method: look.method, binPath: `${binBase()}/Story clips – ${seq.name}`, clips: chunk.map(c => ({ id: c.id, in: c.in, out: c.out, label: c.label, name: c.name })) });
-      if (fromSeq) { how = r.how; layers += r.layers || 0; oneHalf += r.oneHalf || 0; (r.missing || []).forEach(n => missing.add(n)); }
-      chunk.forEach((c, k) => { c.placed = r.placed[k]; });
-      cursor = r.cursor;
-      i = j;
+    try {
+      for (let i = 0; i < total;) {
+        job.check();
+        // up to 6 lines at a time, all from the sequence or all from their clips
+        const fromSeq = !!plan.clips[i].range;
+        let j = i; while (j < total && j - i < 6 && !!plan.clips[j].range === fromSeq) j++;
+        const chunk = plan.clips.slice(i, j);
+        const g = groups[chunk[0].group];
+        job.progress(i / total * 0.85, `Placing line ${i + 1} of ${total}${g && g.name ? ' · ' + g.name : ''}${fromSeq ? ' with everything in the sequence' : ''}`);
+        const r = fromSeq
+          ? await US.host.call('storyPlaceFromSequence', { seqId: seq.id, srcSeqId: src.id, cursor, ranges: chunk.map(c => c.range), layersBin: `${binBase()}/Layers` })
+          : await US.host.call('storyPlace', { seqId: seq.id, cursor, method: look.method, binPath: `${binBase()}/Story clips – ${seq.name}`, clips: chunk.map(c => ({ id: c.id, in: c.in, out: c.out, label: c.label, name: c.name })) });
+        if (fromSeq) { how = r.how; layers += r.layers || 0; oneHalf += r.oneHalf || 0; (r.missing || []).forEach(n => missing.add(n)); }
+        chunk.forEach((c, k) => { c.placed = r.placed[k]; });
+        cursor = r.cursor;
+        i = j;
+      }
+    } catch (e) {
+      // stopped or failed while placing: an empty new sequence goes again; a part-filled one stays, known to Story
+      const got = plan.clips.filter(c => c.placed);
+      if (!got.length) { try { await US.host.call('deleteSequence', { seqId: seq.id }); } catch (er) { /* leave it */ } }
+      else {
+        state.builds = (state.builds || []).filter(b => b.seqId !== seq.id).concat([{ seqId: seq.id, name: seq.name, lineIds: got.map(c => c.lineId), at: Date.now(), incomplete: true }]).slice(-30);
+        saveNow();
+        job.log(`“${seq.name}” stopped after ${US.plural(got.length, 'line')} of ${total}; the part-built sequence is kept in the bin`);
+        US.ui.toast({ type: 'warn', title: `“${seq.name}” is only part built`, text: `${US.plural(got.length, 'line')} of ${total} went in before it stopped. It’s kept in the bin – delete it or build again.`, timeout: 12000 });
+      }
+      throw e;
     }
     if (src) {
       const n = plan.clips.filter(c => c.range).length;
@@ -963,8 +976,11 @@
     await US.host.call('openSequence', { seqId: seq.id });
     job.progress(1);
     if (notes.length) US.ui.toast({ type: 'info', title: 'Built – one thing to know', text: notes.join(' '), timeout: 15000 });
-    const skipped = plan.skipped + (total - placedN);
-    return { seq, notes, fitted, seconds: cursor, placed: placedN, summary: `Built “${seq.name}” · ${US.plural(placedN, 'line')} · ${US.fmtDur(cursor)}${target > 0 ? ` (target ${US.fmtDur(target)}${fitted && fitted.short ? ' – shorter: there aren’t enough lines' : ''})` : ''}${skipped ? ` (${skipped} skipped: clip not in project)` : ''}` };
+    // two different reasons, counted apart: no clip in the project for the line, or the editor placed nothing for it
+    const unplaced = plan.clips.filter(c => !c.placed);
+    if (unplaced.length) job.log(`${US.plural(unplaced.length, 'line')} couldn’t be placed`, unplaced.map(c => c.name).join('\n'));
+    const why = [plan.skipped ? `${plan.skipped} skipped: clip not in project` : '', unplaced.length ? `${unplaced.length} couldn’t be placed – the activity log lists them` : ''].filter(Boolean).join('; ');
+    return { seq, notes, fitted, seconds: cursor, placed: placedN, unplaced: unplaced.map(c => c.name), summary: `Built “${seq.name}” · ${US.plural(placedN, 'line')} · ${US.fmtDur(cursor)}${target > 0 ? ` (target ${US.fmtDur(target)}${fitted && fitted.short ? ' – shorter: there aren’t enough lines' : ''})` : ''}${why ? ` (${why})` : ''}` };
   }
 
   /** A bin of subclips per theme, best first, in the theme's colour (strongest lines in the highlight colour, starred). */
@@ -1010,11 +1026,33 @@
 
   /* ================= timeline transcript ================= */
   const TL = () => US.storyTimeline, EX = () => US.storyExport;
-  /** transcript for a timeline clip: same media file, else same file name */
-  function transcriptLookup() {
-    const byPath = new Map(), byBase = new Map();
-    for (const t of state.transcripts) { if (t.path) byPath.set(US.pathKey(t.path), t); byBase.set(US.basename(t.path || t.name).toLowerCase(), t); }
-    return c => (c.path && byPath.get(US.pathKey(c.path))) || byBase.get(US.basename(c.path || c.name || '').toLowerCase()) || null;
+  /**
+   * Transcript for a timeline clip: the same project item, else the same media file, else the same file name – but a
+   * name alone only counts when it's the one transcript with that name and that transcript's own file isn't on this
+   * computer (moved or relinked media). Cameras restart names on every card (C0001.MP4), so a transcript whose own
+   * file is still there belongs to that file, not to another recording with the same name.
+   */
+  function transcriptLookup(list = state.transcripts) {
+    const byItem = new Map(), byPath = new Map(), byBase = new Map(), there = new Map();
+    for (const t of list) {
+      if (t.itemId) byItem.set(String(t.itemId), t);
+      if (t.path) byPath.set(US.pathKey(t.path), t);
+      const b = US.basename(t.path || t.name || '').toLowerCase();
+      if (b) byBase.set(b, (byBase.get(b) || []).concat([t]));
+    }
+    const exists = p => {
+      if (!p) return false;
+      if (!there.has(p)) { let ok = false; try { ok = require('fs').existsSync(p); } catch (e) { ok = false; } there.set(p, ok); }
+      return there.get(p);
+    };
+    return c => {
+      const hit = (c.itemId && byItem.get(String(c.itemId))) || (c.path && byPath.get(US.pathKey(c.path)));
+      if (hit) return hit;
+      const same = byBase.get(US.basename(c.path || c.name || '').toLowerCase()) || [];
+      if (same.length !== 1) return null;
+      const t = same[0];
+      return t.path && c.path && exists(t.path) ? null : t;
+    };
   }
   /** Read a sequence and work out who says what. tracks: 'auto' or audio track indexes. */
   async function timelineTranscript(job, { seqId, tracks = 'auto', info = null }) {
@@ -1338,6 +1376,8 @@
     done.push(`“${seq.name}”`);
     if (o.broll) {
       stage();
+      // the B-roll engine is Story's own (22-story-broll.js); say so plainly if this copy hasn't got it
+      if (!US.broll || typeof US.broll.cover !== 'function') throw new US.UserError('BAD_INPUT', { title: `“${seq.name}” is built, but the B-roll step isn’t in this copy of Ultra Studio.`, action: 'Make the promo again with B-roll set to none, or reinstall Ultra Studio.', detail: 'US.broll.cover (js/tools/22-story-broll.js) is missing' });
       // jump cuts (and cuts back to someone) first; a short promo of different people has few, so then every 6 s
       let r = null;
       for (const mode of ['cuts', 'every']) {
@@ -1500,11 +1540,12 @@
     const prev = state.highlights[seqId] || {};
     job.set({ who: 'premiere', msg: `Highlighting ${US.plural(sections.length, 'selected line')}` });
     job.progress(0.4);
-    const r = await US.host.call('storyHighlights', { seqId, trackName: 'Selects', trackIndex: prev.track, binPath: binBase(), create: US.settings.get('story.makeLabelClips', true), sections: sections.map(x => ({ name: x.name, start: x.start, end: x.end, label: x.label })) });
+    // prev.placed: where our highlight clips went last time – only those are replaced, never the editor's own layers
+    const r = await US.host.call('storyHighlights', { seqId, trackName: 'Selects', trackIndex: prev.track, prev: prev.placed || [], binPath: binBase(), create: US.settings.get('story.makeLabelClips', true), sections: sections.map(x => ({ name: x.name, start: x.start, end: x.end, label: x.label })) });
     if (prev.markerGuids && prev.markerGuids.length) { try { await US.host.call('removeSequenceMarkers', { seqId, guids: prev.markerGuids }); } catch (e) { /* already gone */ } }
     let guids = [];
     if (markers && !RES) guids = await US.host.call('addSequenceMarkers', Object.assign({ seqId, markers: sections.map(x => ({ start: x.start, end: x.end, name: x.name, color: x.label != null ? LABEL_TO_MARKER[x.label] : 2 })) }, where ? { where } : {}));
-    state.highlights[seqId] = { track: r.track, markerGuids: guids || [], at: Date.now(), count: r.placed };
+    state.highlights[seqId] = { track: r.track, markerGuids: guids || [], at: Date.now(), count: r.placed, placed: sections.map(x => ({ start: Math.round(x.start * 1000) / 1000, end: Math.round(x.end * 1000) / 1000 })) };
     saveNow();
     if (r.kind === 'transparent') US.ui.toast({ type: 'info', title: 'Highlighted – one thing to know', text: 'No adjustment layer in this project – used invisible label clips instead. Add one with File › New › Adjustment Layer and Ultra Studio will use it.', timeout: 15000 });
     if (r.log && r.log.length) job.log('Highlight notes', r.log.join('\n'));
@@ -1515,7 +1556,7 @@
     await ready(); loadState();
     const prev = (state.highlights || {})[seqId] || {};
     job && job.set({ who: 'premiere', msg: 'Removing the highlights' });
-    const r = await US.host.call('storyRemoveHighlights', { seqId, trackName: 'Selects', trackIndex: prev.track });
+    const r = await US.host.call('storyRemoveHighlights', { seqId, trackName: 'Selects', trackIndex: prev.track, prev: prev.placed || [] });
     if (prev.markerGuids && prev.markerGuids.length) { try { await US.host.call('removeSequenceMarkers', { seqId, guids: prev.markerGuids }); } catch (e) { /* already gone */ } }
     if (state.highlights) delete state.highlights[seqId];
     saveNow();
@@ -1524,7 +1565,7 @@
 
   /* ================= narrative from a brief (S2) ================= */
   const N = () => US.storyNarrative, MO = () => US.storyMoments, B = () => US.storyBoard;
-  const fmtSecs = s => (s < 120 ? `${Math.round(s)} s` : s % 60 ? `${Math.floor(s / 60)} min ${Math.round(s % 60)} s` : `${s / 60} min`);
+  const fmtSecs = s => { s = Math.round(s); return s < 120 ? `${s} s` : s % 60 ? `${Math.floor(s / 60)} min ${s % 60} s` : `${s / 60} min`; };   // rounded first: never “2 min 60 s”
   /**
    * The lines a narrative is made from: your selects (themes as chosen by How picky, board cards) plus lines on the topic
    * that aren't selected yet (Find more, also as chosen by How picky). Interviewer lines and lines too long for the
@@ -2022,6 +2063,9 @@
     const prev = askId ? state.asks.find(x => x.id === askId) : null;
     const ts = scopeTranscripts(await linesInScope(job));
     if (!ts.length) throw new US.UserError('NOTHING_FOUND', { title: 'There are no lines to read.', action: 'Choose what to work on in Story › 1 Interviews.' });
+    // a follow-up replays the earlier answers part by part, so it must read the same interviews as the ask did
+    const scopeSig = ts.map(t => t.key).join('|');
+    if (prev && prev.scopeSig && prev.scopeSig !== scopeSig) throw new US.UserError('BAD_INPUT', { title: `Story is working on other interviews than when you asked this${prev.scope ? ` (then: ${prev.scope})` : ''}.`, action: 'Choose the same interviews in Story › 1 Interviews to follow it up, or ask it afresh.' });
     // the first message is always the transcripts + the original request, so a follow-up reads it from the cache
     // “what haven’t I used yet?”: the open sequence is the cut – its lines are named to the AI and left out of the answer
     const round = { text: request }, wantCut = A().asksUnused(request);
@@ -2054,7 +2098,7 @@
     if (cut && rounds.some(x => x.notes)) result.groups = A().withoutCut(result.groups, askIdx(), cut.heard);
     result.groups.forEach((g, i) => { g.label = THEME_PALETTE[i % THEME_PALETTE.length]; });
     const ask = prev || { id: US.uid('ask'), request, at: Date.now() };
-    Object.assign(ask, { rounds, result, scope: scopeLabel(), by: US.ai.label(), updated: Date.now(), missing: SAI().missingNote(missing) });
+    Object.assign(ask, { rounds, result, scope: scopeLabel(), scopeSig, by: US.ai.label(), updated: Date.now(), missing: SAI().missingNote(missing) });
     if (cut) ask.cut = cutOf(ask, cut); else delete ask.cut;
     state.asks = [ask].concat(state.asks.filter(x => x !== ask)).slice(0, 20);
     saveNow();
@@ -2104,8 +2148,19 @@
   /** A new sequence from an answer: its groups in order, each clip whole, each group in its colour, a marker on each clip. */
   async function buildAsk(job, { askId, name, lead = false }) {
     const a = askById(askId);
-    const groups = a.result.groups.map(g => {
-      const G = { name: g.name, label: g.label, lineIds: [], trims: {}, lineMarks: {}, pinned: new Set(), ideas: [] };
+    const groups = askGroups(a, { lead });
+    if (!groups.length) throw new US.UserError('NOTHING_FOUND', { title: 'This answer has no clips to build.', action: 'Ask for clips, or follow up with “show me the clips”.' });
+    const L = lookOptions();
+    return buildSequence(job, { name: name || `Ask – ${A().title(a.request)}`, groups, look: Object.assign({}, L, { strong: Object.assign({}, L.strong, { first: false, highlight: false }) }) });
+  }
+  /**
+   * An answer's groups for buildSequence: each clip keyed by its first line (the lead, when it's on) with the clip's
+   * range as the trim. anyVoice: the AI chose whole thoughts, and a clip keyed by the interviewer's question (the lead)
+   * must not be dropped as “an interviewer line” by the soundbite rules – that would lose the whole clip.
+   */
+  function askGroups(a, { lead = false } = {}) {
+    return a.result.groups.map(g => {
+      const G = { name: g.name, label: g.label, lineIds: [], trims: {}, lineMarks: {}, pinned: new Set(), ideas: [], anyVoice: true };
       for (const s of askSpans(g, { lead })) {
         if (G.trims[s.lineId]) continue;
         G.lineIds.push(s.lineId); G.trims[s.lineId] = { start: s.start, end: s.end };
@@ -2113,9 +2168,6 @@
       }
       return G;
     }).filter(g => g.lineIds.length);
-    if (!groups.length) throw new US.UserError('NOTHING_FOUND', { title: 'This answer has no clips to build.', action: 'Ask for clips, or follow up with “show me the clips”.' });
-    const L = lookOptions();
-    return buildSequence(job, { name: name || `Ask – ${A().title(a.request)}`, groups, look: Object.assign({}, L, { strong: Object.assign({}, L.strong, { first: false, highlight: false }) }) });
   }
   /** Range markers on a sequence where the answer's clips are heard (your string-out), in each group's colour. */
   async function markAsk(job, { askId, seqId }) {
@@ -2746,7 +2798,11 @@
   US.tools.register({
     id: 'story', name: 'Story', short: 'Story', icon: 'story', group: 'cut', order: 22,
     blurb: 'Step by step from your interviews to a cut: themes, specific lines and moments, a sequence or a narrative, and documents to share.',
-    hostFns: ['storyClips', 'storyCue', 'storyProjectFile', 'storyTiming', 'storyPlace', 'storyPlaceFromSequence', 'storyMulticamsIn', 'storyDropSwap', 'storyThemeLayers', 'storyCaptions'].concat(RES ? ['storyTranscribe', 'storySources', 'storyReadTranscript', 'storyMakeMulticam'] : []),
+    // every command Story's files call (dev/tests/story-hostfns.test.js keeps this list whole), and the promo's B-roll
+    // step (US.broll.cover in 22-story-broll.js: brollPlace, binList, cloneSequence), so Check my setup sees them all
+    hostFns: ['storyClips', 'storyCue', 'storyProjectFile', 'storyTiming', 'storyPlace', 'storyPlaceFromSequence', 'storyPlaceAtPlayhead', 'storySourceRange', 'storyHighlights', 'storyRemoveHighlights', 'storySequenceTiming', 'storyMulticamsIn', 'storyDropSwap', 'storyThemeLayers', 'storyCaptions',
+      'sequenceInfo', 'newSequence', 'openSequence', 'deleteSequence', 'listSequences', 'listBins', 'selectionList', 'itemsInfo', 'createSubclips', 'addSequenceMarkers', 'removeSequenceMarkers', 'setPlayhead', 'fitToSize', 'autoReframe', 'editRead', 'editApply',
+      'brollPlace', 'binList', 'cloneSequence'].concat(RES ? ['storyTranscribe', 'storySources', 'storyReadTranscript', 'storyMakeMulticam'] : []),
     create() {
       const v = ui.toolView({
         icon: 'story', title: 'Story', blurb: 'From your interviews to a cut, step by step: themes, the lines you need, a sequence or narrative, and documents to share.',
@@ -4748,13 +4804,13 @@
     themeMatches, themeMatchesAI, findAllThemes, ownThemeNames: () => ownThemeNames(), splitThemes, scopeOf: () => scopeOf(), scopeLines: () => scopeLines(), refreshScope: job => refreshScope(job),
     /** The stretches of an interview's recording the chosen sequence uses ([[from, to]…] in source seconds; [] = not in it), or null when Story isn't working on a sequence. */
     scopeParts: key => { const s = scopeOf(); return s.kind === 'sequence' ? ((s.parts || {})[key] || []) : null; }, scopeLabel: () => scopeLabel(), setScope, inOutOf, addCustomTheme, addLinesToTheme, removeLineFromTheme, wallGroups, LABEL_TO_MARKER, THEME_PALETTE,
-    timelineTranscript, exportTimeline, exportBoard, interviewLog, summarise, openFile, summaryPlan, summarySig, namesFor, nameSpeakersAI, speakerRequests, tlParagraphs, refreshCustomTheme: (...a) => refreshCustomTheme(...a),
+    timelineTranscript, transcriptLookup, exportTimeline, exportBoard, interviewLog, summarise, openFile, summaryPlan, summarySig, namesFor, nameSpeakersAI, speakerRequests, tlParagraphs, refreshCustomTheme: (...a) => refreshCustomTheme(...a),
     PICKY_LEVELS, pickyFor, passLevel, pickLines, effectiveLines, describePicky, relevanceOf, findMore, selectedIds, newThemeFrom, usedInSequence,
     selectionMap, highlightStringOut, removeHighlights, guessStringOut, narrativeAlternates: (...a) => narrativeAlternates(...a),
     narrativePool, makeNarrative, narrativeColumn, narrativeGroups, buildNarrative, makePromo, latestNarrative: id => latestNarrative(id), trimOf,
     readsFor, setReads, readsPlan, rankCandidates,
     findMoments, momentsPlan, pickMoments, addMomentsToBoard, momentsTheme, buildMoments, themeGroups, BOARD, markMoments, removeMomentMarkers,
-    askInterviews, askCut, askLeaveOut, askSpans, buildAsk, markAsk, removeAskMarkers, askThemes, askText, askCard: (...a) => askCard(...a), asks: () => (loadState(), state.asks || []),
+    askInterviews, askCut, askLeaveOut, askSpans, askGroups, buildAsk, markAsk, removeAskMarkers, askThemes, askText, askCard: (...a) => askCard(...a), asks: () => (loadState(), state.asks || []),
     findAnswers, buildAnswers, answerSpans, scopeTranscripts: (...a) => scopeTranscripts(...a), contextInfo: () => contextInfo(), contextLine: () => contextLine(),
     /** for Pro View (22-story-lines.js): Find’s own search, placing and its options */
     search: (q, o) => searchLines(q, scopeLines(), Object.assign({ limit: 200 }, o)), placeAtEnd: (lines, o) => placeAtEnd(lines, o),

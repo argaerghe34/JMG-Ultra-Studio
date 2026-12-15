@@ -19,6 +19,9 @@
   /** a bin name as a path part (both editors' ensureBin split on "/") */
   const binPart = s => String(s || '').replace(/[\\/]+/g, '-').trim() || 'Bin';
   const baseName = p => String(p || '').split(/[\\/]/).pop();
+  // Windows path limit (js/core/encoder.js), when the encoder module is loaded
+  const fitPath = p => (US.encoder && US.encoder.fitPath ? US.encoder.fitPath(p) : p), fitDir = (d, keep) => (US.encoder && US.encoder.fitDir ? US.encoder.fitDir(d, keep) : d);
+  const freeDir = d => { if (!US.fsx.exists(d)) return d; for (let i = 2; i < 1000; i++) if (!US.fsx.exists(`${d} (${i})`)) return `${d} (${i})`; return d; };
   // the top level of the project: both editors' ensureBin read a blank path part as nothing, so ' ' is the root
   // (an empty binPath would mean their default bin)
   const ROOT_BIN = ' ';
@@ -57,15 +60,16 @@
    */
   function planMedia(clips, exists, listing, binPathOf) {
     const byName = new Map();
-    for (const f of listing || []) { const k = baseName(f).toLowerCase(); if (!byName.has(k)) byName.set(k, f); }
+    for (const f of listing || []) { const k = baseName(f).toLowerCase(); if (!byName.has(k)) byName.set(k, []); byName.get(k).push(f); }
     const groups = new Map(), missing = [], seen = new Set();
     let found = 0;
     for (const c of clips) {
       let p = c.path;
       if (!p || !exists(p)) {
-        const alt = byName.get(baseName(p).toLowerCase());
-        if (!alt) { missing.push(c.name || baseName(p)); continue; }
-        p = alt; found++;
+        // several files of that name (cameras reuse C0001.MP4 on every card): the one in the matching folders, never a guess
+        const pick = N().pickFile(p, byName.get(baseName(p).toLowerCase()));
+        if (!pick.file) { const n = c.name || baseName(p); missing.push(pick.ambiguous ? N().sameName(n) : n); continue; }
+        p = pick.file; found++;
       }
       const bp = binPathOf(c.bin), key = bp + '\n' + p;
       if (seen.has(key)) continue;
@@ -82,15 +86,17 @@
     job.set({ who: 'premiere', msg: 'Reading the project' }).progress(0.02, 'Reading the project');
     const tree = await US.host.call('projectTree', {});
     const seqItems = (tree.items || []).filter(i => i.kind === 'sequence' && i.seqId);
-    if (!seqItems.length && !(tree.items || []).some(i => i.kind === 'clip')) throw new US.UserError('NOTHING_FOUND', { title: 'This project has no clips or sequences to move.' });
-    const dir = US.fsx.ensureDir(o.folder || path.join(US.fsx.exportsDir(), 'Exports', `${safeName(tree.name)} – whole project ${new Date().toISOString().slice(0, 10)}`));
+    if (!seqItems.length && !(tree.items || []).some(i => i.kind === 'clip')) throw new US.UserError('NOTHING_FOUND', { title: 'This project has no clips or sequences to move.', action: 'Import footage or make a sequence first.' });
+    // a second save the same day goes in a folder of its own, so the first one's files are never replaced
+    const dir = US.fsx.ensureDir(o.folder || fitDir(freeDir(path.join(US.fsx.exportsDir(), 'Exports', `${safeName(tree.name)} – whole project ${new Date().toISOString().slice(0, 10)}`)), 100));
     const sdir = US.fsx.ensureDir(path.join(dir, 'Sequences'));
     const used = new Set(), sequences = [];
+    let timedOut = null;
     for (let i = 0; i < seqItems.length; i++) {
       const it = seqItems[i];
       job.check();
       job.set({ who: 'premiere' }).progress(0.05 + 0.9 * i / seqItems.length, `Sequence ${i + 1} of ${seqItems.length}: ${it.name}`);
-      const file = uniqueFile(it.name, used), p = path.join(sdir, file);
+      const p = fitPath(path.join(sdir, uniqueFile(it.name, used))), file = path.basename(p);   // Windows: Premiere's XML export fails past ~260 characters
       try {
         const r = await US.host.call('nleExport', { seqId: it.seqId, path: p });
         let tl;
@@ -108,6 +114,13 @@
           lost: N().lostLines(tl).concat(M().translationLines(r.report).map(l => 'Premiere: ' + l)) });
       } catch (e) {
         if (e && e.code === 'CANCELLED') throw e;
+        if (e && e.code === 'HOST_TIMEOUT') {
+          // the editor stopped answering (a locked screen does this): stop here rather than wait 10 minutes for each of the rest (AI11)
+          timedOut = it.name;
+          sequences.push({ name: it.name, bin: it.bin, error: 'took too long – the editor stopped answering' });
+          for (const rest of seqItems.slice(i + 1)) sequences.push({ name: rest.name, bin: rest.bin, error: 'not tried – an earlier sequence took too long' });
+          break;
+        }
         sequences.push({ name: it.name, bin: it.bin, error: String(e && (e.title || e.message) || e) });
       }
     }
@@ -119,9 +132,10 @@
       'Without JMG Ultra Studio: import the .xml files in Sequences one by one (Resolve: File › Import › Timeline; Premiere: File › Import). The bins aren’t rebuilt that way.', ''
     ].join('\n'));
     const failed = sequences.filter(s => s.error), ok = sequences.length - failed.length;
-    return { dir, name: man.name, bins: man.bins.length, clips: man.clips.length, sequences: ok, failed, other: man.other,
+    const stopped = timedOut ? ` Saving “${timedOut}” took too long, so the rest weren’t tried – a locked screen can cause this (Premiere pauses): unlock it, close any dialog in Premiere, then save again.` : '';
+    return { dir, name: man.name, bins: man.bins.length, clips: man.clips.length, sequences: ok, failed, other: man.other, timedOut,
       lost: [...new Set(sequences.flatMap(s => (s.lost || []).map(l => `${s.name}: ${l}`)))],
-      summary: `Saved ${US.plural(ok, 'sequence')}, ${US.plural(man.bins.length, 'bin')} and ${US.plural(man.clips.length, 'clip')}${failed.length ? `; ${US.plural(failed.length, 'sequence')} couldn’t be saved` : ''}` };
+      summary: `Saved ${US.plural(ok, 'sequence')}, ${US.plural(man.bins.length, 'bin')} and ${US.plural(man.clips.length, 'clip')}${failed.length ? `; ${US.plural(failed.length, 'sequence')} couldn’t be saved` : ''}.${stopped}` };
   }
 
   /**
@@ -209,7 +223,7 @@
     match: t => (/(rebuild|import|bring in|open).*(whole|entire|saved).*project|project.*from (premiere|resolve)/i.test(t) ? { _score: 3 } : null),
     async run(p, job) {
       let folder = p.folder;
-      if (!folder) { folder = US.app.pickFiles({ folder: true, title: 'Choose the saved project folder' })[0]; if (!folder) throw new US.UserError('BAD_INPUT', { title: 'No folder chosen.' }); }
+      if (!folder) { folder = US.app.pickFiles({ folder: true, title: 'Choose the saved project folder' })[0]; if (!folder) throw new US.UserError('BAD_INPUT', { title: 'No folder chosen.', action: 'Press the button again and choose one.' }); }
       return projectIn({ folder, mediaFolder: p.mediaFolder, intoBin: p.intoBin !== false }, job);
     }
   });
@@ -219,7 +233,7 @@
     const other = inResolve() ? 'Premiere Pro' : 'DaVinci Resolve', wrap = h('div');
     const o = Object.assign({ intoBin: true }, US.settings.get('deliver.project', {}));
     const out = h('div');
-    const openFolder = d => d && require('child_process').exec((US.fsx.isWin ? 'explorer "' : 'open "') + d + '"');
+    const openFolder = d => d && require('child_process').execFile(US.fsx.isWin ? 'explorer' : 'open', [d], () => {});   // no shell: names with $ or ` stay names
     const problems = (title, lines, hint) => (lines.length ? ui.section(title, [ui.list(lines.slice(0, 40).map(l => ({ title: lit(l) })).concat(lines.length > 40 ? [{ title: `…and ${lines.length - 40} more` }] : []))], { open: false, hint }) : null);
     const otherLines = list => { const by = {}; for (const x of list) by[x.why] = (by[x.why] || 0) + 1; return Object.entries(by).map(([w, n]) => `${US.plural(n, 'item')}: ${w}`); };
     const saveBtn = ui.actionButton('Save the whole project', async () => {
@@ -229,8 +243,9 @@
       out.append(ui.card(h('div.card-title', 'Saved'),
         h('div.stats', ui.stat(String(r.sequences), 'sequences'), ui.stat(String(r.bins), 'bins'), ui.stat(String(r.clips), 'clips')),
         h('div.field-hint', US.keep(r.dir)),
-        h('div.muted', lit(`Next: in ${other}, open JMG Ultra Studio › Deliver › Other editors › Move the whole project, and choose this folder under Rebuild a project here.`)),
+        h('div.muted', lit(`Next: in ${other}, open JMG Ultra Studio › Deliver › Other editors › Move the whole project. Under Rebuild a project saved in ${inResolve() ? 'DaVinci Resolve' : 'Premiere Pro'} press Choose folder… and pick this folder, then press Rebuild it here.`)),
         h('div.row', ui.button('Open the folder', { small: true, icon: 'folder', onClick: () => openFolder(r.dir) })),
+        r.timedOut ? ui.note(`Saving “${r.timedOut}” took too long, so the rest weren’t tried. A locked screen can cause this (Premiere pauses): unlock it, close any dialog in Premiere, then save again.`, 'warn') : null,
         r.failed.length ? ui.note(`Not saved: ${r.failed.map(f => `${f.name} (${f.error})`).join('; ')}`, 'warn') : null,
         problems('Didn’t come across', r.lost, 'Effects, titles and the like inside the sequences – rebuild them in the other editor.'),
         problems('Not moved (no media file)', otherLines(r.other), 'These stay in this project; make them again in the other editor.')));

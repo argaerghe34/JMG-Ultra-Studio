@@ -30,6 +30,21 @@ test('placeGuide: the guide on a new top track named Guides for the whole timeli
   // something else on the Guides track: a fresh track instead
   S.F.pool.AppendToTimeline([{ mediaPoolItem: S.clip, startFrame: 0, endFrame: 24, trackIndex: 2, recordFrame: 86650 }]);
   assert.strictEqual((await S.run('placeGuide', { seqId: S.seqId, itemId: S.guide.GetUniqueId() })).track, 2);
+  assert.deepStrictEqual(v(S.tl, 2).map(i => i.GetName()), ['I001.mp4'], 'the editor\'s clip on the old Guides track stays');
+});
+
+test('showGuides: on a track the editor also used, only the guide clips are switched off, so the rest still renders', async () => {
+  const S = withTimeline();
+  await S.run('placeGuide', { seqId: S.seqId, itemId: S.guide.GetUniqueId() });
+  S.F.pool.AppendToTimeline([{ mediaPoolItem: S.clip, startFrame: 0, endFrame: 24, trackIndex: 2, recordFrame: 86650 }]);   // an end card after the guide
+  assert.strictEqual(await S.run('showGuides', { seqId: S.seqId, show: false }), 1);
+  assert.ok(S.tl.GetIsTrackEnabled('video', 2), 'the track stays on');
+  const [g, card] = v(S.tl, 2);
+  assert.strictEqual(g.GetClipEnabled(), false); assert.strictEqual(card.GetClipEnabled(), true);
+  assert.deepStrictEqual(await S.run('guideStatus', { seqId: S.seqId }), [{ track: 1, count: 1, hidden: true, shared: true }]);
+  await S.run('showGuides', { seqId: S.seqId, show: true });
+  assert.strictEqual(g.GetClipEnabled(), true);
+  assert.deepStrictEqual(await S.run('guideStatus', { seqId: S.seqId }), [{ track: 1, count: 1, hidden: false, shared: true }]);
 });
 
 test('placeGuide: a still that comes out short is laid again until the timeline is covered; the open timeline is kept', async () => {
@@ -54,9 +69,9 @@ test('findGuideItem, guideStatus, showGuides, removeGuides (letterbox bars apart
   const barsPng = path.join(S.dir, 'Ultra Letterbox 2.39x1 1920x1080.png'); fs.writeFileSync(barsPng, 'png');
   const bars = S.F.addMedia(barsPng, { type: 'Still', audioCh: 0 });
   await S.run('placeGuide', { seqId: S.seqId, itemId: bars.GetUniqueId(), trackName: 'Letterbox', prefix: 'Ultra Letterbox' });
-  assert.deepStrictEqual(await S.run('guideStatus', { seqId: S.seqId }), [{ track: 1, count: 1, hidden: false }], 'bars export with the film: not a guide');
+  assert.deepStrictEqual(await S.run('guideStatus', { seqId: S.seqId }), [{ track: 1, count: 1, hidden: false, shared: false }], 'bars export with the film: not a guide');
   assert.strictEqual(await S.run('showGuides', { seqId: S.seqId, show: false }), 1);
-  assert.deepStrictEqual(await S.run('guideStatus', { seqId: S.seqId }), [{ track: 1, count: 1, hidden: true }]);
+  assert.deepStrictEqual(await S.run('guideStatus', { seqId: S.seqId }), [{ track: 1, count: 1, hidden: true, shared: false }]);
   assert.ok(S.tl.GetIsTrackEnabled('video', 3), 'the bars track is untouched');
   assert.strictEqual(await S.run('removeGuides', { seqId: S.seqId, prefix: 'Ultra Letterbox' }), 1);
   assert.strictEqual(S.tl.GetTrackCount('video'), 2, 'its emptied Letterbox track goes');

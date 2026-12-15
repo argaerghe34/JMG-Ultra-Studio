@@ -176,7 +176,7 @@
 
   /* ---------- running it ---------- */
   function need() {
-    if (!S() || !S().askInterviews) throw new US.UserError('NOTHING_FOUND', { title: 'The wiki reads Story’s transcripts.' });
+    if (!S() || !S().askInterviews) throw new US.UserError('NOTHING_FOUND', { title: 'The wiki reads Story’s transcripts.', action: 'Update or reinstall JMG Ultra Studio (Settings › Updates), then try again.' });
     S().loadState();
     if (!(S().state().transcripts || []).length) throw new US.UserError('NOTHING_FOUND', { title: 'There are no transcripts yet.', action: 'Read or import them in Story › 1 Interviews first.' });
     if (!US.ai || !US.ai.available()) throw new US.UserError('AI_KEY');

@@ -528,9 +528,9 @@ module.exports = function (R) {
       const tl = R.needSeq(a.seqId);
       let range = null;
       if (a.workArea === 1) {
-        const m = (tl.GetMarkInOut && tl.GetMarkInOut()) || {}, v = m.video || m.audio, s = tl.GetStartFrame(), fps = R.fps(tl);
-        // Resolve reports marks from the timeline's start (0 = first frame); older versions in absolute frames
-        if (v && v.in != null && v.out != null) { const off = Number(v.in) >= s ? s : 0; range = { start: (Number(v.in) - off) / fps, end: (Number(v.out) + 1 - off) / fps }; }
+        const m = (tl.GetMarkInOut && tl.GetMarkInOut()) || {}, v = m.video || m.audio, fps = R.fps(tl);
+        // marks are offsets from the timeline's first frame, the Out frame included – as seqSet writes them and sequenceInfo reads them
+        if (v && v.in != null && v.out != null) range = { start: Number(v.in) / fps, end: (Number(v.out) + 1) / fps };
       }
       return E.withRestore(async () => {
         const job = E.addJob(tl, a.out, a.preset, range);
@@ -565,7 +565,8 @@ module.exports = function (R) {
         // motion 'none': the copy at the new shape with nothing reframed – the panel places each clip itself
         if (a.motion === 'none') return { id: R.id(dup), name: dup.GetName(), width: w, height: h, reframed: 0, failed: 0 };
         R.open(dup);
-        const items = R.trackItems(dup, 'video').filter(x => x.ti.GetMediaPoolItem && x.ti.GetMediaPoolItem());
+        const items = R.trackItems(dup, 'video').filter(x => R.mpiOf(x.ti));
+
         const tryAll = list => list.filter(x => { try { return !!x.ti.SmartReframe(); } catch (e) { return false; } });
         let done = tryAll(items);
         if (!done.length && items.length && page !== 'edit') { api.OpenPage('edit'); done = tryAll(items); }   // the Inspector's reframe lives on the Edit page

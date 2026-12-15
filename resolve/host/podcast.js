@@ -17,7 +17,8 @@ module.exports = (R) => {
       try {
         for (const t of a.cameras || []) {
           // the camera's clips as they are now: what plays when, from where
-          const clips = R.list(tl.GetItemListInTrack('video', t + 1)).filter(Boolean).map(ti => Object.assign({ ti, mpi: tryCall(() => ti.GetMediaPoolItem(), null) }, R.itemTimes(tl, ti))).filter(c => c.mpi);
+          const clips = R.items(tl, 'video', t + 1).map(ti => Object.assign({ ti, mpi: R.mpiOf(ti) }
+, R.itemTimes(tl, ti))).filter(c => c.mpi);
           if (!clips.length) { log.push(`V${t + 1}: no clips`); continue; }
           if (clips.some(c => Math.abs((c.speed || 1) - 1) > 0.01)) log.push(`V${t + 1}: a clip with a speed change is laid again at normal speed – check it`);
           for (const c of clips) { c.snap = RB.snap(c.ti); c.parked = park.park(c.ti, 'video'); if (!c.parked) c.lost = RB.hasLook(c.ti); }

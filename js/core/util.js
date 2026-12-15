@@ -8,8 +8,8 @@
       const fs = require('fs'), path = require('path');
       let p = decodeURIComponent(location.pathname); if (/^\/[A-Za-z]:\//.test(p)) p = p.slice(1);
       const m = /ExtensionBundleVersion="([^"]+)"/.exec(fs.readFileSync(path.join(path.dirname(p), 'CSXS', 'manifest.xml'), 'utf8'));
-      return m ? m[1] : '1.3.47';
-    } catch (e) { return '1.3.47'; }
+      return m ? m[1] : '1.3.47.1';
+    } catch (e) { return '1.3.47.1'; }
   })();
   /** An unpublished copy – one copied in to try before a release (dev/try-in-premiere.sh leaves unpublished.json), or
       Premiere using the source folder itself (dev link) – or null for a released install. {from, at, dev} */
@@ -60,9 +60,7 @@
   US.$$ = (sel, root) => Array.from((root || document).querySelectorAll(sel));
 
   US.sleep = ms => new Promise(r => setTimeout(r, ms));
-  US.nextFrame = () => new Promise(r => requestAnimationFrame(() => r()));
   US.clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-  US.lerp = (a, b, t) => a + (b - a) * t;
   US.uid = (p = '') => p + Math.random().toString(36).slice(2, 8) + Date.now().toString(36).slice(-4);
   US.debounce = (fn, ms) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; };
   US.sum = a => a.reduce((s, x) => s + x, 0);
