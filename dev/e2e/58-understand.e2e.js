@@ -100,7 +100,7 @@ try {
 
   // 7. a real model, when there is one on this computer: it really describes the test clips
   if (P.vision.kind === 'helper' || P.vision.kind === 'own') {
-    clips.forEach(c => U.forget(c.path)); U.reset();
+    U.reset(); clips.forEach(c => U.forget(c.path));   // reset first: reset() drops the shared file before forget's delayed save, and the record comes back (found in Premiere, 15 Dec 2026)
     const t0 = Date.now();
     const r = await U.analyse(clips[0], { only: ['vision'], job: US.jobs.testJob('understand') });
     const rec = U.peek(clips[0].path);

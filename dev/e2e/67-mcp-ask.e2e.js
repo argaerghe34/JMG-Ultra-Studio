@@ -1,3 +1,4 @@
+// premiere-only – the Premiere Pro MCP reads Premiere; Ask doesn't offer it in Resolve (found in Resolve, 15 Dec 2026: it ran there and read whatever Premiere had open)
 // The Premiere Pro MCP inside Ultra Studio (prototype, 23 Nov 2026), in real Premiere with the MCP's UXP plugin:
 //  A. (no AI) Ultra Studio starts its own copy of the MCP server, lists its tools, and reads the open sequence through
 //     it – the same clips Ultra Studio's own commands see. Ask's mcp.find / mcp.call: reading runs at once, changing

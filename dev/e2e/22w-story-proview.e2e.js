@@ -84,7 +84,7 @@ try {
   T.assert(i0 >= 0, 'two of Ruth’s lines are next to each other in the table: ' + rowIds().map(x => (mine.has(x) ? 'R' : '.') + (S.lineOf(x) ? S.lineOf(x).start : '?')).join(' ') + ' | sort ' + JSON.stringify(US.settings.get('proview.sort')));
   boxes()[i0].click(); await W(50);
   boxes()[i0 + 1].dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey: true })); await W(100);
-  T.assert(/^2 ticked/.test($('.pv-bar-n', tool).textContent) && /Add 2 lines to a sequence/.test($('.pv-bar', tool).textContent), 'the bar: ' + $('.pv-bar', tool).textContent.slice(0, 60));
+  T.assert(/^2 ticked/.test($('.pv-bar-n', tool).textContent) && /Add 2 lines to a (sequence|timeline)/.test($('.pv-bar', tool).textContent), 'the bar: ' + $('.pv-bar', tool).textContent.slice(0, 60));
   const ticked = rowIds().filter((x, i) => boxes()[i].checked).map(x => S.lineOf(x));
   let placed; try { placed = await S.placeAtEnd(ticked); } catch (e) { placed = 'ERR ' + (e.title || e.message) + ' / ' + (e.detail || ''); }
   const info = await US.host.call('sequenceInfo', { seqId: seq.id });

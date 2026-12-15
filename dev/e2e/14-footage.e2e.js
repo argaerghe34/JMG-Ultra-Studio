@@ -27,6 +27,9 @@ const cacheFiles = clips.map(c => US.cache.file('look', US.fsx.mediaKey(c.path) 
 const cacheWas = cacheFiles.map(f => (fs.existsSync(f) ? fs.readFileSync(f) : null));
 cacheFiles.forEach(f => { try { fs.unlinkSync(f); } catch (e) { /* not there */ } });
 const sent = [];
+// Seeing and hearing may have looked at these clips already (its background queue, or another test): hold it and put its
+// records aside, or Footage counts them as “already done” (found in Premiere, 15 Dec 2026)
+const UN = US.understand, unRelease = UN ? await UN.pause() : null, unSaved = UN ? clips.map(c => UN.forget(c.path)) : [];
 try {
   US.settings.set('footage.with', 'cloud');
   US.ai = Object.assign({}, keep.ai, { available: () => true, provider: () => 'claude', label: () => 'Claude', choices: () => [{ id: 'auto', provider: '', label: 'Automatic' }, { id: 'claude:claude-haiku-5-5', provider: 'claude', model: 'claude-haiku-5-5', label: 'Claude Haiku 5.5' }],
@@ -59,12 +62,14 @@ try {
   US.ai = keep.ai; US.ai.setStills(keep.stills);
   US.settings.set('footage.with', keep.with); US.settings.set('footage.model', keep.model);
   cacheFiles.forEach((f, i) => { try { if (cacheWas[i]) fs.writeFileSync(f, cacheWas[i]); else fs.unlinkSync(f); } catch (e) { /* gone */ } });
+  unSaved.forEach(x => UN.unforget(x)); if (unRelease) unRelease();
 }
 const encodersAfter = require('child_process').execSync(process.platform === 'win32' ? 'tasklist' : 'ps -axo comm').toString().split('\n').filter(l => /Media Encoder/i.test(l)).length;
 T.assert(encodersAfter <= encodersBefore, 'Media Encoder wasn’t started');
-// 4. Settings has the Footage section, with the optional models and nothing ticked to download
+// 4. Settings has the Footage section: the permission, and where the models are chosen
 US.tools.open('settings', { section: 'footage' });
 await T.sleep(400);
 const sec = document.querySelector('[data-section="footage"]');
-T.assert(sec && /Models on this computer \(optional\)/.test(sec.textContent) && F.MODELS.every(m => sec.textContent.includes(m.name)), 'Settings › AI › Footage lists the optional models');
+// (since “Models on this computer, made clear” the models are listed once, in their own section: Footage keeps the permission and points there)
+T.assert(sec && /Who looks at the stills/.test(sec.textContent) && /Models on this computer/.test(sec.textContent), 'Settings › AI › Footage has the permission and points to the models: ' + (sec ? sec.textContent.slice(-160) : 'no section'));
 return { stills: g.stills.length, how: g.how, bytes: jpg.length, size: `${g.stills[0].w}×${g.stills[0].h}`, ffmpeg: !!F.ffmpeg() };

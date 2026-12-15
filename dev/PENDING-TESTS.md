@@ -10,17 +10,17 @@ Premiere/Resolve isn't in use (ask first).
   and sound, no gaps); the same test FAILS on the old code (checked). All 16 Story tests (`run.js 22`) pass.
 - Premiere, Windows: `node dev/e2e/run.js 66-story-layers-frames` and `node dev/e2e/run.js 22`
   Expect: every line has a picture and a sound clip that start and end together, no gaps, nothing listed as missing.
-- Resolve (Mac, then Windows) – not yet: the user asked to get Premiere right first (23 Nov 2026): build from a timeline with Story working on it, in "JMG Ultra Studio Test", and check
-  each line has picture and sound with no gap or overlap (`node dev/e2e/run.js --resolve 22`).
+- ✅ **Resolve, Mac – passed 15 Dec 2026** (Resolve Studio 21.2.0.6): `66-story-layers-frames` and the Story tests in
+  "JMG Ultra Studio Test" (16 pass; two needed their Resolve wording brought up to date first).
+- Resolve, Windows: `node dev/e2e/run.js --resolve 22` and `--resolve 66`.
 - Release: https://github.com/argaerghe34/JMG-Ultra-Studio/releases/tag/v1.3.43.1
 
 ## 1.3.44 – the Premiere Pro MCP: Settings, CEP panel, edit checks, Story transcripts
-Tested in Premiere on the Mac on 23 Nov 2026 (`68-mcp-features`, `67-mcp-ask`, Ask 40/40b/40e/40g all pass), with two gaps:
-- **Premiere, Mac – reading a real Premiere transcript through the MCP.** No clip in the test project has a Premiere
-  transcript, and the MCP can't import one into a project of more than 512 items. With the screen unlocked: in the test
-  project, select `J001_spoken_interview.mp4` (bin "Test – MCP"), right-click › Transcribe (Premiere's own, on this
-  computer), wait for it, then `node dev/e2e/run.js 68`. Expect part D to list that clip with its lines and speaker
-  (`info.story.found`), and the project not saved.
+Tested in Premiere on the Mac on 23 Nov 2026 (`68-mcp-features`, `67-mcp-ask`, Ask 40/40b/40e/40g all pass).
+- ✅ **Premiere, Mac – reading a real Premiere transcript through the MCP: passed 15 Dec 2026.** `J001_spoken_interview.mp4`
+  was imported into the bin "Test – MCP" and transcribed by Premiere itself (started through the MCP's
+  `transcribe_clip_uxp`, so no clicks are needed); `68` part D then listed it with 13 lines, the project not saved.
+  An old test change with an unknown outcome had to be acknowledged in the MCP first (the review's AI13).
 - **Premiere, Windows** (needs the MCP installed there: `npm install -g premiere-pro-mcp`, set up for Claude Code, its
   UXP plugin and `premiere-pro-mcp --install-cep`): `node dev/e2e/run.js 68` and `node dev/e2e/run.js 67`. Expect Settings
   › Premiere MCP to show both halves connected, and the checks as on the Mac. Without the MCP both tests skip.
@@ -33,8 +33,9 @@ Tested in Premiere on the Mac on 23 Nov 2026 (`68-mcp-features`, `67-mcp-ask`, A
   one between In 1 s and Out 4 s with 0.5 s handles = 4.03 s, the other whole = 10.03 s – with the clip's own In/Out
   put back afterwards).
 - **Premiere, Windows:** `node dev/e2e/run.js footagetl` and `node dev/e2e/run.js 69-binexport`.
-- **Resolve (Mac, then Windows), when the user wants Resolve tested:** `node dev/e2e/run.js --resolve footagetl` and
-  `--resolve 69-binexport` in "JMG Ultra Studio Test".
+- ✅ **Resolve, Mac – passed 15 Dec 2026:** `--resolve footagetl` and `--resolve 69-binexport` in "JMG Ultra Studio Test"
+  (2 clips copied, 2 rendered: 4.07 s and 10.07 s).
+- **Resolve, Windows:** the same two.
 - Release: https://github.com/argaerghe34/JMG-Ultra-Studio/releases/tag/v1.3.45
 
 ## 1.3.46 – Markers: Colour the selected clips
@@ -43,7 +44,8 @@ Accessibility). Still to run:
 - **Premiere, Windows:** `node dev/e2e/run.js 70-clipcolour`. The Windows route presses Edit › Label through UI
   Automation (`winScript` in `js/tools/36-clipcolour.js`) and has never run – expect to fix it. Premiere must be the
   front window.
-- **Resolve (Mac, then Windows), when the user wants Resolve tested:** select clips on the Edit page, press a colour
+- **Resolve (Mac, then Windows) – still to do by hand** (not run on 15 Dec: no test, and it needs clips selected by
+  hand): select clips on the Edit page, press a colour
   and A different colour (needs Resolve 21.0.4+ for `GetSelectedClips`). No Resolve e2e yet.
 - Release: https://github.com/argaerghe34/JMG-Ultra-Studio/releases/tag/v1.3.46
 
@@ -61,7 +63,9 @@ Accessibility). Still to run:
   EDL and OTIO, and back in from each: 2 clips and 2 markers every time, nothing lost).
 - Still to do by hand: send a Premiere sequence whose clips have audio channels switched off to Final Cut Pro through the
   panel, and check Final Cut relinks every clip; then the same with Compatibility mode on.
-- `node dev/e2e/run.js 33e-deliver-other-editors` on Windows, and `--resolve` in Resolve.
+- ✅ **Resolve, Mac – passed 15 Dec 2026:** `--resolve 33e-deliver-other-editors` (Final Cut Pro, FCP 7 XML, OTIO and EDL
+  back in: 2 clips and 2 markers each, nothing lost) and `33e-deliver-titles-resolve`.
+- `node dev/e2e/run.js 33e-deliver-other-editors` on Windows (both editors).
 - Release: https://github.com/argaerghe34/JMG-Ultra-Studio/releases/tag/v1.3.46.2
 
 ## 1.3.47 – Deliver › Other editors: Move the whole project
@@ -70,14 +74,29 @@ Accessibility). Still to run:
   `node dev/e2e/run.js 33f-deliver-whole-project` did NOT finish: the test project has 380 sequences, and with the Mac's
   screen locked Premiere stalled after 116 (it leaves a progress window up for every export). Run it again with the screen
   unlocked – or better, make the test cut the tree down itself (the review's TE14).
-- Then rebuild the saved folder in Resolve ("JMG Ultra Studio Test" only) and back; check bins, sequences, markers and
-  the "didn't come across" lists.
+- 15 Dec 2026, screen unlocked: the full Premiere run was not repeated (the user needed Premiere back).
+- ❌ **Resolve, Mac – FAILS, 15 Dec 2026:** `--resolve 33f-deliver-whole-project` stops after about 4 minutes with
+  "sequenceInfo … GetSourceStartFrame: Item is not a media". In Resolve 21.2 a timeline with a title, or a clip whose
+  Media Pool clip is gone, can't be read at all (`resolve/host/base.js` `itemTimes`; the review's PA7). Fix that, then run
+  it again and rebuild the saved folder in Resolve and back; check bins, sequences, markers and the "didn't come
+  across" lists.
 - Windows (both editors).
 - Release: https://github.com/argaerghe34/JMG-Ultra-Studio/releases/tag/v1.3.47
 
-## 14 Dec 2026 – what a locked screen stopped
-The evening run found the Mac's screen locked. Premiere's scripted tests ran (on the test project); Resolve could not be
-driven at all (it opens on its Project Manager with a Software Update box in front, and its menus are greyed until both
-are clicked). Still owed in Resolve, with the screen unlocked: everything marked Resolve above, plus the review's PA1,
-PA2, PA3 and CU4 (`dev/reviews/`, kept on the Mac only). Resolve on the Mac also still has 1.3.39 installed – install
-the current Resolve package before testing there.
+## 15 Dec 2026 – both editors, screen unlocked
+Premiere Pro 2027 and Resolve Studio 21.2.0.6 on the Mac, test projects only.
+- **Premiere: 58 of 60.** Everything a locked screen had stopped on 14 Dec ran (saves, Media Encoder, the Source Monitor,
+  Premiere in front). Fails: `58-shell` (the word "null" in Settings › Premiere MCP – the review's AI12, a real fault) and
+  `53-fit` (a false alarm: left-over test chats).
+- **Resolve: 55 of 60** – the first full run in real Resolve since 1.3.39. Fails: `33f` and `54-mvfx` (PA7, above),
+  `62-english` (the first subtitle runs 0.2 s past the cut – PA8), `54b-mvfx-motion` (the entrance doesn't line up – PA9)
+  and `53-fit` (the same false alarm).
+- Review findings tried in Resolve: PA1, PA2, PA3 and CU4 all happen (PA3 worse: Selects from a sequence fails outright
+  on a timeline with a dissolve). In Premiere: FI6 and ST10 happen.
+- Tests brought up to date that day (they had gone stale, not the product): `14-footage`, `58-understand`, `22w`, `22e2`,
+  and `67-mcp-ask` is now Premiere only. `50-voices` needed its clips relinked (its interviews live in the temporary
+  folder, which macOS empties).
+- Resolve on the Mac still has **1.3.39** installed (the tests ran from the development link) – install the current
+  Resolve package when the user says so.
+- Still owed: Windows (everything above), Final Cut Pro by hand, Colour the selected clips in Resolve by hand, the full
+  `33f` in Premiere, and Overnight prep with the screen locked (the review's AI11).
