@@ -141,3 +141,9 @@ suite in both editors (`node dev/e2e/run.js`, then `--resolve`), then these by h
   **HK14** trim the big test project (not started – needs Premiere and Resolve time; keep "zz old leak – …"
   timelines out of any deletion in Resolve); **HK5** start-up speed left as it is.
 - Release: https://github.com/argaerghe34/JMG-Ultra-Studio/releases/tag/v1.3.47.1
+
+## 1.3.48 – Quick effects keep your framing; Fit to frame / Fill the frame
+Released untested in the editors (unit tests against simulated Premiere and Resolve pass). In the test project:
+- **Premiere:** on a 4K sequence with 1080 clips, Set to Frame Size (or Fit) a clip, then Quick effects › Punch in 110% – the clip stays fitted and is 110% of that (a Transform effect appears under Motion in Effect Controls). Click again: still one Transform. Back to 100%: Transform back to 100, fit kept. Slow zoom in: keyframes on Transform › Scale, not Motion. Check the Transform's Scale is called "Scale" or "Scale Height" and its Position/Anchor Point are 0–1 (a Pan left/right from mVFX should drift a little, not jump).
+- **Premiere:** Framing › Fit to frame with two clips selected (one 1080, one 4K): only the 1080 one changes, to 200%; Fill the frame on a vertical clip.
+- **Resolve:** Fit to frame on a 1080 clip in a 4K timeline: Inspector › Retime and Scaling › Scaling shows Fit (Fill for Fill the frame) – check Resolve takes `SetProperty('Scaling', 2)`.

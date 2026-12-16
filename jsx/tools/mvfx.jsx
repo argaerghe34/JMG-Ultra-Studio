@@ -352,7 +352,7 @@
 
     /**
      * A camera move: Motion › Scale and Position keyframed. a: {seqId, targets:[{kind, track, start, end}], keys:[{at (s from
-     * the clip's start), scale, x, y (fractions of the frame)}], ease, onlyPicture (leave our own mVFX tracks alone)}
+     * the clip's start), scale, x, y (fractions of the frame)}], ease, onlyPicture (leave our own mVFX tracks alone), layer (on the punch-in layer, keeping the clip's own framing)}
      * -> {done, skipped:[{start, why}], log}
      */
     fn.mvfxMove = function (a) {
@@ -363,16 +363,20 @@
             var ti = clipAt(seq, g.kind || 'video', g.track, g.start);
             if (!ti) { out.skipped.push({ start: g.start, why: 'not on the timeline any more' }); continue; }
             try {
-                var m = component(ti, /^Motion$/), sc = property(m, /^Scale$/), pos = property(m, /^Position$/);
+                // on the punch-in layer (a Transform effect on top), so the clip's own Fit / Set to Frame Size is kept
+                var L = a.layer && U.punchLayer ? U.punchLayer(seq, g.kind || 'video', g.track, ti, true) : null;
+                if (a.layer && !L) out.log.push('no Transform effect: the move went on Motion');
+                var m = L ? null : component(ti, /^Motion$/), sc = L ? L.scale : property(m, /^Scale$/), pos = L ? L.pos : property(m, /^Position$/);
+                if (L) ti = L.ti;
                 if (!sc || !pos) throw new Error('no Motion');
-                var base = pos.getValue(), bx = base[0], by = base[1];
+                var base = L ? U.punchLayerPos(L, 0, 0) : pos.getValue(), bx = base[0], by = base[1], ux = L ? U.punchLayerPos(L, 1, 1)[0] - bx : 1, uy = L ? U.punchLayerPos(L, 1, 1)[1] - by : 1;
                 if (sc.isTimeVarying()) { var ks = sc.getKeys() || []; for (var r = 0; r < ks.length; r++) sc.removeKey(ks[r]); }
                 if (pos.isTimeVarying()) { var kp = pos.getKeys() || []; for (var r2 = 0; r2 < kp.length; r2++) pos.removeKey(kp[r2]); }
                 sc.setTimeVarying(true); pos.setTimeVarying(true);
                 for (var k = 0; k < a.keys.length; k++) {
                     var key = a.keys[k], t = mediaTime(ti, ti.start.seconds + key.at);
                     sc.addKey(t); sc.setValueAtKey(t, Number(key.scale), true);
-                    pos.addKey(t); pos.setValueAtKey(t, [bx + Number(key.x || 0), by + Number(key.y || 0)], true);   // Position is already a fraction of the frame
+                    pos.addKey(t); pos.setValueAtKey(t, [bx + Number(key.x || 0) * ux, by + Number(key.y || 0) * uy], true);   // Position is already a fraction of the frame
                     if (a.ease) { try { sc.setInterpolationTypeAtKey(t, 5, true); pos.setInterpolationTypeAtKey(t, 5, true); } catch (e1) { } }
                 }
                 out.done++;

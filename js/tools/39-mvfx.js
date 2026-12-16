@@ -424,7 +424,7 @@
       }
       let done = 0; const skipped = [];
       for (const t of ts) {
-        const r = await US.host.call('mvfxMove', { seqId: seq.id, targets: [t], keys: P().moveKeys(preset, t.end - t.start, info.fps || 25), ease: true, onlyPicture });
+        const r = await US.host.call('mvfxMove', { seqId: seq.id, targets: [t], keys: P().moveKeys(preset, t.end - t.start, info.fps || 25), ease: true, onlyPicture, layer: true });
         done += r.done || 0; skipped.push(...(r.skipped || []));
       }
       return { summary: `${preset.label}: ${US.plural(done, 'clip')}${skipped.length ? ' · ' + skipped.length + ' skipped' : ''}${how ? ' – ' + how : ''}`, result: { done, skipped } };

@@ -147,3 +147,17 @@ test('never by script: keyframed zooms, text layers and cuts come back unsupport
   }
   assert.strictEqual(S.item('video', 0).GetProperty('ZoomX'), 1);
 });
+
+test('fit to frame: a clip the wrong size for the timeline gets Scaling Fit (2), or Fill (3); one the timeline’s size is left alone; Zoom on top is kept', async () => {
+  const F = Fake.make({ width: 3840, height: 2160 }), host = HOST.connect({ api: F.resolve });
+  const run = async (n, a) => { const r = await host.run(n, a); if (!r.ok) throw new Error(`${n}: ${r.error.code} ${r.error.detail}`); return r.data; };
+  const small = F.addMedia('/m/HD.mp4', { frames: 2500, width: 1920, height: 1080 }), big = F.addMedia('/m/UHD.mp4', { frames: 2500 });
+  const tl = F.addTimeline('Cut', [{ item: small, in: 0, out: 100 }, { item: big, in: 0, out: 100 }]);
+  const [a, b] = tl.GetItemListInTrack('video', 1);
+  a.SetProperty('ZoomX', 1.1);
+  const v = start => ({ kind: 'video', track: 0, start });
+  let r = await run('editApply', { seqId: tl.GetUniqueId(), op: 'fit', params: {}, targets: [v(0), v(4)] });
+  assert.deepStrictEqual([r.done, r.skipped.map(x => x.why), a.GetProperty('Scaling'), b.GetProperty('Scaling'), a.GetProperty('ZoomX')], [1, ['already the timeline’s size'], 2, undefined, 1.1]);
+  r = await run('editApply', { seqId: tl.GetUniqueId(), op: 'fit', params: { fill: true }, targets: [v(0)] });
+  assert.strictEqual(a.GetProperty('Scaling'), 3);
+});

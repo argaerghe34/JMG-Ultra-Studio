@@ -161,6 +161,12 @@ module.exports = (R, fns) => {
             if (p.x != null) set.Pan = (Number(p.x) - 0.5) * sz.width;
             if (p.y != null) set.Tilt = (0.5 - Number(p.y)) * sz.height;
             ok = Object.entries(set).every(([k, v]) => tryCall(() => ti.SetProperty(k, v), false));
+          } else if (a.op === 'fit') {
+            // a clip the wrong size for the timeline (1080 on 4K…): its own Scaling set to Fit (or Fill); Zoom on top is kept
+            const res = /(\d+)\s*x\s*(\d+)/.exec(String(tryCall(() => ti.GetMediaPoolItem().GetClipProperty('Resolution'), '') || '')), sz = R.size(tl);
+            if (!res) why = 'Resolve doesn’t say how big this clip is';
+            else if (Number(res[1]) === sz.width && Number(res[2]) === sz.height) why = 'already the timeline’s size';
+            else ok = !!tryCall(() => ti.SetProperty('Scaling', p.fill ? 3 : 2), false);   // 0 project setting, 1 crop, 2 fit, 3 fill, 4 stretch
           } else if (a.op === 'opacity') ok = !!tryCall(() => ti.SetProperty('Opacity', Number(p.value)), false);
           else if (a.op === 'label') { const c = R.LABEL_COLORS[Number(p.label)]; ok = c ? !!tryCall(() => ti.SetClipColor(c), false) : !!tryCall(() => ti.ClearClipColor(), false); }
           else if (a.op === 'enable') ok = !!tryCall(() => ti.SetClipEnabled(!!p.on), false);

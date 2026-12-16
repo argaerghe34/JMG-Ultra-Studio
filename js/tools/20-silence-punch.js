@@ -31,7 +31,7 @@
     const steps = plan(tr.clips, { frame: info.frame || 1 / (info.fps || 25) });
     if (!steps.length) return { done: 0, jumps: 0, track: tr.index, skipped: [] };
     job && job.set({ who: 'premiere', msg: `Punching in on ${US.plural(steps.length, 'jump cut')}` });
-    const r = await US.host.call('editApply', { seqId, op: 'motion', params: { scale: Math.max(101, Math.min(150, +scale || 110)) }, targets: steps.map(x => ({ kind: 'video', track: tr.index, start: x.start })) });
+    const r = await US.host.call('editApply', { seqId, op: 'motion', params: { scale: Math.max(101, Math.min(150, +scale || 110)), layer: true }, targets: steps.map(x => ({ kind: 'video', track: tr.index, start: x.start })) });
     return { done: r.done || 0, jumps: steps.length, track: tr.index, skipped: r.skipped || [] };
   }
 

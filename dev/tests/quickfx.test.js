@@ -43,7 +43,7 @@ test('punch in every other: the 2nd, 4th… clip of each track (counted per trac
 test('your own buttons: a kind and a value (or a name) make a preset; out-of-range and empty values say why', () => {
   const m = x => Q.makeOwn(x);
   const punch = m({ type: 'punch', value: '115' }).preset;
-  assert.deepStrictEqual([punch.id, punch.label, punch.op, punch.params, punch.kind, punch.group], ['own:punch:115', 'Punch in 115%', 'motion', { scale: 115 }, 'video', 'own']);
+  assert.deepStrictEqual([punch.id, punch.label, punch.op, punch.params, punch.kind, punch.group], ['own:punch:115', 'Punch in 115%', 'motion', { scale: 115, layer: true }, 'video', 'own']);
   assert.deepStrictEqual(m({ type: 'speed', value: '75' }).preset.params, { percent: 75 });
   assert.strictEqual(m({ type: 'speed', value: '75' }).preset.label, 'Slow 75%');
   const vol = m({ type: 'volume', value: '−6' }).preset;
@@ -70,7 +70,7 @@ test('your own buttons: saved as plain settings and read back the same; a broken
 
 test('Resolve: what each version lets add-ons do – the one list (US.resolveEdits), and plain words for the rest', () => {
   const old = Q.PRESETS.filter(p => Q.works(p, true, '20.3.1')).map(p => p.id);
-  assert.deepStrictEqual(old, ['punch110', 'punch120', 'punchAlt', 'reset', 'flip', 'half', 'solid'], 'Resolve 20: moves, the flip and opacity');
+  assert.deepStrictEqual(old, ['punch110', 'punch120', 'punchAlt', 'reset', 'fit', 'fill', 'flip', 'half', 'solid'], 'Resolve 20: moves, fit and fill, the flip and opacity');
   const off = Q.PRESETS.filter(p => !Q.works(p, true, '21.2.0.6')).map(p => p.id);
   assert.deepStrictEqual(off, ['dipWhite', 'film', 'zoomIn', 'zoomOut', 'bw', 'stabilise', 'lumetri'], 'Resolve 21.2: only keyframes and what Resolve has no such thing for');
   assert.deepStrictEqual(Q.PRESETS.filter(p => p.op === 'effect' && Q.works(p, true, '21.1')).map(p => p.id), ['flip'], 'effects from 21.1.2; the flip is an Inspector switch');

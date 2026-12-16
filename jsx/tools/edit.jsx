@@ -170,7 +170,48 @@
         }
         throw U.err('HOST_SCRIPT', 'setSpeed not taken', 'Premiere didn’t change the speed.', 'Use Clip › Speed/Duration for this one.');
     }
-    function motion(ti, p) {
+    /*
+     * The punch-in layer: a Transform effect on the clip (added the first time, through QE). Punch-ins, slow zooms and
+     * camera moves go on it, on top of the clip's own Motion, so a Set to Frame Size, a Fit or a framing of your own is
+     * kept (writing Motion › Scale put a fitted clip back to its own size). Reused on the next push, so pushes never pile up.
+     */
+    var LAYER_NAME = /^Transform$/i, LAYER_MATCH = /ADBE Geometry2/i, LAYER_SCALE = /^Scale( Height)?$/i;
+    function layerOf(ti) { var c = null; for (var k = 0; k < ti.components.numItems; k++) { var x = ti.components[k]; if (LAYER_NAME.test(String(x.displayName)) || LAYER_MATCH.test(String(x.matchName))) c = x; } return c; }
+    /** -> {comp, ti, scale, pos, anchor} or null (add: false and none there, or this Premiere has no Transform effect). */
+    U.punchLayer = function (seq, kind, track, ti, add) {
+        var c = layerOf(ti);
+        if (!c && add) {
+            var eff = null; try { eff = qe.project.getVideoEffectByName('Transform'); } catch (e) { }
+            if (!eff) return null;
+            var it = qeItemAt(U.openAndQE(seq), seq, kind, track, ti.start.seconds);
+            if (!it) return null;
+            it.addVideoEffect(eff);
+            ti = clipAt(seq, kind, track, ti.start.seconds) || ti; c = layerOf(ti);
+        }
+        if (!c) return null;
+        var sc = property(c, LAYER_SCALE);
+        if (!sc) return null;
+        return { comp: c, ti: ti, scale: sc, pos: property(c, /^Position$/), anchor: property(c, /^Anchor Point$/) };
+    };
+    /** A move of x, y (fractions of the frame) as the layer's Position wants it: around its Anchor Point (the centre). */
+    U.punchLayerPos = function (L, x, y) {
+        var a = [0.5, 0.5]; try { a = L.anchor.getValue(); } catch (e) { }
+        var px = Number(a[0]) > 1.5 ? 2 * Number(a[0]) : 1, py = Number(a[1]) > 1.5 ? 2 * Number(a[1]) : 1;   // in pixels in some versions
+        return [Number(a[0]) + Number(x || 0) * px, Number(a[1]) + Number(y || 0) * py];
+    };
+    function plain(pr) { try { if (pr.isTimeVarying()) pr.setTimeVarying(false); } catch (e) { } }
+    /** p.layer: a punch-in on the layer (100 takes it away again); otherwise Motion itself is set. */
+    function motion(seq, g, ti, p, log) {
+        if (p.layer && p.scale != null) {
+            var back = Number(p.scale) === 100, L = U.punchLayer(seq, 'video', g.track, ti, !back);
+            if (L) {
+                plain(L.scale); L.scale.setValue(Number(p.scale), true);
+                if (L.pos) { plain(L.pos); L.pos.setValue(U.punchLayerPos(L, 0, 0), true); }
+                return 1;
+            }
+            if (back) throw U.err('BAD_INPUT', 'no punch-in layer', 'No punch-in on it – its own size is left as it is.');
+            log.push('no Transform effect: the punch-in went on Motion');
+        }
         var m = component(ti, /^Motion$/), n = 0;
         if (!m) throw U.err('HOST_SCRIPT', 'No Motion on ' + ti.name, 'That clip has no Motion settings.');
         if (p.scale != null) { var sc = property(m, /^Scale$/); sc.setTimeVarying(false); sc.setValue(Number(p.scale), true); n++; }
@@ -178,10 +219,37 @@
         if (p.x != null || p.y != null) { var pos = property(m, /^Position$/), v = pos.getValue(); pos.setValue([p.x != null ? Number(p.x) : v[0], p.y != null ? Number(p.y) : v[1]], true); n++; }
         return n ? 1 : 0;
     }
-    function opacity(ti, p) { var o = property(component(ti, /^Opacity$/), /^Opacity$/); if (!o) throw U.err('HOST_SCRIPT', 'No Opacity'); o.setValue(Number(p.value), true); return 1; }
-    /** A slow zoom across the clip (punch-in or out): Scale keyframed from → to. */
-    function zoom(seq, ti, p) {
+    /** The clip's own picture size from its project item ({width, height}, or null when Premiere doesn't say). */
+    function sourceSize(ti) {
+        var pi = null; try { pi = ti.projectItem; } catch (e) { }
+        if (!pi) return null;
+        var c = {}; try { c = U.columns(pi) || {}; } catch (e2) { }
+        var m = /(\d+)\s*x\s*(\d+)/.exec(String(c['Column.Intrinsic.VideoInfo'] || ''));
+        return m ? { width: Number(m[1]), height: Number(m[2]) } : null;
+    }
+    /**
+     * Fit to frame: a clip whose picture isn't the sequence's size (1080 on a 4K timeline, 4K on 1080) is scaled on
+     * Motion so all of it shows, as big as fits. Clips already the sequence's size are left alone; a punch-in on the
+     * Transform layer stays on top. p.fill: fill the frame instead (cropping the edges).
+     */
+    function fitFrame(seq, ti, p) {
+        var src = sourceSize(ti), W = Number(seq.frameSizeHorizontal), H = Number(seq.frameSizeVertical);
+        if (!src || !src.width || !src.height) throw U.err('BAD_INPUT', 'no size', 'Premiere doesn’t say how big this clip is (a graphic or a nest?).');
+        if (src.width === W && src.height === H) throw U.err('BAD_INPUT', 'same size', 'already the sequence’s size');
+        var f = p.fill ? Math.max(W / src.width, H / src.height) : Math.min(W / src.width, H / src.height);
         var sc = property(component(ti, /^Motion$/), /^Scale$/);
+        if (!sc) throw U.err('HOST_SCRIPT', 'No Scale');
+        var want = Math.round(f * 1000) / 10;
+        plain(sc); sc.setValue(want, true);
+        try { var u = property(component(ti, /^Motion$/), /^Uniform Scale$/); if (u && !u.getValue()) u.setValue(true, true); } catch (e) { }
+        return 1;
+    }
+    function opacity(ti, p) { var o = property(component(ti, /^Opacity$/), /^Opacity$/); if (!o) throw U.err('HOST_SCRIPT', 'No Opacity'); o.setValue(Number(p.value), true); return 1; }
+    /** A slow zoom across the clip (punch-in or out): Scale keyframed from → to – on the punch-in layer unless p.layer is false. */
+    function zoom(seq, g, ti, p, log) {
+        var L = p.layer === false ? null : U.punchLayer(seq, 'video', g.track, ti, true), sc;
+        if (L) { ti = L.ti; sc = L.scale; plain(sc); if (L.pos) { plain(L.pos); L.pos.setValue(U.punchLayerPos(L, 0, 0), true); } }
+        else { if (p.layer !== false) log.push('no Transform effect: the zoom went on Motion'); sc = property(component(ti, /^Motion$/), /^Scale$/); }
         if (!sc) throw U.err('HOST_SCRIPT', 'No Scale');
         var from = Number(p.from != null ? p.from : 100), to = Number(p.to != null ? p.to : 110);
         var a0 = ti.start.seconds, a1 = ti.end.seconds;
@@ -232,8 +300,8 @@
 
     /**
      * Apply one kind of edit. a: {seqId, op, params, targets:[{kind, track, start} | {start, end} (a range)]}
-     * ops: transition {name, at: start|end|both, frames} · effect {name} · speed {percent} · motion {scale, x, y, rotation}
-     * · opacity {value} · zoom {from, to, seconds?, at?} · volume {db} · label {label} · enable {on} · remove {ripple}
+     * ops: transition {name, at: start|end|both, frames} · effect {name} · speed {percent} · motion {scale, x, y, rotation, layer}
+     * · opacity {value} · zoom {from, to, seconds?, at?, layer?} · fit {fill?} · volume {db} · label {label} · enable {on} · remove {ripple}
      * · rename {name} · marker {name, comment, color} · text {text, style: title|lowerThird, seconds} · razor (ranges' starts/ends)
      * -> {done, skipped:[{start, track, kind, why}], log}
      */
@@ -271,9 +339,10 @@
                 if (a.op === 'transition') out.done += addTransition(q, seq, g.kind, g.track, ti, p) ? 1 : 0;
                 else if (a.op === 'effect') out.done += addEffect(q, seq, g.kind, g.track, ti, p);
                 else if (a.op === 'speed') out.done += setSpeed(q, seq, g.kind, g.track, ti, p);
-                else if (a.op === 'motion') out.done += motion(ti, p);
+                else if (a.op === 'motion') out.done += motion(seq, g, ti, p, out.log);
                 else if (a.op === 'opacity') out.done += opacity(ti, p);
-                else if (a.op === 'zoom') out.done += zoom(seq, ti, p);
+                else if (a.op === 'zoom') out.done += zoom(seq, g, ti, p, out.log);
+                else if (a.op === 'fit') out.done += fitFrame(seq, ti, p);
                 else if (a.op === 'volume') out.done += volume(ti, p);
                 else if (a.op === 'label') out.done += label(ti, p);
                 else if (a.op === 'enable') { ti.disabled = !p.on; out.done += (!!ti.disabled === !p.on) ? 1 : 0; }

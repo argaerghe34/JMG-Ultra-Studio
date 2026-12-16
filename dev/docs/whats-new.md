@@ -1,3 +1,9 @@
+## What's new in 1.3.48
+
+**Quick effects keep your framing.** In Premiere, Punch in 110% / 120%, Punch in every other, your own punch-in buttons and the slow zooms used to write the clip's Motion › Scale, so a clip you had fitted (Set to Frame Size, Fit, or your own size) jumped back to its original size. They now go on a **Transform** effect added on top of the clip – one per clip, reused by the next push – and your Motion settings are left alone. **Back to 100%** takes the punch-in off and leaves your framing. The same fix covers the mVFX camera moves (Push in, Pans, Tilts, Punch) and Silence Cut's punch-ins on jump cuts. In Resolve this never happened (its Zoom is separate from Fit/Fill), so nothing changes there.
+
+**New in Quick effects › Framing: Fit to frame and Fill the frame.** Fit to frame scales every clip that is the wrong size for the sequence – 1080 on a 4K timeline, 4K on 1080, a vertical phone clip – so all of it shows; Fill the frame fills it, cropping the edges. Clips already the right size are left alone. It works on the clips you've selected in the Timeline (or every clip when none are). Ask › Edit can do it too ("fit every clip to the frame"). Tested in a simulated Premiere and Resolve; not yet opened in the editors.
+
 ## What's new in 1.3.47.3
 
 **The tabs still being made no longer load when the panel starts.** Song Splitter, B-roll, Camera Switch, Sound Check, Colour and Memory Box stay where they were, in **Advanced › In development**, but their code loads only the first time you open one, so the panel starts with less. Nothing else changes. Checked in a simulated panel (every tab still reachable, each paused tab opens as itself); not yet opened in Premiere or Resolve.

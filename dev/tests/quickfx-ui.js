@@ -57,7 +57,7 @@ const tick = () => new Promise(r => setTimeout(r, 20));
   $$('button').find(b => b.textContent === 'Every clip').click();
   tile.click(); await tick(); await tick();
   const ap = calls.filter(c => c[0] === 'editApply').pop();
-  assert.deepStrictEqual([ap[1].op, JSON.parse(JSON.stringify(ap[1].params)), ap[1].targets.length], ['motion', { scale: 115 }, 2]);
+  assert.deepStrictEqual([ap[1].op, JSON.parse(JSON.stringify(ap[1].params)), ap[1].targets.length], ['motion', { scale: 115, layer: true }, 2]);
   assert.match(status(), /Gentle push: 2 clips/);
   // an effect by name
   form.value = 'effect'; form.dispatchEvent(new w.Event('change')); val.value = 'Ultra Key'; label.value = '';

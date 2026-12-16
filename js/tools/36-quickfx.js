@@ -20,14 +20,17 @@
     { id: 'fadeIn', group: 'transitions', label: 'Fade in', sub: 'from black, at the start', op: 'transition', params: { name: 'Dip to Black' }, at: 'start', kind: 'video', colour: '#8fb8ff' },
     { id: 'fadeOut', group: 'transitions', label: 'Fade out', sub: 'to black, at the end', op: 'transition', params: { name: 'Dip to Black' }, at: 'end', kind: 'video', colour: '#8fb8ff' },
 
-    { id: 'punch110', group: 'moves', label: 'Punch in 110%', sub: 'a closer framing', op: 'motion', params: { scale: 110 }, kind: 'video', colour: '#ffcf7a' },
-    { id: 'punch120', group: 'moves', label: 'Punch in 120%', sub: 'closer still', op: 'motion', params: { scale: 120 }, kind: 'video', colour: '#ffcf7a' },
-    { id: 'punchAlt', group: 'moves', label: 'Punch in every other', sub: 'a second “angle” – 110% on every 2nd clip', op: 'motion', params: { scale: 110 }, every: 2, kind: 'video', colour: '#ffcf7a' },
-    { id: 'reset', group: 'moves', label: 'Back to 100%', sub: 'undo a punch-in', op: 'motion', params: { scale: 100 }, kind: 'video', colour: '#ffcf7a' },
+    { id: 'punch110', group: 'moves', label: 'Punch in 110%', sub: 'a closer framing', op: 'motion', params: { scale: 110, layer: true }, kind: 'video', colour: '#ffcf7a' },
+    { id: 'punch120', group: 'moves', label: 'Punch in 120%', sub: 'closer still', op: 'motion', params: { scale: 120, layer: true }, kind: 'video', colour: '#ffcf7a' },
+    { id: 'punchAlt', group: 'moves', label: 'Punch in every other', sub: 'a second “angle” – 110% on every 2nd clip', op: 'motion', params: { scale: 110, layer: true }, every: 2, kind: 'video', colour: '#ffcf7a' },
+    { id: 'reset', group: 'moves', label: 'Back to 100%', sub: 'undo a punch-in (your own framing stays)', op: 'motion', params: { scale: 100, layer: true }, kind: 'video', colour: '#ffcf7a' },
     { id: 'zoomIn', group: 'moves', label: 'Slow zoom in', sub: '100 → 110% across it', op: 'zoom', params: { from: 100, to: 110 }, kind: 'video', colour: '#ffcf7a' },
     { id: 'zoomOut', group: 'moves', label: 'Slow zoom out', sub: '110 → 100% across it', op: 'zoom', params: { from: 110, to: 100 }, kind: 'video', colour: '#ffcf7a' },
     { id: 'slow', group: 'moves', label: 'Slow motion', sub: '50% speed', op: 'speed', params: { percent: 50 }, kind: 'video', colour: '#ffcf7a' },
     { id: 'fast', group: 'moves', label: 'Speed up', sub: '200% speed', op: 'speed', params: { percent: 200 }, kind: 'video', colour: '#ffcf7a' },
+
+    { id: 'fit', group: 'framing', label: 'Fit to frame', sub: 'clips the wrong size for the sequence (1080 on 4K…) shown whole', op: 'fit', params: {}, kind: 'video', colour: '#ffa3c4' },
+    { id: 'fill', group: 'framing', label: 'Fill the frame', sub: 'wrong-size clips fill it, edges cropped', op: 'fit', params: { fill: true }, kind: 'video', colour: '#ffa3c4' },
 
     { id: 'bw', group: 'effects', label: 'Black & White', sub: 'no colour', op: 'effect', params: { name: 'Black & White' }, kind: 'video', colour: '#b9a4ff' },
     { id: 'blur', group: 'effects', label: 'Blur', sub: 'Gaussian Blur', op: 'effect', params: { name: 'Gaussian Blur' }, kind: 'video', colour: '#b9a4ff' },
@@ -50,7 +53,7 @@
    * saved list is [{type, value, name, label}] in the settings. -> {preset} | {error}
    */
   const OWN = {
-    punch: { label: 'Punch in (%)', op: 'motion', min: 10, max: 400, unit: '%', make: v => ({ params: { scale: v }, label: `Punch in ${v}%`, sub: 'your own move' }), colour: '#ffcf7a' },
+    punch: { label: 'Punch in (%)', op: 'motion', min: 10, max: 400, unit: '%', make: v => ({ params: { scale: v, layer: true }, label: `Punch in ${v}%`, sub: 'your own move' }), colour: '#ffcf7a' },
     speed: { label: 'Speed (%)', op: 'speed', min: 10, max: 1000, unit: '%', make: v => ({ params: { percent: v }, label: v < 100 ? `Slow ${v}%` : `Speed ${v}%`, sub: 'your own speed' }), colour: '#ffcf7a' },
     opacity: { label: 'Opacity (%)', op: 'opacity', min: 0, max: 100, unit: '%', make: v => ({ params: { value: v }, label: `Opacity ${v}%`, sub: 'your own' }), colour: '#b9a4ff' },
     volume: { label: 'Volume (dB)', op: 'volume', min: -40, max: 15, unit: ' dB', make: v => ({ params: { db: v }, label: `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v)} dB`, sub: 'your own level' }), kind: 'audio', colour: '#7fe0b0' },
@@ -78,7 +81,7 @@
   }
   /** The saved list -> presets (anything no longer valid is left out). */
   const ownPresets = list => (Array.isArray(list) ? list : []).map(x => makeOwn(x)).filter(x => x.preset).map(x => x.preset);
-  const GROUPS = [{ id: 'transitions', name: 'Transitions' }, { id: 'moves', name: 'Moves and speed' }, { id: 'effects', name: 'Effects' }, { id: 'sound', name: 'Sound' }];
+  const GROUPS = [{ id: 'transitions', name: 'Transitions' }, { id: 'moves', name: 'Moves and speed' }, { id: 'framing', name: 'Framing' }, { id: 'effects', name: 'Effects' }, { id: 'sound', name: 'Sound' }];
   /* ---------- what Resolve lets add-ons do: the one list Quick effects, Ask › Edit and Ask's chat use ----------
      (resolve/host/edit.js checks the same on each clip.) From Resolve's scripting changelog, checked in 21.2.0.6 on
      18 Nov 2026: transitions, speed and volume came with 21.1, effects with 21.1.2, renaming timeline clips with 20.2,
