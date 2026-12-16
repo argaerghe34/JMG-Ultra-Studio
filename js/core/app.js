@@ -11,6 +11,41 @@
       19 Nov 2026 – mVFX came back that day). Their code stays; delete an id here to bring one back. The unit tests set
       window.US_SHOW_PAUSED so the paused tools' code is still tested. */
   US.PAUSED_TOOLS = window.US_SHOW_PAUSED || (US.settings && US.settings.get('showHidden', false)) ? [] : ['colour', 'cameras', 'broll', 'sound', 'memorybox', 'songs'];   // Settings › a code shows them
+  /** The paused tools' files (js/tools/). They aren't loaded at start-up (the user asked, 16 Dec 2026): each has a small
+      stand-in in Advanced › In development, and its file is loaded the first time it is opened (US.loadPaused). */
+  US.PAUSED_FILES = { songs: '12-songs.js', broll: '23-broll.js', cameras: '24-cameras.js', sound: '31-sound.js', colour: '34-colour.js', memorybox: '46-memorybox.js' };
+  const PAUSED_STUBS = {
+    songs: { name: 'Song Splitter', short: 'Songs', icon: 'songs', group: 'find', order: 12, blurb: 'Splits a concert or event into songs, applause and talk. Markers, subclips or a sequence per song.' },
+    broll: { name: 'B-roll', short: 'B-roll', icon: 'broll', group: 'cut', order: 23, blurb: 'Cover jump cuts and long talking heads with your best B-roll.' },
+    cameras: { name: 'Camera Switch', short: 'Cams', icon: 'cameras', group: 'cut', order: 24, blurb: 'Cut between the camera angles of an interview, at sentence ends.' },
+    sound: { name: 'Sound Check', short: 'Sound', icon: 'sound', group: 'finish', order: 31, blurb: 'Loudness for YouTube, podcast or broadcast, plus clipping, hum, wind and gaps. Changes nothing.' },
+    colour: { name: 'Colour', short: 'Colour', icon: 'palette', group: 'finish', order: 29, blurb: 'Looks and LUTs previewed on your shot, grading, camera matching and log footage.' },
+    memorybox: { name: 'Memory Box', short: 'Memory Box', icon: 'cloud', order: 46, blurb: 'A family’s photos and videos from Memory Box, in one bin, with their stories, people and dates.' }
+  };
+  const pausedLoads = {};
+  /** Load one more script into the panel (a <script> tag). -> Promise */
+  US.loadScript = src => new Promise((resolve, reject) => { const s = document.createElement('script'); s.src = src; s.onload = resolve; s.onerror = reject; document.body.appendChild(s); });
+  /** Load a paused tool's file once (its real tab and actions replace the stand-in). -> Promise */
+  US.loadPaused = id => {
+    const file = US.PAUSED_FILES[id];
+    if (!file) return Promise.resolve(false);
+    if (!pausedLoads[id]) pausedLoads[id] = new Promise(resolve => {
+      const d = US.tools.get(id); if (d && !d.standIn) return resolve(true);   // already loaded (Settings code, tests)
+      US.loadScript('js/tools/' + file).then(() => resolve(true), () => { US.log('error', 'A part of JMG Ultra Studio failed to load', 'js/tools/' + file); delete pausedLoads[id]; resolve(false); });
+    });
+    return pausedLoads[id];
+  };
+  /** The stand-ins, registered by the loader (index.html) for the paused tools it left out. */
+  US.registerPausedStandIns = ids => ids.forEach(id => US.tools.register(Object.assign({ id, standIn: true }, PAUSED_STUBS[id], {
+    create() {
+      const el = US.ui.empty({ icon: PAUSED_STUBS[id].icon, title: 'Opening ' + PAUSED_STUBS[id].name + '…', text: 'It is still being made, so it loads only when you open it.' });
+      US.loadPaused(id).then(ok => {
+        if (!ok) { el.querySelector && (el.querySelector('p') || el).append(' It couldn’t load – open the activity log (☰).'); return; }
+        if (US.tools.current === id) US.tools.open(id);    // the real tab replaced this one
+      });
+      return { el };
+    }
+  })));
   /** Tools that live in the Advanced tab instead of the rail (the user asked, 9 Nov 2026): niche ones, opened from there.
       The paused tools above are there too, under "In development", unless the Settings code puts them back on the rail.
       'youtube' is Download (19 Nov 2026: off the rail – star it to put it back). brollfinder: B-roll finder (js/tools/47-brollfinder.js).

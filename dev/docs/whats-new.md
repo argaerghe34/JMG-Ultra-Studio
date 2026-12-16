@@ -1,3 +1,7 @@
+## What's new in 1.3.47.3
+
+**The tabs still being made no longer load when the panel starts.** Song Splitter, B-roll, Camera Switch, Sound Check, Colour and Memory Box stay where they were, in **Advanced › In development**, but their code loads only the first time you open one, so the panel starts with less. Nothing else changes. Checked in a simulated panel (every tab still reachable, each paused tab opens as itself); not yet opened in Premiere or Resolve.
+
 ## What's new in 1.3.47.2
 
 **Resolve fixes found by running 1.3.47.1 in Premiere and Resolve** (15–16 Dec 2026, on the Mac).

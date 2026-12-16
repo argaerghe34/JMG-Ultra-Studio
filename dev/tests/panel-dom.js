@@ -19,10 +19,14 @@ const errors = [];
 const ctx = dom.getInternalVMContext();
 const run = f => vm.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), ctx, { filename: f });
 for (const f of ['util', 'platform', 'store', 'host', 'jobs', 'ui', 'app', 'time', 'audio', 'encoder', 'dsp', 'vision', 'transcript', 'ai', 'understand-models', 'understand', 'delivery']) if (fs.existsSync(path.join(ROOT, 'js', 'core', f + '.js'))) run(`js/core/${f}.js`);
-for (const f of fs.readdirSync(path.join(ROOT, 'js', 'tools')).filter(x => x.endsWith('.js') && x[0] !== '.').sort()) {
+// PANEL_DOM_LAZY=1: start as index.html does – the paused tools' files left out, stand-ins in their place, each file
+// loaded when its tab is first opened
+const LAZY = process.env.PANEL_DOM_LAZY === '1', lazySkip = new Set(LAZY ? w.US.PAUSED_TOOLS.map(id => w.US.PAUSED_FILES[id]) : []);
+for (const f of fs.readdirSync(path.join(ROOT, 'js', 'tools')).filter(x => x.endsWith('.js') && x[0] !== '.' && !lazySkip.has(x)).sort()) {
   try { run('js/tools/' + f); } catch (e) { errors.push(`${f} failed to load: ${e.message}`); }
 }
 const US = w.US;
+if (LAZY) { US.loadScript = async src => run(src); US.registerPausedStandIns(US.PAUSED_TOOLS.filter(id => US.PAUSED_FILES[id])); }
 const SEQ = { id: 's1', name: 'Main Cut', fps: 25, width: 1920, height: 1080, duration: 120, video: [], audio: [], markers: [] };
 US.host.loadScripts = async () => {};
 US.host.call = async fn => {

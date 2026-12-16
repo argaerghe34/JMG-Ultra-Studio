@@ -21,13 +21,16 @@
     const fs = require('fs'), path = require('path');
     const dir = US.host.extensionDir();
     const engines = ['time', 'audio', 'encoder', 'dsp', 'vision', 'transcript', 'ai', 'understand-models', 'understand', 'delivery', 'mcp'].filter(n => fs.existsSync(path.join(dir, 'js', 'core', n + '.js'))).map(n => 'js/core/' + n + '.js');
-    const tools = fs.readdirSync(path.join(dir, 'js', 'tools')).filter(f => f.endsWith('.js') && f[0] !== '.').sort().map(f => 'js/tools/' + f);
+    // the paused tools (US.PAUSED_TOOLS) aren't loaded at start-up: a stand-in loads each when it is first opened
+    const paused = (US.PAUSED_TOOLS || []).filter(id => US.PAUSED_FILES && US.PAUSED_FILES[id]);
+    const skip = new Set(paused.map(id => US.PAUSED_FILES[id]));
+    const tools = fs.readdirSync(path.join(dir, 'js', 'tools')).filter(f => f.endsWith('.js') && f[0] !== '.' && !skip.has(f)).sort().map(f => 'js/tools/' + f);
     const files = engines.concat(tools);
     // each tool may bring its own stylesheet in css/tools/ (dot-files – e.g. macOS ._ metadata unzipped on Windows – are skipped)
     try { fs.readdirSync(path.join(dir, 'css', 'tools')).filter(f => f.endsWith('.css') && f[0] !== '.').sort().forEach(f => { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = 'css/tools/' + f; document.head.appendChild(l); }); } catch (e) { /* none */ }
     let i = 0;
     (function next() {
-      if (i >= files.length) { US.boot(); return; }
+      if (i >= files.length) { if (US.registerPausedStandIns) US.registerPausedStandIns(paused); US.boot(); return; }
       const s = document.createElement('script');
       s.src = files[i++];
       s.onload = next;

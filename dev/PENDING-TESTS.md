@@ -101,6 +101,12 @@ Premiere Pro 2027 and Resolve Studio 21.2.0.6 on the Mac, test projects only.
 - Still owed: Windows (everything above), Final Cut Pro by hand, Colour the selected clips in Resolve by hand, the full
   `33f` in Premiere, and Overnight prep with the screen locked (the review's AI11).
 
+## 1.3.47.3 – paused tabs load only when opened (released untested in the editors, 16 Dec 2026)
+Unit tests 1036 of 1036, including dev/tests/paused-lazy.test.js (the panel in jsdom, started as index.html does).
+To run in Premiere and Resolve (Mac, then Windows): the panel starts; Advanced › In development lists the six; each
+opens as its real tab (not "Opening …"); the full e2e suite still passes (33c/33d load Song Splitter themselves);
+Settings › the code that shows hidden tools still puts all six back on the rail after a restart.
+
 ## 1.3.47.2 – Resolve fixes from the 15–16 Dec test run (Mac)
 Results of running 1.3.47.1 (test project only, dev links):
 - **Premiere 2027: the whole suite passes.** 10c, 14-footage and 21-beats fail only after the tests before them
