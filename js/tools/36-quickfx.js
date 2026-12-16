@@ -175,10 +175,13 @@
   }
   /** “Cross Dissolve on 6 clips · 1 skipped” */
   function report(preset, r, n) {
-    const done = r.done || 0, sk = (r.skipped || []).length;
-    if (!done && sk) return `${preset.label}: ${r.skipped[0].why}`;
+    // clips that needed nothing (already the sequence's size; no punch-in to take off) aren't failures: said apart
+    const FINE = /already the (sequence|timeline)’s size|No punch-in on it/i, all = r.skipped || [];
+    const fine = all.filter(x => FINE.test(x.why || '')).length, sk = all.length - fine, done = r.done || 0;
+    if (!done && sk) return `${preset.label}: ${all.find(x => !FINE.test(x.why || '')).why}`;
+    if (!done && fine) return `${preset.label}: nothing to change – ${preset.op === 'fit' ? (fine > 1 ? 'every clip is' : 'the clip is') + ' already the sequence’s size' : 'no punch-in on ' + (fine > 1 ? 'them' : 'it')}`;
     const unit = preset.op === 'transition' ? 'transition' : 'clip';
-    return `${preset.label}: ${US.plural(done, unit)}${preset.op === 'transition' ? ' added' : ''}${sk ? ` · ${sk} skipped` : ''}${n && preset.op !== 'transition' && done < n && !sk ? ` of ${n}` : ''}`;
+    return `${preset.label}: ${US.plural(done, unit)}${preset.op === 'transition' ? ' added' : ''}${fine ? ` · ${fine} ${preset.op === 'fit' ? 'already the right size' : 'had no punch-in'}` : ''}${sk ? ` · ${sk} skipped` : ''}${n && preset.op !== 'transition' && done < n && !sk && !fine ? ` of ${n}` : ''}`;
   }
 
   /* ---------- doing it ---------- */

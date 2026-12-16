@@ -107,6 +107,10 @@ test('the report: done, skipped, and why when nothing was done', () => {
   assert.strictEqual(Q.report(P, { done: 2, skipped: [] }), 'Cross Dissolve: 2 transitions added');
   assert.strictEqual(Q.report(P, { done: 0, skipped: [{ why: 'Premiere has no transition called “Push”.' }] }), 'Cross Dissolve: Premiere has no transition called “Push”.');
   assert.strictEqual(Q.report(Q.PRESETS.find(p => p.id === 'bw'), { done: 3, skipped: [{ why: 'x' }] }), 'Black & White: 3 clips · 1 skipped');
+  const fit = Q.PRESETS.find(p => p.id === 'fit'), same = { why: 'already the sequence’s size' };
+  assert.strictEqual(Q.report(fit, { done: 1, skipped: [same] }), 'Fit to frame: 1 clip · 1 already the right size');
+  assert.strictEqual(Q.report(fit, { done: 0, skipped: [same, same] }), 'Fit to frame: nothing to change – every clip is already the sequence’s size');
+  assert.strictEqual(Q.report(Q.PRESETS.find(p => p.id === 'reset'), { done: 0, skipped: [{ why: 'No punch-in on it – its own size is left as it is.' }] }), 'Back to 100%: nothing to change – no punch-in on it');
 });
 
 test('the Effects tab in jsdom: Make your own button saves, shows, applies and deletes a button', () => {
