@@ -134,5 +134,10 @@ suite in both editors (`node dev/e2e/run.js`, then `--resolve`), then these by h
 - **Both** (AI1–AI4, AI11, TE7): Ollama with a -cloud model pulled – Find models doesn't list it; Save As / rename a nothing-leaves project – the switch stays on; Premiere and Resolve panels open together – the offline switch survives; Overnight with Describe the footage on Claude asks for the limit; Overnight keeps the screen awake; e2e refuses with another project open; Move the whole project stops at the first timeout.
 - **Windows** (TE1, TE4, TE5, TE6, TE11, FI8): installer refuses with the dev link in place; in-place update; clip colours read the ticked label; Resolve update with an accented user name; installer from a folder with an apostrophe; OneDrive Documents with long names.
 - **Release step** (PA6): the next `dev/monday.sh` run installs the Resolve package too (only with Resolve closed).
-- Not fixed, needs a decision or later work: HK4 (which paused tabs to finish or drop), HK10 (old worktrees and branches), HK13 (split 22-story.js), HK14 (slim the test project), HK5 (start-up speed – left as is).
+- Decided by the user, 16 Dec 2026: **HK4** keep all six paused tabs as they are, but don't load them at start-up
+  (done in 1.3.47.3); **HK10** remove merged worktrees and branches (done: 24 worktrees, 50 local branches; left for the
+  user to decide: claude/timeline-footage + its worktree, claude/ui-review-dcbd5e, test/integration-1338, -1338b,
+  -1338c); **HK13** split 22-story.js into build/find files later, once the tests have settled (not started);
+  **HK14** trim the big test project (not started – needs Premiere and Resolve time; keep "zz old leak – …"
+  timelines out of any deletion in Resolve); **HK5** start-up speed left as it is.
 - Release: https://github.com/argaerghe34/JMG-Ultra-Studio/releases/tag/v1.3.47.1
