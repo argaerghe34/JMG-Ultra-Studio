@@ -1,3 +1,12 @@
+## What's new in 1.3.47.2
+
+**Resolve fixes found by running 1.3.47.1 in Premiere and Resolve** (15–16 Dec 2026, on the Mac).
+- **mVFX light leaks no longer crash Resolve.** Resolve 21.2 crashed adding the Light leak, Warm and Cool light leak, Film burn and Slate (and again when a timeline holding one was deleted): their templates gave the gradient's kind as a number, which Resolve 21.2 no longer reads. They now name it, as Resolve's own templates do. Press **Install the whole pack** once to replace the old files. A timeline that already holds one of the old leaks can still crash Resolve – delete the leak on the Edit page, or leave that timeline alone.
+- **mVFX looks in Resolve:** the look's LUT is copied into Resolve's own LUT folder (LUTs › JMG Ultra Studio) – Resolve 21.2 only takes LUTs from there.
+- **mVFX titles and overlays in Resolve** go on an mVFX track of their own and no longer cut into or push along the picture on V1.
+- **Beat Cut in Resolve** cuts on the beat again (no extra frame between shots).
+- Tests: the end-to-end runner stops with a clear message when the editor crashes or a test stalls, instead of waiting; two Story tests updated for Premiere's own transcripts.
+
 ## What's new in 1.3.47.1
 
 **Fixes from the full review of 1.3.47** – about 90 problems put right across every tool, in Premiere and Resolve on Mac and Windows. **Not yet tried in Premiere, Resolve or on Windows**: all 1,032 unit tests pass, but nothing has run in an editor yet.

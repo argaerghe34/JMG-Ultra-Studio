@@ -125,9 +125,11 @@ try {
   T.assert(th.lineIds.length >= 1 && st.themes.includes(th) && st.wall.columns.length === before, 'custom theme added (no board column while the board is off)');
 
   // 5. Premiere's transcripts
-  let code = '';
-  try { await T.action('story.read', {}); } catch (e) { code = e.code; }
-  T.assert(code === 'NOTHING_FOUND', 'story.read without Premiere transcripts gives a plain NOTHING_FOUND, got ' + code);
+  // the test project may hold a real Premiere transcript (J001_spoken_interview, made through the MCP on 15 Dec 2026):
+  // then story.read reads it; without one it must be a plain NOTHING_FOUND, never a raw error
+  let code = '', readRes = null;
+  try { readRes = await T.action('story.read', {}); } catch (e) { code = e.code || 'raw: ' + e.message; }
+  T.assert(code === 'NOTHING_FOUND' || (!code && readRes), 'story.read reads Premiere transcripts or gives a plain NOTHING_FOUND, got ' + code);
 
   return { lines: L.length, look: b2.summary, layerKind: b2.notes && b2.notes.length ? 'label clips' : 'adjustment layer', colours: gotLabels.join(' ') };
 } finally {

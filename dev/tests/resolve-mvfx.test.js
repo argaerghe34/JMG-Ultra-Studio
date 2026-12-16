@@ -36,7 +36,9 @@ test('mvfxApply: a title inserted at the playhead on the Edit page, its words se
   const r = await S.run('mvfxApply', { seqId: S.seqId, start: 4, seconds: 5, name: 'Hairline', title: { name: tpl.name, inputs: tpl.inputs, kind: 'titles' } });
   assert.strictEqual(r.placed, 1); assert.strictEqual(r.start, 4); assert.strictEqual(r.end, 9);
   assert.deepStrictEqual(S.tl._inserted, [['title', 'JMG Hairline']]);
-  assert.strictEqual(S.tl._playhead, 86400 + 100, 'the playhead was put at 4 s');
+  // inserted at the end of the timeline (Resolve's insert ripples its track), then moved to 4 s on an mVFX track
+  assert.strictEqual(S.tl._playhead, 86400 + 250, 'the insert happened at the end of the timeline');
+  assert.ok(/^mVFX \d+$/.test(r.trackName), 'moved to an mVFX track: ' + r.trackName);
   assert.strictEqual(S.F.resolve.GetCurrentPage(), 'color', 'the page is put back');
   const ti = S.tl.GetItemListInTrack('video', 2)[0];
   assert.ok(ti && ti._mpi._name === 'JMG Hairline', 'on the first track with room above the clip');
@@ -77,7 +79,8 @@ test('mvfxLook: the .cube on the first node of each clip; a missing file or clip
   const S = withTimeline(), lut = path.join(S.dir, 'JMG Faded memory.cube'); fs.writeFileSync(lut, US.mvfxLooks.cube('faded', 3));
   const r = await S.run('mvfxLook', { seqId: S.seqId, targets: [{ kind: 'video', track: 0, start: 0 }, { kind: 'video', track: 0, start: 7 }], look: { id: 'faded', lut, label: 'Faded memory' } });
   assert.strictEqual(r.done, 1); assert.deepStrictEqual(r.skipped.map(s => s.why), ['not on the timeline any more']);
-  assert.strictEqual(S.tl.GetItemListInTrack('video', 1)[0].GetLUT(1), lut);
+  // copied into Resolve's LUT folder first (21.2 takes no other path): the copy, same name and content
+  { const got = S.tl.GetItemListInTrack('video', 1)[0].GetLUT(1); assert.strictEqual(got, path.join(process.env.JMG_RESOLVE_LUT_ROOT, 'JMG Ultra Studio', path.basename(lut))); assert.strictEqual(fs.readFileSync(got, 'utf8'), fs.readFileSync(lut, 'utf8')); }
   let err = null; try { await S.run('mvfxLook', { seqId: S.seqId, targets: [], look: { id: 'faded', lut: lut + '.missing' } }); } catch (e) { err = e; }
   assert.ok(err && /LUT file isn’t there/.test(err.title || err.message));
 });
@@ -120,7 +123,8 @@ test('mvfxLook with onlyPicture: our own mVFX tracks are left alone; the picture
   assert.strictEqual(t.trackName, 'mVFX 1');
   const r = await S.run('mvfxLook', { seqId: S.seqId, onlyPicture: true, targets: [{ kind: 'video', track: 0, start: 0 }, { kind: 'video', track: t.track, start: t.start }], look: { id: 'warm', lut, label: 'Warm archive' } });
   assert.strictEqual(r.done, 1); assert.deepStrictEqual(r.skipped.map(s => s.why), ['a title or overlay of ours']);
-  assert.strictEqual(S.tl.GetItemListInTrack('video', 1)[0].GetLUT(1), lut);
+  // copied into Resolve's LUT folder first (21.2 takes no other path): the copy, same name and content
+  { const got = S.tl.GetItemListInTrack('video', 1)[0].GetLUT(1); assert.strictEqual(got, path.join(process.env.JMG_RESOLVE_LUT_ROOT, 'JMG Ultra Studio', path.basename(lut))); assert.strictEqual(fs.readFileSync(got, 'utf8'), fs.readFileSync(lut, 'utf8')); }
 });
 
 test('mvfxClip: an image sequence that comes in at the project’s rate (24) is set to the rate its frames were drawn at (PA9)', async () => {
@@ -132,4 +136,17 @@ test('mvfxClip: an image sequence that comes in at the project’s rate (24) is 
   assert.strictEqual(made[0].GetClipProperty('FPS'), 25);
   assert.ok(r.log.some(l => /frame rate set to 25 \(came in at 24\)/.test(l)), r.log.join('; '));
   assert.ok(Math.abs(r.end - r.start - 2) < 0.05, 'two seconds long: ' + (r.end - r.start));
+});
+
+test('mvfxApply: the title goes on an mVFX track of its own – the picture on V1 is not split or moved, and the locks are put back', async () => {
+  const S = withTimeline();
+  const before = S.tl.GetItemListInTrack('video', 1).map(i => [i.GetName(), i.GetStart(), i.GetEnd()]);
+  S.tl.SetTrackLock('audio', 1, true);   // the editor's own lock stays
+  const r = (await S.host.run('mvfxApply', { seqId: S.tl.GetUniqueId(), start: 1, seconds: 5, title: { name: 'JMG Hairline', inputs: {} } })).data;
+  assert.strictEqual(r.placed, 1);
+  assert.deepStrictEqual(S.tl.GetItemListInTrack('video', 1).map(i => [i.GetName(), i.GetStart(), i.GetEnd()]), before, 'V1 untouched');
+  assert.ok(!(S.tl._splits || []).length, 'nothing split: ' + (S.tl._splits || []).join());
+  assert.ok(/^mVFX \d+$/.test(r.trackName), 'on an mVFX track: ' + r.trackName);
+  for (let t = 1; t <= S.tl.GetTrackCount('video'); t++) assert.strictEqual(S.tl.GetIsTrackLocked('video', t), false, 'V' + t + ' unlocked again');
+  assert.strictEqual(S.tl.GetIsTrackLocked('audio', 1), true, 'the editor’s own lock kept');
 });

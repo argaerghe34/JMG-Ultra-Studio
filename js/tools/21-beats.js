@@ -100,8 +100,9 @@
         if (start == null) { const room = Math.max(0, clip.duration - len); start = room > 0 ? (room / 2 + used * len) % (room + 1e-9) : 0; }
         start = Math.max(0, Math.min(start, Math.max(0, clip.duration - len)));
         const base = clip.rangeStart || 0, fills = at + len >= pts[s + 1] - 1e-6;
-        // a frame over into the next gap, when the clip has it (not past the music's end)
-        const over = fills && !last && start + len + frame <= clip.duration + 1e-6 ? frame : 0;
+        // a frame over into the next gap, when the clip has it (not past the music's end) – Premiere's overwrite trims it
+        // back to the next cut; Resolve doesn't overwrite, so there the extra frame would push every later cut off the beat
+        const over = fills && !last && !US.app.is('resolve') && start + len + frame <= clip.duration + 1e-6 ? frame : 0;
         shots.push({ id: clip.id, 'in': base + start, out: base + start + Math.min(len, clip.duration) + over, at, v: 0, audio: false });
         at += len;
       }

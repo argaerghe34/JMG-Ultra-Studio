@@ -29,7 +29,8 @@ const res = await US.beatCut.montage(target, an, clips, { every: 2, energy: fals
 const si = await US.host.call('sequenceInfo', { seqId: res.seq.id });
 T.near(si.duration, 15, 0.05, 'montage length');
 const v1 = si.video[0].clips;
-T.assert(v1.every(c => c.start === 0 || an.beats.some(b => Math.abs(b - c.start) <= 0.041)), 'every cut on a beat (±1 frame)');
+{ const off = v1.filter(c => !(c.start === 0 || an.beats.some(b => Math.abs(b - c.start) <= 0.041)));
+  T.assert(!off.length, 'every cut on a beat (±1 frame); off the beat: ' + off.map(c => `${c.name} ${(+c.start).toFixed(3)}–${(+c.end).toFixed(3)}`).join(', ') + ' · all: ' + v1.map(c => (+c.start).toFixed(2)).join(' ')); }
 T.assert(v1.slice(1).every((c, i) => Math.abs(c.start - v1[i].end) < 0.001), 'no gaps between shots');
 T.assert(si.audio[0].clips.length === 1 && si.audio[0].clips[0].name === 'music_120bpm.wav', 'only the music on A1');
 T.assert(si.audio.slice(1).every(t => !t.clips.length), 'clips’ own sound left out');

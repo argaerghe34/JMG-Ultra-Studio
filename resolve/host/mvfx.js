@@ -10,6 +10,22 @@ const fs = require('fs'), path = require('path'), os = require('os');
 
 module.exports = (R, fns) => {
   const tryCall = (f, d) => { try { const v = f(); return v == null ? d : v; } catch (e) { return d; } };
+  /** Resolve's master LUT folder (it reads LUTs only from there): Mac /Library/…, Windows ProgramData. */
+  const lutRoot = () => process.env.JMG_RESOLVE_LUT_ROOT || (process.platform === 'win32'
+    ? path.join(process.env.PROGRAMDATA || 'C:\\ProgramData', 'Blackmagic Design', 'DaVinci Resolve', 'Support', 'LUT')
+    : '/Library/Application Support/Blackmagic Design/DaVinci Resolve/LUT');   // JMG_RESOLVE_LUT_ROOT: unit tests
+  /** The look's .cube copied into Resolve's LUT folder (subfolder "JMG Ultra Studio"), the list refreshed -> the path to
+      give SetLUT; the original path when the folder can't be written (then Resolve may refuse it, said plainly). */
+  function lutInResolve(file, log) {
+    try {
+      const dir = path.join(lutRoot(), 'JMG Ultra Studio'), to = path.join(dir, path.basename(file));
+      fs.mkdirSync(dir, { recursive: true });
+      const text = fs.readFileSync(file);
+      if (!fs.existsSync(to) || !fs.readFileSync(to).equals(text)) fs.writeFileSync(to, text);
+      tryCall(() => R.project().RefreshLUTList(), false);
+      return to;
+    } catch (e) { log && log.push('LUT folder not writable: ' + String(e && e.message || e)); return file; }
+  }
   const TRACK = 'mVFX', SUB = 'JMG Ultra Studio';
   /** Where Resolve reads a person's own Fusion templates from (made if missing). kind: 'titles' | 'generators' */
   function templatesDir(kind) {
@@ -32,6 +48,37 @@ module.exports = (R, fns) => {
     const t = tl.GetTrackCount('video');
     try { tl.SetTrackName('video', t, TRACK + ' ' + n); } catch (e) { /* a help only */ }
     return t;
+  }
+  /**
+   * Resolve's InsertFusionTitle/GeneratorIntoTimeline is a ripple insert at the playhead on its destination track (seen
+   * in 21.2 on 15 Dec 2026: it split the picture clip on V1 and pushed the rest along), and it can't be pointed at a
+   * track (with that track locked it refuses). So: insert at the very end of the timeline, where nothing can move, then
+   * put the item on an mVFX track that is free for its length, at `fromFrame` (TimelineItem.SetPosition, Resolve
+   * 21.1.2+; else Timeline.MoveItems). insert() -> the timeline item. -> {ti, track (1-based), moved}
+   */
+  function insertOnOwnTrack(tl, fromFrame, insert, log, prepare) {
+    const endTc = R.framesToTC(tl.GetEndFrame(), R.fps(tl), R.dropFrame(tl));
+    if (!tryCall(() => tl.SetCurrentTimecode(endTc), false)) log.push('playhead not moved to the end');
+    const ti = insert();
+    if (!ti) return { ti: null, track: -1, moved: false };
+    // the words and colours are set while it is still where Resolve put it, before it is moved
+    if (prepare) prepare(ti);
+    const len = ti.GetEnd() - ti.GetStart(), to = fromFrame + len;
+    const free = t => R.items(tl, 'video', t).every(i => i === ti || i.GetEnd() <= fromFrame || i.GetStart() >= to);
+    let target = -1;
+    for (let n = 1; n <= 9 && target < 0; n++) {
+      const want = (TRACK + ' ' + n).toLowerCase();
+      let t = -1;
+      for (let k = 1, c = tl.GetTrackCount('video'); k <= c; k++) if (String(tl.GetTrackName('video', k) || '').trim().toLowerCase() === want) t = k;
+      if (t < 0) target = ourTrack(tl, n);            // made on top, empty
+      else if (free(t) && !tryCall(() => tl.GetIsTrackLocked('video', t), false)) target = t;
+    }
+    if (target < 0) target = ourTrack(tl, 10);
+    const pos = { trackIndex: target, startFrame: fromFrame };
+    if (!tryCall(() => ti.SetPosition(pos, false), false)) tryCall(() => tl.MoveItems([ti], pos, false), false);
+    const moved = trackOf(ti) === target && ti.GetStart() === fromFrame;
+    if (!moved) log.push(`Resolve didn’t move it to V${target} at the playhead – it is at the end of the timeline`);
+    return { ti, track: moved ? target : trackOf(ti), moved };
   }
   /** The track a timeline item sits on (Resolve 19+ tells; else -1). */
   function trackOf(ti) { const r = tryCall(() => ti.GetTrackTypeAndIndex(), null); if (!r) return -1; const i = Array.isArray(r) ? r[1] : r.trackIndex != null ? r.trackIndex : r[1]; return Number(i) > 0 ? Number(i) : -1; }
@@ -84,18 +131,20 @@ module.exports = (R, fns) => {
       try {
         return await onEditPage(async () => {
           R.open(tl);
-          setPlayhead(tl, a.start);
+          const at = setPlayhead(tl, a.start);
           const tries = [spec.name, SUB + '/' + spec.name, SUB + '\\' + spec.name];
-          let ti = null;
-          for (const name of tries) {
-            ti = tryCall(() => (a.title ? tl.InsertFusionTitleIntoTimeline(name) : tl.InsertFusionGeneratorIntoTimeline(name)), null);
-            if (ti) { log.push('inserted as ' + name); break; }
-            log.push('not found as ' + name);
-          }
-          if (!ti) throw R.err('NOT_FOUND', 'Insert refused: ' + log.join('; '), `Resolve couldn’t find “${spec.name}” in its Effects Library.`, 'Press “Install the whole pack”, restart Resolve, then try again – or drag it from Effects Library › ' + (a.title ? 'Titles' : 'Generators') + ' › JMG Ultra Studio.');
-          // the words and colours again, in case Resolve inserted an older copy of the template
-          const inputs = (a.title && a.title.inputs) || {};
-          if (Object.keys(inputs).length) {
+          // inserted where nothing moves (Resolve's insert ripples its track), then put on an mVFX track of its own
+          const { ti, moved } = insertOnOwnTrack(tl, at, () => {
+            for (const name of tries) {
+              const got = tryCall(() => (a.title ? tl.InsertFusionTitleIntoTimeline(name) : tl.InsertFusionGeneratorIntoTimeline(name)), null);
+              if (got) { log.push('inserted as ' + name); return got; }
+              log.push('not found as ' + name);
+            }
+            return null;
+          }, log, ti => {
+            // the words and colours again, in case Resolve inserted an older copy of the template
+            const inputs = (a.title && a.title.inputs) || {};
+            if (!Object.keys(inputs).length) return;
             const comp = tryCall(() => ti.GetFusionCompByIndex(1), null);
             if (!comp) log.push('no Fusion comp to set the words in');
             else for (const [op, vals] of Object.entries(inputs)) {
@@ -103,7 +152,8 @@ module.exports = (R, fns) => {
               if (!tool) { log.push('no tool ' + op); continue; }
               for (const [k, v] of Object.entries(vals)) if (!tryCall(() => { tool.SetInput(k, v); return true; }, false)) log.push(`${op}.${k} not set`);
             }
-          }
+          });
+          if (!ti) throw R.err('NOT_FOUND', 'Insert refused: ' + log.join('; '), `Resolve couldn’t find “${spec.name}” in its Effects Library.`, 'Press “Install the whole pack”, restart Resolve, then try again – or drag it from Effects Library › ' + (a.title ? 'Titles' : 'Generators') + ' › JMG Ultra Studio.');
           if (a.generator && a.generator.blend && a.generator.blend !== 'normal') {
             const mode = { overlay: 'Overlay', screen: 'Screen', multiply: 'Multiply', add: 'Add' }[a.generator.blend];
             if (!tryCall(() => ti.SetProperty('CompositeMode', mode), false)) log.push('blend mode not set (' + mode + ')');
@@ -112,7 +162,8 @@ module.exports = (R, fns) => {
           const t = trackOf(ti), fps = R.fps(tl);
           const start = R.tlSec(tl, ti.GetStart()), end = R.tlSec(tl, ti.GetEnd());
           const note = Math.abs((end - start) - Number(a.seconds)) > 0.5 ? `Resolve laid it ${Math.round((end - start) * 10) / 10} s long – trim it in the Timeline` : '';
-          return { placed: 1, track: t > 0 ? t - 1 : -1, trackName: t > 0 ? String(tl.GetTrackName('video', t) || '') : '', start, end, note, log, fps };
+          const where = moved ? '' : 'Resolve put it at the end of the timeline (Resolve 21.1.2 or later moves it into place) – drag it to the playhead';
+          return { placed: 1, track: t > 0 ? t - 1 : -1, trackName: t > 0 ? String(tl.GetTrackName('video', t) || '') : '', start, end, note: [note, where].filter(Boolean).join(' · '), log, fps };
         });
       } finally { if (was && R.id(was) !== R.id(tl)) await R.restoreTimeline(was); }
     },
@@ -203,15 +254,20 @@ module.exports = (R, fns) => {
     mvfxLook(a) {
       const tl = R.needSeq(a.seqId), out = { done: 0, skipped: [], log: [] };
       if (!R.exists(a.look && a.look.lut)) throw R.err('NOT_FOUND', 'LUT missing: ' + (a.look && a.look.lut), 'The look’s LUT file isn’t there.', 'Try again – the panel writes it to Documents › JMG Ultra Studio › Looks.');
+      // Resolve 21.2 takes only LUTs inside its own LUT folders ("Unable to resolve the path provided" for any other
+      // path, seen 15 Dec 2026): copy the look into the LUT folder's "JMG Ultra Studio" subfolder and refresh the list
+      const lut = lutInResolve(a.look.lut, out.log);
       const ours = t => /^mVFX \d+$/i.test(String(tryCall(() => tl.GetTrackName('video', t + 1), '') || '').trim());
       for (const g of a.targets || []) {
         if (a.onlyPicture && ours(g.track)) { out.skipped.push({ start: g.start, why: 'a title or overlay of ours' }); continue; }
         const ti = clipAt(tl, g.kind || 'video', g.track, g.start);
         if (!ti) { out.skipped.push({ start: g.start, why: 'not on the timeline any more' }); continue; }
-        if (tryCall(() => ti.SetLUT(1, a.look.lut), false)) out.done++;
+        // titles and generators (no Media Pool clip) are ours or the editor's graphics, not picture: no look on them
+        if (a.onlyPicture && !R.mpiOf(ti)) { out.skipped.push({ start: g.start, why: 'a title or generator, not a picture clip' }); continue; }
+        if (tryCall(() => ti.SetLUT(1, lut), false)) out.done++;
         else out.skipped.push({ start: g.start, why: 'Resolve refused the LUT on node 1' });
       }
-      if (!out.done && out.skipped.length) throw R.err('HOST_SCRIPT', out.skipped[0].why, 'Resolve didn’t take the look.', 'On the Color page, right-click a node › LUTs and pick ' + path.basename(a.look.lut) + ' (in Documents › JMG Ultra Studio › Looks).');
+      if (!out.done && out.skipped.length) throw R.err('HOST_SCRIPT', out.skipped[0].why, 'Resolve didn’t take the look.', 'On the Color page, right-click a node › LUTs › JMG Ultra Studio and pick ' + path.basename(a.look.lut) + ' (also in Documents › JMG Ultra Studio › Looks).');
       return out;
     }
   };

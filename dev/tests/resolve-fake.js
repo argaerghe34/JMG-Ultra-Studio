@@ -8,6 +8,8 @@
 //   await host.run('listBins')                           // → { ok: true, data: [...] }
 'use strict';
 const fs = require('fs'), path = require('path');
+// mVFX looks are copied into Resolve's LUT folder: in the tests, a temporary folder, never the real one
+if (!process.env.JMG_RESOLVE_LUT_ROOT) process.env.JMG_RESOLVE_LUT_ROOT = require('fs').mkdtempSync(require('path').join(require('os').tmpdir(), 'us-lut-'));
 /** Metadata fields the stand-in accepts (a subset of Resolve's Metadata panel). */
 const METADATA_FIELDS = new Set(['Description', 'Comments', 'Keywords', 'People', 'Scene', 'Shot', 'Take', 'Good Take', 'Location', 'Date Recorded']);
 
@@ -183,9 +185,15 @@ function make({ fps = 25, width = 1920, height = 1080, projectName = 'Test', leg
     const insertFusion = (kind) => (name) => {
       tl._inserted.push([kind, name]);
       if (!name || /no such/i.test(name)) return null;
+      // like Resolve 21.2 (seen 15 Dec 2026): a ripple insert on the lowest unlocked video track – a clip under the
+      // playhead is split (here: logged in tl._splits) and everything after it on that track moves along
       const at = tl._playhead, len = 5 * fps; let track = 1;
-      while ((tl._v[track - 1] || []).some(o => o._start < at + len && o._end > at)) track++;
+      while (track <= tl._v.length && tl._vLock[track - 1]) track++;
       while (tl._v.length < track) tl.AddTrack('video');
+      for (const o of tl._v[track - 1] || []) {
+        if (o._start < at && o._end > at) (tl._splits = tl._splits || []).push(o.GetName());
+        else if (o._start >= at) { o._start += len; o._end += len; }
+      }
       const ti = timelineItem(tl, 'video', track, clip('', { type: 'Fusion Title', name, frames: len }), 0, len, at);
       const tools = {};
       const comp = strict({ GetToolList: () => Object.assign({}, tools), FindTool: n => tools[n] || null, _add: (n, inputs) => { tools[n] = strict({ _inputs: Object.assign({}, inputs), GetInput: k => tools[n]._inputs[k], SetInput: (k, v) => { tools[n]._inputs[k] = v; return true; }, GetAttrs: () => ({ TOOLS_Name: n }) }); return tools[n]; } });

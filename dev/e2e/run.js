@@ -88,11 +88,31 @@ async function runOne(ws, file) {
   const RESET = JSON.stringify(['story.keepOrder', 'story.narrativeFrom', 'story.strongFirst', 'story.strong', 'story.strongHighlight', 'story.seqPerTheme', 'story.themeNames', 'story.handles', 'story.colourThemes', 'story.markers', 'story.tlInterviews', 'story.tlClips', 'story.tlAINames', 'story.moreAI', 'story.brief', 'story.bites', 'story.fromSequence', 'story.buildTarget', 'story.placeMode', 'story.placeHandles', 'story.placeColour', 'story.hlUse', 'story.wallPerTheme', 'story.makeLabelClips', 'story.strongLabel', 'story.narrativeAlts', 'story.narrativeAltCount', 'story.colourMethod']);
   const expr = `(async () => { ${HELPERS}\n const RESET = ${RESET};\n const __keep = { sel: US.selects ? JSON.parse(JSON.stringify(US.selects.state.settings)) : null, other: Object.fromEntries(['overnight', 'broll', 'story.tab', 'story.narrativeAI', 'deliver.ranges', 'lastTool', 'src.bin', 'assistant.mode', 'editAsk.where', 'agent.goal', 'agent.maxSteps', 'agent.budget', 'story.proofAI', 'quickfx.scope', 'quickfx.seconds', 'quickfx.where', 'quickfx.favs'].concat(RESET).map(k => [k, US.settings.get(k)])) };\n for (const k of RESET) delete US.settings.all()[k];\n const __exp = US.fsx.exportsDir; US.fsx.exportsDir = () => { const d = require('path').join(require('fs').realpathSync(US.host.extensionDir()), 'dev', 'test-project', 'exports', 'Documents'); require('fs').mkdirSync(d, { recursive: true }); return d; };\n const t0 = performance.now(); try { const info = await (async (T) => { ${body}\n })(T); return JSON.stringify({ ok: true, ms: performance.now() - t0, info }); } catch (e) { return JSON.stringify({ ok: false, ms: performance.now() - t0, error: (e && (e.detail ? e.message + ' | ' + e.detail : e.stack || e.message)) || String(e) }); } finally { US.fsx.exportsDir = __exp; if (__keep.sel) { for (const k of Object.keys(US.selects.state.settings)) delete US.selects.state.settings[k]; Object.assign(US.selects.state.settings, __keep.sel); US.selects.saveSettings(); } for (const [k, v] of Object.entries(__keep.other)) { if (v != null) US.settings.set(k, v); else if (US.settings.get(k) != null) { delete US.settings.all()[k]; US.settings.set('lastTool', US.settings.get('lastTool')); } } } })()`;
   return new Promise(resolve => {
-    const id = Math.floor(Math.random() * 1e9);
-    const onMsg = m => { const msg = JSON.parse(m); if (msg.id !== id) return; ws.off('message', onMsg); const v = msg.result && msg.result.result && msg.result.result.value; resolve(v ? JSON.parse(v) : { ok: false, error: JSON.stringify(msg.result && msg.result.exceptionDetails || msg) }); };
-    ws.on('message', onMsg);
+    const id = Math.floor(Math.random() * 1e9), t0 = Date.now();
+    // stall guard: a test that runs longer than E2E_TIMEOUT minutes (default 20), or whose editor has gone (crashed or
+    // quit – the panel can outlive Resolve, so its page still answers), fails and stops the run instead of waiting forever
+    const limit = (Number(process.env.E2E_TIMEOUT) || 20) * 60000;
+    let done = false;
+    const finish = r => { if (done) return; done = true; clearInterval(watch); ws.off('message', onMsg); ws.off('close', onClose); resolve(r); };
+    const onMsg = m => { const msg = JSON.parse(m); if (msg.id !== id) return; const v = msg.result && msg.result.result && msg.result.result.value; finish(v ? JSON.parse(v) : { ok: false, error: JSON.stringify(msg.result && msg.result.exceptionDetails || msg) }); };
+    const onClose = () => finish({ ok: false, ms: Date.now() - t0, fatal: true, error: 'The panel closed during the test (the editor quit or crashed).' });
+    const watch = setInterval(() => {
+      if (Date.now() - t0 > limit) return finish({ ok: false, ms: Date.now() - t0, fatal: true, error: `Stalled: no result after ${limit / 60000} minutes (E2E_TIMEOUT). The run stops here – look at the editor.` });
+      if (!editorRunning()) finish({ ok: false, ms: Date.now() - t0, fatal: true, error: EDITOR + ' is no longer running (crashed or quit) – the run stops here.' });
+    }, 15000);
+    ws.on('message', onMsg); ws.on('close', onClose);
     ws.send(JSON.stringify({ id, method: 'Runtime.evaluate', params: { expression: expr, awaitPromise: true, returnByValue: true } }));
   });
+}
+
+// is the editor itself still running? (Mac and Windows; elsewhere, or if the check fails, assume yes)
+function editorRunning() {
+  const { execFileSync } = require('child_process');
+  try {
+    if (process.platform === 'darwin') { execFileSync('pgrep', ['-f', RESOLVE ? 'DaVinci Resolve.app/Contents/MacOS/Resolve' : 'Adobe Premiere Pro.*/Contents/MacOS/Adobe Premiere Pro'], { stdio: 'ignore' }); return true; }
+    if (process.platform === 'win32') return /\.exe/i.test(execFileSync('tasklist', ['/FI', 'IMAGENAME eq ' + (RESOLVE ? 'Resolve.exe' : 'Adobe Premiere Pro.exe'), '/NH'], { encoding: 'utf8' }));
+    return true;
+  } catch (e) { return process.platform !== 'darwin'; }
 }
 
 function evaluate(ws, expression) {
@@ -133,7 +153,9 @@ function evaluate(ws, expression) {
   // E2E_SKIP=a,b leaves out tests whose names contain those (e.g. ones that need the screen unlocked)
   const skip = (process.env.E2E_SKIP || '').split(',').map(x => x.trim()).filter(Boolean);
   const all = fs.readdirSync(__dirname).filter(f => f.endsWith('.e2e.js') && !skip.some(x => f.includes(x)) && (only.length ? only.some(o => f.includes(o)) : !paused(f) && (process.env.E2E_AI === '1' || !costs(f)))).sort();
-  const files = all.filter(f => !other(f));
+  // E2E_FROM=name starts at the first test whose name contains it (e.g. to carry on after a crash)
+  const from = process.env.E2E_FROM ? all.findIndex(f => f.includes(process.env.E2E_FROM)) : 0;
+  const files = all.slice(Math.max(0, from)).filter(f => !other(f));
   if (all.length > files.length) console.log(`  (skipped, ${RESOLVE ? 'Premiere' : 'Resolve'} only: ${all.filter(other).map(f => f.replace('.e2e.js', '')).join(', ')})`);
   // E2E_RETRY=1: a failing test runs once more, and is reported as passing on the second try (never hidden)
   const retry = process.env.E2E_RETRY === '1';
@@ -148,7 +170,8 @@ function evaluate(ws, expression) {
       if (r.ok) second.push(name);
     }
     if (r.ok) { pass++; console.log(`  ✓ ${name} (${(r.ms / 1000).toFixed(1)} s)${second.includes(name) ? ' [on the second try]' : ''}${r.info ? '  ' + JSON.stringify(r.info) : ''}`); }
-    else { fail++; console.log(`  ✗ ${name} (${(r.ms / 1000).toFixed(1)} s)\n      ${String(r.error).split('\n').slice(0, 5).join('\n      ')}`); }
+    else { fail++; console.log(`  ✗ ${name} (${((r.ms || 0) / 1000).toFixed(1)} s)\n      ${String(r.error).split('\n').slice(0, 5).join('\n      ')}`); }
+    if (r.fatal) { const left = files.slice(files.indexOf(f) + 1).map(x => x.replace('.e2e.js', '')); console.log(`  ⚠ stopped – not run: ${left.join(', ') || 'none'}${left.length ? ` (carry on with E2E_FROM=${left[0]})` : ''}`); break; }
   }
   console.log(`\n${pass} passed, ${fail} failed (real ${EDITOR})${second.length ? ` · passed on the second try: ${second.join(', ')}` : ''}`);
   ws.close(); process.exit(fail ? 1 : 0);

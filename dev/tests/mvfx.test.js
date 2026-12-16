@@ -196,3 +196,22 @@ test('Premiere 27’s Source Text bytes: the template with our words, font and s
   const ls = P.premiereLayers(P.byId('hairline'), P.defaults(P.byId('hairline')), { width: 1920, height: 1080 }, {}, null).filter(l => l.kind === 'text');
   assert.ok(ls.length === 2 && ls.every(l => P.readSourceTextFB(l.fb).text === l.text));
 });
+
+test('Fusion templates: a Background\'s Type is a name, never a number (Resolve 21.2 crashed adding the light leaks, 16 Dec 2026); masks come before the tool that takes them, and no EffectMask names a missing tool', () => {
+  const all = F.all({ width: 1920, height: 1080 });
+  let masked = 0;
+  for (const t of all) {
+    const defs = new Map([...t.body.matchAll(/^\t+(\w+) = (\w+) \{/gm)].map(m => [m[1], m.index]));
+    for (const m of t.body.matchAll(/EffectMask = Input \{ SourceOp = "(\w+)"/g)) {
+      assert.ok(defs.has(m[1]), `${t.name}: EffectMask names ${m[1]}, which isn't in the template`);
+      assert.ok(defs.get(m[1]) < m.index, `${t.name}: the mask ${m[1]} comes after the tool that takes it`);
+      masked++;
+    }
+  }
+  assert.ok(masked >= 8, 'masks were checked: ' + masked);
+  const leak = all.find(t => t.name === 'JMG Light leak');
+  assert.ok(leak.body.indexOf('WashM = EllipseMask') < leak.body.indexOf('Wash = Background'), 'the light leak: mask first');
+  assert.ok(/sin\(time \/ 15\)/.test(leak.body), 'and it still drifts');
+  assert.ok(/Type = Input \{ Value = FuID \{ "Corner" \}, \}/.test(leak.body), 'the leak is a four-corner wash, by name');
+  for (const t of all) assert.ok(!/\bType = Input \{ Value = \d/.test(t.body), t.name + ': a Type given as a number');
+});

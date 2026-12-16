@@ -101,7 +101,26 @@ Premiere Pro 2027 and Resolve Studio 21.2.0.6 on the Mac, test projects only.
 - Still owed: Windows (everything above), Final Cut Pro by hand, Colour the selected clips in Resolve by hand, the full
   `33f` in Premiere, and Overnight prep with the screen locked (the review's AI11).
 
+## 1.3.47.2 – Resolve fixes from the 15–16 Dec test run (Mac)
+Results of running 1.3.47.1 (test project only, dev links):
+- **Premiere 2027: the whole suite passes.** 10c, 14-footage and 21-beats fail only after the tests before them
+  (they pass alone); one Premiere crash in ExtendScript after 10-selects (10b passed after a restart). 22-story and
+  22w-story-proview were out of date (Premiere's own transcripts now come through) and were updated.
+- **Resolve 21.2: 44 tests up to 53-fit pass** (incl. 33f, 54b, 62-english, 57-mcselects, 40b–40g). Fixed on the
+  way: Beat Cut's extra frame (21-beats), LUTs copied into Resolve's LUT folder (54-mvfx), titles no longer
+  ripple-inserted into V1 (54-mvfx), and the light-leak templates that crashed Resolve 21.2 (a Background's Type given as a
+  number, 3, instead of FuID "Corner"; found by probe – Text+, JMG Hairline and JMG Film grain inserted, moved and
+  deleted fine, JMG Light leak crashed on insert, also without its expression and with its mask first).
+- **Then 54-mvfx to 69 pass too (16 of 16, 16 Dec)** – the whole Resolve suite passes. The fixed light leak was
+  inserted, moved and deleted by probe without a crash. The test project keeps the old timelines renamed
+  "zz old leak – …" (they hold the old leak; deleting them crashes Resolve 21.2 – leave them).
+- Opening the test project needs no clicks: with any project open and the panel up, `R.api.GetProjectManager()
+  .LoadProject('JMG Ultra Studio Test')` through devEval loads it.
+- Runner: a test now fails after `E2E_TIMEOUT` minutes (default 20), or as soon as the editor is gone, and the run
+  stops and says where to carry on (`E2E_FROM=…`).
+
 ## 1.3.47.1 – review fixes (released untested, 15 Dec 2026)
+Full suites run 15–16 Dec – see 1.3.47.2 above; the by-hand items below are still owed.
 Pushed and released without any editor run, at the user's request; unit tests 1032 of 1032. Run first: the full
 suite in both editors (`node dev/e2e/run.js`, then `--resolve`), then these by hand or by probe:
 - **Resolve 21.2** (PA7, PA3, PA1, PA2, CU4, CU8, PA8, PA9): a timeline with a Text+ title, a clip whose Media Pool clip was deleted and a Cross Dissolve – Final Check, Ask › Edit, Selects from a sequence, MC Selects, Other editors, Move the whole project (`33f`, `54-mvfx` should now pass); Ask In 2 s / Out 6 s on a timeline starting at 01:00:00:00, then Out 8 s alone (In stays); Sound Check › Make a copy at −14 LUFS (clip Volume changes); Silence Cut in one pass; subclip of a 50 % clip; `62-english`, `54b-mvfx-motion` (does SetClipProperty('FPS') work?); render with In/Out set.

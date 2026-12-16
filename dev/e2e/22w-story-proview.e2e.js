@@ -54,11 +54,11 @@ try {
   // …and on a search the way Find's does; every search is in the list
   US.tools.open('storylines', { find: { q: 'door', mode: 'search' } }); await W(300);
   T.assert(rowIds().join() === id(/door is open/) && $('.pv-item.on', tool).textContent.includes('door'), 'the search’s line');
-  // answers (one row for the whole answer) and moments (nothing said → what happens)
+  // answers (one row for the whole answer) and moments (nothing said → what happens: the reason, or Seeing and hearing’s description of the clip when it has one)
   US.tools.open('storylines', { source: 'q:all' }); await W(300);
   T.assert(rowIds().length === 1 && /small flat.*lost my thread/.test($('.pv-rows .sl-text', tool).textContent), 'one row for the whole answer');
   US.tools.open('storylines', { source: 'm:all' }); await W(300);
-  T.assert(rowIds().length === 2 && $$('.pv-rows .pv-desc', tool).length === 1 && /Laughter/.test($('.pv-rows .pv-desc', tool).textContent), 'a moment with nothing said shows why it was picked: ' + $$('.pv-rows .sl-text', tool).map(x => x.textContent).join(' | '));
+  T.assert(rowIds().length === 2 && $$('.pv-rows .pv-desc', tool).length === 1 && (/Laughter/.test($('.pv-rows .pv-desc', tool).textContent) || ($('.pv-rows .pv-desc', tool).textContent.trim().length > 10 && !/passed away/.test($('.pv-rows .pv-desc', tool).textContent))), 'a moment with nothing said shows why it was picked: ' + $$('.pv-rows .sl-text', tool).map(x => x.textContent).join(' | '));
 
   // sort by Length, then reverse
   US.tools.open('storylines', { source: 'all' }); await W(300);

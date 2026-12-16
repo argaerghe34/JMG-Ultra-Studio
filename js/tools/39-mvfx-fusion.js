@@ -46,7 +46,28 @@
     return `\t\t\t\t${id} = InstanceInput { SourceOp = ${str(src)}, Source = ${str(source)}${name ? ', Name = ' + str(name) : ''}${more}, },`;
   }
   /** The whole file round a group of tools. */
+  /**
+   * Masks first: a mask tool is written before any tool that takes it as its EffectMask (as Fusion saves them), and an
+   * EffectMask that names no tool of the group is left out (the flash had one).
+   */
+  function masksFirst(tools) {
+    const nameOf = t => (/^\t*(\w+) = /.exec(t) || [])[1];
+    const names = new Set(tools.map(nameOf));
+    const fixed = tools.map(t => t.replace(/^\t*EffectMask = Input \{ SourceOp = "(\w+)", Source = "Mask", \},\n/m, (line, m) => (names.has(m) ? line : '')));
+    const masks = new Map(fixed.filter(t => /^\t*\w+ = \w*Mask \{/.test(t)).map(t => [nameOf(t), t]));
+    const out = [], placed = new Set();
+    const place = t => {
+      const n = nameOf(t); if (placed.has(n)) return; placed.add(n);
+      for (const m of t.matchAll(/EffectMask = Input \{ SourceOp = "(\w+)"/g)) if (masks.has(m[1])) place(masks.get(m[1]));
+      out.push(t);
+    };
+    fixed.forEach(place);
+    return out;
+  }
+  // A Background's Type is written by name (FuID "Corner", "Vertical"…), as Resolve's own templates do: Resolve 21.2
+  // crashed adding a generator whose Background had Type = 3 (the light leaks, film burn and slate, 16 Dec 2026).
   function wrapGroup(name, tools, exposed, outputOp, outSource = 'Output') {
+    tools = masksFirst(tools);
     return `{\n\tTools = ordered() {\n\t\t${name} = GroupOperator {\n\t\t\tCtrlWZoom = false,\n\t\t\tNameSet = true,\n\t\t\tInputs = ordered() {\n${exposed.join('\n')}\n\t\t\t},\n\t\t\tOutputs = {\n\t\t\t\tMainOutput1 = InstanceOutput { SourceOp = ${str(outputOp)}, Source = ${str(outSource)}, }\n\t\t\t},\n\t\t\tViewInfo = GroupInfo { Pos = { 0, 0 }, Flags = { AllowPan = false, AutoSnap = true, RemoveRouters = true }, Size = { 400, 300, 200, 24 }, Direction = "Horizontal", PipeStyle = "Direct", Scale = 1, Offset = { 0, 0 } },\n\t\t\tTools = ordered() {\n${tools.join('\n')}\n\t\t\t},\n\t\t},\n\t},\n\tActiveTool = ${str(name)}\n}\n`;
   }
   const rgb = hex => { const [r, g, b] = US.mvfxPack.hexToRgb(hex); return [r / 255, g / 255, b / 255]; };
@@ -143,7 +164,7 @@
     } else if (k === 'leak' || k === 'burn' || k === 'flash') {
       const warm = preset.warm !== false, c1 = warm ? '#ff8c28' : '#468cff', c2 = warm ? '#ff3c14' : '#785aff';
       const C1 = rgb(c1), C2 = rgb(c2);
-      tools.push(tool('Wash', 'Background', Object.assign(frame(W, H), { Type: 3, TopLeftRed: C1[0], TopLeftGreen: C1[1], TopLeftBlue: C1[2], TopLeftAlpha: a, TopRightRed: C2[0], TopRightGreen: C2[1], TopRightBlue: C2[2], TopRightAlpha: a, BottomLeftRed: C2[0], BottomLeftGreen: C2[1], BottomLeftBlue: C2[2], BottomLeftAlpha: a * 0.6, BottomRightRed: C1[0], BottomRightGreen: C1[1], BottomRightBlue: C1[2], BottomRightAlpha: a * 0.3, EffectMask: { src: 'WashM', out: 'Mask' } }), [0, 0]));
+      tools.push(tool('Wash', 'Background', Object.assign(frame(W, H), { Type: { fuid: 'Corner' }, TopLeftRed: C1[0], TopLeftGreen: C1[1], TopLeftBlue: C1[2], TopLeftAlpha: a, TopRightRed: C2[0], TopRightGreen: C2[1], TopRightBlue: C2[2], TopRightAlpha: a, BottomLeftRed: C2[0], BottomLeftGreen: C2[1], BottomLeftBlue: C2[2], BottomLeftAlpha: a * 0.6, BottomRightRed: C1[0], BottomRightGreen: C1[1], BottomRightBlue: C1[2], BottomRightAlpha: a * 0.3, EffectMask: { src: 'WashM', out: 'Mask' } }), [0, 0]));
       if (k === 'flash') { tools.push(solid('Flash', W, H, '#ffffff', 1, { Blend: { src: 'FlashBlend', out: 'Value' } }, [0, 0])); tools.push(spline('FlashBlend', [{ f: 0, v: 0 }, { f: 5, v: 1 }, { f: 10, v: 0 }])); out = 'Flash'; }
       else {
         tools.push(tool('WashM', 'EllipseMask', { Center: { expr: warm ? `Point(1.05 - 0.1 * sin(time / ${k === 'burn' ? 4 : 15}), 0.5)` : `Point(0.5, 1.1 - 0.1 * sin(time / 15))` }, Width: k === 'burn' ? { src: 'BurnSize', out: 'Value' } : 1.4, Height: 1.6, SoftEdge: 0.6 }, [0, 60]));
@@ -173,11 +194,11 @@
     } else if (k === 'flicker') {
       tools.push(solid(out, W, H, '#fff3dc', 1, { Blend: { expr: `${num(a)} * abs(sin(time * 2.9) * sin(time * 0.7))` } }, [0, 0]));
     } else if (k === 'bgdust') {
-      tools.push(tool('Plate', 'Background', Object.assign(frame(W, H), { Type: 2, TopLeftRed: 0.043, TopLeftGreen: 0.043, TopLeftBlue: 0.05, TopLeftAlpha: 1, BottomLeftRed: 0.11, BottomLeftGreen: 0.1, BottomLeftBlue: 0.098, BottomLeftAlpha: 1 }), [0, 0]));
+      tools.push(tool('Plate', 'Background', Object.assign(frame(W, H), { Type: { fuid: 'Vertical' }, TopLeftRed: 0.043, TopLeftGreen: 0.043, TopLeftBlue: 0.05, TopLeftAlpha: 1, BottomLeftRed: 0.11, BottomLeftGreen: 0.1, BottomLeftBlue: 0.098, BottomLeftAlpha: 1 }), [0, 0]));
       tools.push(noise('Dust', W, H, { Detail: 2, Contrast: 14, Brightness: -0.85, XScale: 60, YScale: 60, SeetheRate: 1.5, Color2Red: 0.9, Color2Green: 0.86, Color2Blue: 0.78, Color2Alpha: 0.35 }, [0, 80]));
       tools.push(merge(out, 'Plate', 'Dust', {}, [150, 40]));
     } else if (k === 'bgslate') {
-      tools.push(tool(out, 'Background', Object.assign(frame(W, H), { Type: 3, TopLeftRed: 0.17, TopLeftGreen: 0.19, TopLeftBlue: 0.22, TopLeftAlpha: 1, TopRightRed: 0.12, TopRightGreen: 0.13, TopRightBlue: 0.15, TopRightAlpha: 1, BottomLeftRed: 0.1, BottomLeftGreen: 0.11, BottomLeftBlue: 0.13, BottomLeftAlpha: 1, BottomRightRed: 0.08, BottomRightGreen: 0.086, BottomRightBlue: 0.1, BottomRightAlpha: 1 }), [0, 0]));
+      tools.push(tool(out, 'Background', Object.assign(frame(W, H), { Type: { fuid: 'Corner' }, TopLeftRed: 0.17, TopLeftGreen: 0.19, TopLeftBlue: 0.22, TopLeftAlpha: 1, TopRightRed: 0.12, TopRightGreen: 0.13, TopRightBlue: 0.15, TopRightAlpha: 1, BottomLeftRed: 0.1, BottomLeftGreen: 0.11, BottomLeftBlue: 0.13, BottomLeftAlpha: 1, BottomRightRed: 0.08, BottomRightGreen: 0.086, BottomRightBlue: 0.1, BottomRightAlpha: 1 }), [0, 0]));
     } else if (k === 'bgink') {
       tools.push(solid('Plate', W, H, '#060607', 1, {}, [0, 0]));
       tools.push(noise('Bloom', W, H, { Detail: 3, Contrast: 1.6, Brightness: -0.3, XScale: 3, YScale: 3, SeetheRate: 0.2, Color1Alpha: 0, Color2Red: 0.16, Color2Green: 0.19, Color2Blue: 0.3, Color2Alpha: 0.9 }, [0, 80]));

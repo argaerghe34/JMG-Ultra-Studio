@@ -89,7 +89,10 @@ function resolveSetup() {
   const tl = S.F.addTimeline('Doc cut', [{ item: ca, in: 100, out: 200 }, { item: cb, in: 50, out: 100 }, { item: ca, in: 300, out: 325, track: 2, at: 20 }]);
   tl.AddMarker(30, 'Blue', 'Chapter 1', 'note', 1, 'us-x');
   tl.GetItemListInTrack('video', 1)[0].SetClipColor('Navy');
+  // a title on a track of its own (Resolve's insert ripples the lowest unlocked track, as the panel's mVFX avoids)
+  tl.AddTrack('video'); tl.SetTrackLock('video', 1, true); tl.SetTrackLock('video', 2, true);
   tl.InsertFusionTitleIntoTimeline('Text+');
+  tl.SetTrackLock('video', 1, false); tl.SetTrackLock('video', 2, false);
   const host = connect({ api: S.F.resolve });
   return { S, F: S.F, tl, host, dir, a, b, seqId: tl.GetUniqueId() };
 }
