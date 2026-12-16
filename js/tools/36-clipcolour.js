@@ -34,10 +34,18 @@
   // Its items: "Select Label Group", a separator, then the 16 labels in label order (0 = Violet) – read in Premiere 2027.
   const FIRST = 3;
   const AS_MENU = 'menu 1 of menu item "Label" of menu 1 of menu bar item "Edit" of menu bar 1';
-  /** AppleScript (run by osascript) that lists the Label menu ('read') or presses label `index` ('click'). */
+  // Edit › Label is greyed out unless a Timeline has Premiere's focus – and pressing a colour in this panel takes it,
+  // so the panel first picks the sequence in Window › Timelines (found 16 Dec 2026: every press failed with "greyed out").
+  const AS_TIMELINES = 'menu 1 of menu item "Timelines" of menu 1 of menu bar item "Window" of menu bar 1';
+  const asText = x => '"' + String(x).replace(/\\/g, '\\\\').replace(/"/g, '\\"') + '"';
+  /**
+   * AppleScript (run by osascript) that lists the Label menu ('read'), presses label `index` ('click') or brings the
+   * Timeline of the sequence named `index` forward ('focus').
+   */
   function macScript(kind, index) {
-    const head = ['tell application "System Events"', '  set p to first application process whose bundle identifier starts with "com.adobe.PremierePro"', '  tell p', `    set m to ${AS_MENU}`];
     const tail = ['  end tell', 'end tell'];
+    if (kind === 'focus') return ['tell application "System Events"', '  set p to first application process whose bundle identifier starts with "com.adobe.PremierePro"', '  tell p', `    click menu item ${asText(index)} of ${AS_TIMELINES}`, '    return "ok"'].concat(tail).join('\n');
+    const head = ['tell application "System Events"', '  set p to first application process whose bundle identifier starts with "com.adobe.PremierePro"', '  tell p', `    set m to ${AS_MENU}`];
     if (kind === 'click') return head.concat([`    click menu item ${FIRST + Number(index)} of m`, '    return "ok"'], tail).join('\n');
     return head.concat([
       '    set out to ""',
@@ -69,6 +77,14 @@
       'if (-not $p) { throw "NOPREMIERE" }',
       'function MenuItem($root, $name) { $c = New-Object System.Windows.Automation.AndCondition((New-Object System.Windows.Automation.PropertyCondition($A::ControlTypeProperty, $T::MenuItem)), (New-Object System.Windows.Automation.PropertyCondition($A::NameProperty, $name))); return $root.FindFirst($S::Descendants, $c) }',
       '$win = $A::FromHandle($p.MainWindowHandle)',
+      ...(kind === 'focus' ? [
+        // Window › Timelines › the sequence: its Timeline takes focus, so Edit › Label acts on its clips
+        '$w = MenuItem $win "Window"; if (-not $w) { throw "NOMENU" }',
+        '$w.GetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern).Expand(); Start-Sleep -Milliseconds 200',
+        '$tl = MenuItem $A::RootElement "Timelines"; if (-not $tl) { throw "NOMENU" }',
+        '$tl.GetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern).Expand(); Start-Sleep -Milliseconds 200',
+        `$it = MenuItem $A::RootElement '${String(index).replace(/'/g, "''")}'; if (-not $it) { throw "NOMENU" }`,
+        '$it.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); "ok"'] : [
       '$edit = MenuItem $win "Edit"; if (-not $edit) { throw "NOMENU" }',
       '$edit.GetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern).Expand(); Start-Sleep -Milliseconds 200',
       '$label = MenuItem $A::RootElement "Label"; if (-not $label) { throw "NOMENU" }',
@@ -80,6 +96,7 @@
         // the tick on the clips' current label: a menu item's toggle state, else its MSAA state (0x10 = checked)
         : 'function Mark($it) { try { $t = $it.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern); if ($t.Current.ToggleState -eq [System.Windows.Automation.ToggleState]::On) { return "x" } } catch { }; try { $l = $it.GetCurrentPattern([System.Windows.Automation.LegacyIAccessiblePattern]::Pattern); if (($l.Current.State -band 16) -ne 0) { return "x" } } catch { }; return "" }\n' +
           '$out = ""; foreach ($it in $names) { $out += $it.Current.Name + "`t" + $it.Current.IsEnabled.ToString().ToLower() + "`t" + (Mark $it) + "`n" }; $edit.GetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern).Collapse(); $out'
+      ])
     ].join('\n');
   }
   /** A failed menu script as something the editor can act on. */
@@ -129,6 +146,8 @@
       return { done: r.done, colour: pal[i], summary: `${US.plural(r.done, 'clip')} made ${pal[i].name.toLowerCase()}` };
     }
     const run = deps.run || runScript;
+    // the sequence's Timeline forward first (the press in this panel took Premiere's focus); if that fails, try anyway
+    if (focus.sequence) { try { await run('focus', focus.sequence); await sleep(300); } catch (e) { /* the menu read says what's wrong */ } }
     let items = await readMenu(run);
     if (!items.some(x => x.enabled)) { await sleep(400); items = await readMenu(run); }
     if (!items.some(x => x.enabled)) throw new US.UserError('HOST_SCRIPT', { title: 'Premiere’s Label menu is greyed out.', action: 'Click once on one of the selected clips in the Timeline, then press the colour again.' });

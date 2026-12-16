@@ -1,3 +1,9 @@
+## What's new in 1.3.48.1
+
+**Markers › Colour the selected clips works again in Premiere.** Pressing a colour said "Premiere’s Label menu is greyed out" every time: pressing the button put Premiere's focus on the panel, and Premiere only allows Edit › Label while a Timeline has focus. The panel now brings the sequence's Timeline forward first (Window › Timelines), then presses the label, so the selected clips take the colour, and Undo still takes it away. The same on Windows (not yet tried on a PC).
+
+**1.3.48 checked in Premiere and Resolve on the Mac (16 Dec 2026):** punch-ins and slow zooms go on one Transform effect per clip and a fitted clip keeps its size; Fit to frame / Fill the frame change only clips the wrong size for the sequence (Premiere: 720p on 1080 goes to 150%; Resolve: Scaling Fit / Fill). Clips already the right size are now reported as such instead of "skipped".
+
 ## What's new in 1.3.48
 
 **Quick effects keep your framing.** In Premiere, Punch in 110% / 120%, Punch in every other, your own punch-in buttons and the slow zooms used to write the clip's Motion › Scale, so a clip you had fitted (Set to Frame Size, Fit, or your own size) jumped back to its original size. They now go on a **Transform** effect added on top of the clip – one per clip, reused by the next push – and your Motion settings are left alone. **Back to 100%** takes the punch-in off and leaves your framing. The same fix covers the mVFX camera moves (Push in, Pans, Tilts, Punch) and Silence Cut's punch-ins on jump cuts. In Resolve this never happened (its Zoom is separate from Fit/Fill), so nothing changes there.

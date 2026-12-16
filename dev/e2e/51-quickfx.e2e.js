@@ -78,17 +78,17 @@ T.assert(tr.filter(x => /dissolve/i.test(x)).length >= 2, 'a dissolve at both cu
 await hit('punch110');
 let info = await read();
 const v1 = info.video[0].clips;
-T.assert(v1.length === 3 && v1.every(c => c.scale === 110), 'every clip at 110%: ' + v1.map(c => c.scale));
+T.assert(v1.length === 3 && v1.every(c => c.punch === 110 && c.scale === 100), 'every clip punched in to 110% on the Transform layer, Motion left at 100%: ' + v1.map(c => [c.scale, c.punch]));
 // 2b. punch in every other: back to 100%, then only the middle clip at 110%
 await hit('reset');
 await hit('punchAlt');
 info = await read();
-T.assert(info.video[0].clips.map(c => c.scale).join() === '100,110,100', 'every other clip at 110%: ' + info.video[0].clips.map(c => c.scale));
+T.assert(info.video[0].clips.map(c => c.punch || 100).join() === '100,110,100', 'every other clip at 110%: ' + info.video[0].clips.map(c => c.punch));
 // 2c. a button of your own: punch in 115% (Make your own button), on every clip
 const mine = Q.makeOwn({ type: 'punch', value: '115', label: 'Gentle push' }).preset;
 const rm = await Q.apply(mine, { scope: 'all' }); notes.push('own 115%: ' + rm.summary);
 info = await read();
-T.assert(info.video[0].clips.every(c => Math.abs(c.scale - 115) < 0.6), 'your own 115% on every clip: ' + info.video[0].clips.map(c => c.scale));
+T.assert(info.video[0].clips.every(c => Math.abs(c.punch - 115) < 0.6), 'your own 115% on every clip: ' + info.video[0].clips.map(c => c.punch));
 // 3. black & white
 await hit('bw');
 info = await read();

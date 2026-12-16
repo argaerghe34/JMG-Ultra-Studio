@@ -94,7 +94,7 @@
     /**
      * The sequence as Ask › Edit shows it to the AI: every clip with its label and the effects added to it.
      * a: {seqId} -> {id, name, fps, duration, width, height, markers, video/audio:[{index, name, muted, locked, clips:[{name,
-     * start, end, in, out, disabled, itemId, path, speed, label, effects:[names], scale}]}]}
+     * start, end, in, out, disabled, itemId, path, speed, label, effects:[names], scale, punch (the punch-in layer's scale)}]}]}
      */
     fn.editRead = function (a) {
         var seq = U.needSeq(a.seqId), o = fn.sequenceInfo({ seqId: a.seqId });
@@ -107,6 +107,7 @@
                     try { for (var k = 0; k < ti.components.numItems; k++) { var n = String(ti.components[k].displayName); if (!PLAIN.test(n)) fx.push(n); } } catch (e) { }
                     ci.effects = fx;
                     try { var sc = property(component(ti, /^Motion$/), /^Scale$/); if (sc && !sc.isTimeVarying()) ci.scale = Math.round(sc.getValue() * 10) / 10; } catch (e2) { }
+                    try { var L = layerOf(ti), ls = L ? property(L, LAYER_SCALE) : null; if (ls) ci.punch = ls.isTimeVarying() ? 'keyframed' : Math.round(ls.getValue() * 10) / 10; } catch (e3) { }
                 }
             }
         }

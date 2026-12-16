@@ -24,8 +24,12 @@ try {
   T.assert(middleBefore != null, 'Premiere’s Label menu ticks the label of a selected clip');
   const pick = (middleBefore + 4) % 16;
 
-  // a colour, pressed for the 1st and 3rd clips
+  // a colour, pressed for the 1st and 3rd clips – with Premiere's focus elsewhere first, as when the colour is pressed
+  // in this panel (Edit › Label was greyed out then, and every press failed: fixed 16 Dec 2026)
   await select([0, 2]); await T.sleep(300);
+  await new Promise(r => require('child_process').execFile('/usr/bin/osascript', ['-e', 'tell application "System Events" to tell (first application process whose bundle identifier starts with "com.adobe.PremierePro") to click menu item "Effects" of menu 1 of menu bar item "Window" of menu bar 1'], { timeout: 20000 }, () => r()));
+  await T.sleep(400);
+  info.greyedBefore = !(await C.readMenu()).some(x => x.enabled);
   const r1 = await C.apply(pick, { seqId });
   info.press = r1.summary;
   await T.sleep(500);

@@ -142,8 +142,8 @@ suite in both editors (`node dev/e2e/run.js`, then `--resolve`), then these by h
   timelines out of any deletion in Resolve); **HK5** start-up speed left as it is.
 - Release: https://github.com/argaerghe34/JMG-Ultra-Studio/releases/tag/v1.3.47.1
 
-## 1.3.48 – Quick effects keep your framing; Fit to frame / Fill the frame
-Released untested in the editors (unit tests against simulated Premiere and Resolve pass). In the test project:
-- **Premiere:** on a 4K sequence with 1080 clips, Set to Frame Size (or Fit) a clip, then Quick effects › Punch in 110% – the clip stays fitted and is 110% of that (a Transform effect appears under Motion in Effect Controls). Click again: still one Transform. Back to 100%: Transform back to 100, fit kept. Slow zoom in: keyframes on Transform › Scale, not Motion. Check the Transform's Scale is called "Scale" or "Scale Height" and its Position/Anchor Point are 0–1 (a Pan left/right from mVFX should drift a little, not jump).
-- **Premiere:** Framing › Fit to frame with two clips selected (one 1080, one 4K): only the 1080 one changes, to 200%; Fill the frame on a vertical clip.
-- ~~Resolve~~ **passed 16 Dec 2026** (Resolve 21.2.0.6, `node dev/e2e/run.js --resolve 51`): Fit to frame sets Scaling 2 (Fit) on the 720p clip only, Fill the frame sets 3, a punch-in on top keeps it; 51-quickfx unchanged. Premiere still to do: `node dev/e2e/run.js 51b` checks all of the above.
+## 1.3.48 / 1.3.48.1 – framing; Colour the selected clips
+Passed on the Mac, 16 Dec 2026: Premiere `node dev/e2e/run.js 51` (51-quickfx, 51b-framing), 54b-mvfx-motion and
+70-clipcolour (now pressed with Premiere's focus away from the Timeline, as from the panel – that was the bug: every
+press said the Label menu was greyed out); Resolve `--resolve 51`. Also clicked for real in the panel: Baby Blue on
+two selected clips coloured them. Still owed: Windows (the Window › Timelines focus step in winScript is untried).
