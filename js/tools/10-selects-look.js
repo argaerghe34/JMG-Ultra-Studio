@@ -120,8 +120,7 @@
     grab: (item, times) => US.footage.grab(item, times, { width: 640 }),
     async ask(P, req, { job } = {}) {
       if (P.kind === 'own') return US.ai.json(Object.assign({}, req, { use: { provider: 'local', model: P.own } }));
-      const url = await US.models.start(P.model.id, { job });
-      try { return await US.ai.localAt(Object.assign({}, req, { url, model: P.model.id })); } finally { US.models.touch(); }
+      return US.models.use(P.model.id, { job }, url => US.ai.localAt(Object.assign({}, req, { url, model: P.model.id })));
     }
   };
 

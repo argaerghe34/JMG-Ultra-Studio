@@ -142,6 +142,125 @@ test('the helper starts hidden on this computer only, at its own address, and a 
   } finally { T.undo(); }
 });
 
+// a stand-in helper program: it answers /health; every one started is kept, with whether it is still going
+function fakeSpawn(started) {
+  return (exe, args) => {
+    const p = new EventEmitter(), srv = http.createServer((q, rs) => { rs.writeHead(200); rs.end('{}'); });
+    srv.listen(+args[args.indexOf('--port') + 1], '127.0.0.1');
+    const one = { exe, model: path.basename(args[args.indexOf('-m') + 1]), alive: true };
+    p.pid = 0; p.stderr = new EventEmitter(); p.kill = () => { if (!one.alive) return; one.alive = false; srv.close(); p.emit('exit'); };
+    started.push(one); return p;
+  };
+}
+// a second model beside the tiny one
+function addSecond(T) {
+  const man = JSON.parse(JSON.stringify(T.man)); man.models.push(Object.assign(JSON.parse(JSON.stringify(man.models[0])), { id: 'second', name: 'Second' }));
+  US.settings.set('understand.manifest', man);
+  fs.mkdirSync(M.modelDir(M.get('second')), { recursive: true });
+  for (const x of T.files) fs.writeFileSync(path.join(M.modelDir(M.get('second')), x.name), x.body);
+}
+const soon = ms => new Promise(r => setTimeout(r, ms));
+
+test('one model at a time: an answer is never cut off by another model or the idle clock; two starts at once leave nothing running behind; Stop works while waiting', async () => {
+  const T = tinyCatalogue(), started = [], spawn = fakeSpawn(started), keepStart = M.start;
+  try {
+    addSecond(T);
+    M.start = (id, o) => keepStart(id, Object.assign({ spawn }, o));
+    // two at the same moment: one after the other, never two left
+    await Promise.all([M.start('tiny'), M.start('second')]);
+    assert.deepStrictEqual(started.map(x => x.alive), [false, true], 'the first was stopped, not forgotten');
+    assert.strictEqual(M.helper.model, 'second');
+    // a long answer from one while another is asked for: the second waits
+    const order = []; let finish;
+    const long = M.use('second', {}, async () => { order.push('second begins'); await new Promise(r => { finish = r; }); assert.ok(started[1].alive, 'still running at the end of its answer'); order.push('second ends'); });
+    await soon(30);
+    const other = M.use('tiny', {}, async () => { order.push('tiny'); });
+    // someone who gives up while waiting
+    let stop = false; const said = [];
+    const given = M.use('tiny', { job: { check() { if (stop) throw new US.UserError('CANCELLED'); }, busy: m => said.push(m) } }, async () => { order.push('never'); });
+    await soon(250);
+    assert.deepStrictEqual(order, ['second begins'], 'nobody pushed in');
+    // the idle clock running out in the middle of an answer changes nothing
+    const keepST = global.setTimeout; let idle = null;
+    global.setTimeout = (fn, ms) => { if (ms > 60000) { idle = fn; return { unref() {} }; } return keepST(fn, ms); };
+    try { M.touch(); M.helper.last = 0; idle(); } finally { global.setTimeout = keepST; }
+    assert.ok(started[1].alive, 'not stopped for being idle while it is answering');
+    stop = true; await assert.rejects(() => given, e => e.code === 'CANCELLED');
+    finish(); await long; await other;
+    assert.deepStrictEqual(order, ['second begins', 'second ends', 'tiny']);
+    assert.deepStrictEqual(started.map(x => x.alive), [false, false, true]);
+    // an answer that fails lets go too
+    await assert.rejects(() => M.use('tiny', {}, async () => { throw new Error('no'); }), /no/);
+    assert.strictEqual(M.helper.holds.size, 0);
+    // stopped while it is starting: nothing is left, and the next start works
+    const p = M.start('second'); await soon(0); M.stop(); await p.catch(() => {});
+    M.stop(); assert.ok(started.every(x => !x.alive), 'nothing left running');
+    await M.start('tiny'); assert.strictEqual(started.filter(x => x.alive).length, 1);
+  } finally { M.start = keepStart; T.undo(); }
+});
+
+test('an app update that wants a newer helper: the one here goes on working, the newer one is offered, and a computer can keep its own version', async () => {
+  const T = tinyCatalogue(), started = [], key = M.platformKey();
+  try {
+    const man = JSON.parse(JSON.stringify(T.man)); man.version = 7; man.runtime.version = 't2';
+    US.settings.set('understand.manifest', man);   // as if the app had been updated: the new list is simply in use
+    assert.ok(M.runtime.installed() && M.runtime.info().version === 't1' && M.runtime.info().wanted === 't2', 'the older helper is used');
+    await M.start('tiny', { spawn: fakeSpawn(started) });
+    assert.ok(/helper-t1/.test(started[0].exe));
+    assert.deepStrictEqual(M.pendingUpdates().map(u => [u.id, u.from, u.to]), [['llama-server', 't1', 't2']], 'offered without a check');
+    man.runtime.builds[key].version = 't1'; US.settings.set('understand.manifest', man);
+    assert.deepStrictEqual(M.pendingUpdates(), [], 'this kind of computer stays on t1');
+    delete man.runtime.builds[key].version; man.runtime.version = 't0'; US.settings.set('understand.manifest', man);
+    assert.deepStrictEqual(M.pendingUpdates(), [], 'an older one is never an update');
+    for (const v of ['../x', 'a/b', '']) { const bad = JSON.parse(JSON.stringify(man)); bad.runtime.version = v; assert.ok(!M.validManifest(bad), 'a version is a folder name: ' + v); }
+  } finally { T.undo(); }
+});
+
+test('taking updates: nothing is lost when the download fails; the old helper goes only once the new one has run; one that won’t run here is thrown away', async () => {
+  if (process.platform === 'win32') return;   // the stand-in helper is a shell script
+  const T = tinyCatalogue(), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'us-helper-')), key = M.platformKey();
+  // a real little archive with a program in it, already “downloaded” (so nothing is fetched)
+  const pack = (v, script) => {
+    const d = path.join(dir, v, 'bin'); fs.mkdirSync(d, { recursive: true }); fs.writeFileSync(path.join(d, 'llama-server'), script, { mode: 0o755 });
+    const file = path.join(dir, v + '.tar.gz'); require('child_process').execFileSync('/usr/bin/tar', ['-czf', file, '-C', path.join(dir, v), 'bin']);
+    const body = fs.readFileSync(file); return { name: 'h.tar.gz', url: 'https://github.com/x/h.tar.gz', bytes: body.length, sha256: crypto.createHash('sha256').update(body).digest('hex'), exe: 'bin/llama-server', body };
+  };
+  const offer = (v, b) => { const next = JSON.parse(JSON.stringify(M.manifest())); next.version++; next.runtime.version = v; const { body, ...rest } = b; next.runtime.builds[key] = rest; US.settings.set('understand.pending', next); return next; };
+  const put = (v, b) => { const d = path.join(M.dir(), `helper-${v}.new`); fs.mkdirSync(d, { recursive: true }); fs.writeFileSync(path.join(d, b.name), b.body); };
+  try {
+    // no way to fetch it: everything stays as it was, and it is still offered
+    const good = pack('t2', '#!/bin/sh\nexit 0\n'), n2 = offer('t2', good), https = require('https'), keepGet = https.get;
+    https.get = () => { const r = new EventEmitter(); r.destroy = () => {}; setImmediate(() => { r.emit('error', new Error('offline')); r.emit('close'); }); return r; };
+    try { await assert.rejects(() => M.applyUpdates(null), e => /Couldn’t reach the download/.test(e.title)); } finally { https.get = keepGet; }
+    assert.ok(M.manifest().version === 5 && M.runtime.installed() && M.runtime.info().version === 't1');
+    assert.strictEqual(M.pendingUpdates().length, 1, 'still offered');
+    // it comes down: tried, used, and the old one goes
+    US.settings.set('understand.pending', n2); put('t2', good);
+    assert.ok(/1 update downloaded/.test((await M.applyUpdates(null)).summary));
+    assert.deepStrictEqual([M.manifest().version, M.runtime.info().version, fs.readdirSync(M.dir()).filter(x => /^helper-/.test(x))], [6, 't2', ['helper-t2']]);
+    // the next one doesn't run on this computer: thrown away, said, not offered again, the one here kept
+    const broken = pack('t3', '#!/bin/sh\nexit 1\n'); offer('t3', broken); put('t3', broken);
+    assert.ok(/doesn’t run on this computer/.test((await M.applyUpdates(null)).summary));
+    assert.deepStrictEqual([M.runtime.installed(), M.runtime.info().version, M.pendingUpdates().length, fs.readdirSync(M.dir()).filter(x => /^helper-/.test(x))], [true, 't2', 0, ['helper-t2']]);
+  } finally { US.settings.set('understand.helperSkip', ''); US.settings.set('understand.pending', null); T.undo(); }
+});
+
+test('a list that only adds models is taken as it is: they show up to download, and nothing is downloaded', async () => {
+  const T = tinyCatalogue();
+  try {
+    const next = JSON.parse(JSON.stringify(T.man)); next.version = 6; next.models.push(Object.assign(JSON.parse(JSON.stringify(next.models[0])), { id: 'brand-new', name: 'Brand new' }));
+    const r = await M.checkUpdates({ fetch: async () => JSON.stringify(next) });
+    assert.deepStrictEqual([r.checked, r.updates.length, M.pendingUpdates().length], [true, 0, 0]);
+    assert.ok(M.get('brand-new') && !M.installed('brand-new') && M.installed('tiny'));
+  } finally { US.settings.set('understand.pending', null); T.undo(); }
+});
+
+test('Describe footage: with no Claude or Gemini key, Ultra Studio’s own model on this computer is found', () => {
+  const T = tinyCatalogue(), keep = US.settings.get('footage.with'), keepC = US.ai.choices;
+  try { US.settings.set('footage.with', 'cloud'); US.ai.choices = () => []; const L = US.footage.looker(); assert.deepStrictEqual([L.where, L.helper], ['local', 'tiny']); }
+  finally { US.ai.choices = keepC; US.settings.set('footage.with', keep); T.undo(); }
+});
+
 test('model updates: found from a short list, told – and only downloaded when asked', async () => {
   const T = tinyCatalogue();
   try {

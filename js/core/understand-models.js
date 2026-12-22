@@ -64,8 +64,10 @@
   function validManifest(m) {
     const okFile = f => { try { const u = new URL(f.url); return u.protocol === 'https:' && HOSTS.test(u.hostname) && /^[0-9a-f]{64}$/.test(f.sha256) && f.bytes > 0 && typeof f.name === 'string' && !/[\\/]|\.\./.test(f.name); } catch (e) { return false; } };
     if (!m || typeof m !== 'object' || !(m.version >= 1) || !Array.isArray(m.models) || !m.runtime || !m.runtime.builds) return false;
-    if (!Object.values(m.runtime.builds).every(b => okFile(b) && typeof b.exe === 'string' && !/\.\.|^[\\/]/.test(b.exe))) return false;
-    return m.models.every(x => x && /^[a-z0-9.-]+$/.test(x.id || '') && Array.isArray(x.files) && x.files.length && x.files.every(okFile) && Array.isArray(x.use));
+    const okVersion = v => /^[\w][\w.-]*$/.test(String(v)) && !/\.\./.test(String(v));   // versions become folder names
+    if (!okVersion(m.runtime.version)) return false;
+    if (!Object.values(m.runtime.builds).every(b => okFile(b) && typeof b.exe === 'string' && !/\.\.|^[\\/]/.test(b.exe) && (b.version == null || okVersion(b.version)))) return false;
+    return m.models.every(x => x && /^[a-z0-9.-]+$/.test(x.id || '') && okVersion(x.version) && Array.isArray(x.files) && x.files.length && x.files.every(okFile) && Array.isArray(x.use));
   }
   /** The catalogue in use: the one built in, or a newer one fetched earlier (when it checks out). */
   function manifest() {
@@ -179,42 +181,110 @@
 
   /* ---------- the helper program ---------- */
   const platformKey = () => `${process.platform}-${process.arch}`;
-  const build = () => manifest().runtime.builds[platformKey()] || null;
-  const runtimeDir = () => path.join(dir(), 'helper-' + manifest().runtime.version);
-  const exePath = () => { const b = build(); return b ? path.join(runtimeDir(), b.exe) : ''; };
+  const buildIn = man => man.runtime.builds[platformKey()] || null;
+  const build = () => buildIn(manifest());
+  /** The helper version a list wants on this kind of computer: a build may name its own (some computers stay on an older one). */
+  const wantedIn = man => { const b = buildIn(man); return b ? String(b.version || man.runtime.version) : ''; };
+  const helperDir = v => path.join(dir(), 'helper-' + v);
+  /** Where the program is in any version's folder (the version is part of the path inside the Mac archives). */
+  const exeIn = (man, v) => { const b = buildIn(man); return b ? path.join(helperDir(v), b.exe.split(wantedIn(man)).join(v)) : ''; };
+  const verNum = v => { const x = /(\d+)/.exec(String(v)); return x ? +x[1] : NaN; };
+  /**
+   * The helper on this computer: the version the list wants, else the newest one that is here – so an app update that
+   * wants a newer helper never leaves the models without one. -> {version, dir, exe} or null
+   */
+  function helperHere(man = manifest()) {
+    if (!buildIn(man)) return null;
+    const at = v => { const exe = exeIn(man, v); return US.fsx.exists(exe) ? { version: v, dir: helperDir(v), exe } : null; };
+    const want = at(wantedIn(man)); if (want) return want;
+    let names = []; try { names = fs.readdirSync(dir()); } catch (e) { return null; }
+    return names.filter(n => /^helper-/.test(n)).map(n => at(n.slice(7))).filter(Boolean).sort((a, b) => (verNum(b.version) || 0) - (verNum(a.version) || 0))[0] || null;
+  }
+  const exePath = () => { const h = helperHere(); return h ? h.exe : exeIn(manifest(), wantedIn(manifest())); };
+  /** Does the program run on this computer? (A newer helper may need a newer system.) No answer in a minute counts as yes: a first start can be slow. */
+  const launches = exe => new Promise(resolve => { require('child_process').execFile(exe, ['--version'], { cwd: path.dirname(exe), windowsHide: true, timeout: 60000 }, (err) => resolve(!err || !!err.killed)); });
   const runtime = {
     supported: () => !!build(),
-    installed: () => !!build() && US.fsx.exists(exePath()),
+    installed: () => !!helperHere(),
     bytes: () => (build() ? build().bytes : 0),
-    info: () => Object.assign({ platform: platformKey() }, manifest().runtime, { build: build(), dir: runtimeDir() }),
-    /** Download and unpack the helper (checked first). Unpacked with the system's own tar – on Windows 10 and later it reads zips too. */
-    async install(job, opts = {}) {
-      const b = build();
+    info: () => { const h = helperHere(), v = h ? h.version : wantedIn(manifest()) || manifest().runtime.version; return Object.assign({ platform: platformKey() }, manifest().runtime, { build: build(), version: v, dir: helperDir(v), wanted: wantedIn(manifest()) }); },
+    /**
+     * Download and unpack the helper a list wants (checked first), beside any older one. Unpacked with the system's own
+     * tar – on Windows 10 and later it reads zips too. It is tried once before it counts: one that won't run here is
+     * thrown away, and the older one stays in use. list: another list than the one in use; launch: tests.
+     */
+    async install(job, { list: man = manifest(), launch = launches, ...opts } = {}) {
+      const b = buildIn(man), v = wantedIn(man);
       if (!b) throw new US.UserError('AI_FAILED', { title: 'The helper that runs models isn’t available for this kind of computer.', action: 'Use “Cloud”, or a model you already have in Ollama or LM Studio (Settings › AI).', detail: platformKey() });
-      if (runtime.installed()) return true;
-      const d = US.fsx.ensureDir(runtimeDir());
-      await fetchAll([b], d, job, 'the helper', opts);
+      const exe = exeIn(man, v), d = helperDir(v), tmp = d + '.new';   // unpacked under another name: a half-done one is never taken for a helper
+      if (US.fsx.exists(exe)) return true;
+      rmrf(path.join(tmp, 'out')); US.fsx.ensureDir(path.join(tmp, 'out'));
+      await fetchAll([b], tmp, job, 'the helper', opts);
       job && job.busy('Unpacking the helper', 'computer');
       await new Promise((resolve, reject) => {
-        require('child_process').execFile(process.platform === 'win32' ? 'tar.exe' : '/usr/bin/tar', ['-xf', path.join(d, b.name), '-C', d], { windowsHide: true, timeout: 120000 }, err => (err ? reject(new US.UserError('AI_FAILED', { title: 'The helper couldn’t be unpacked.', action: 'Try the download again.', detail: String(err.message || err) })) : resolve()));
+        require('child_process').execFile(process.platform === 'win32' ? 'tar.exe' : '/usr/bin/tar', ['-xf', path.join(tmp, b.name), '-C', path.join(tmp, 'out')], { windowsHide: true, timeout: 120000 }, err => (err ? reject(new US.UserError('AI_FAILED', { title: 'The helper couldn’t be unpacked.', action: 'Try the download again.', detail: String(err.message || err) })) : resolve()));
       });
-      try { fs.unlinkSync(path.join(d, b.name)); } catch (e) { /* keep it then */ }
-      if (!US.fsx.exists(exePath())) throw new US.UserError('AI_FAILED', { title: 'The helper isn’t where it should be after unpacking.', action: 'Check for updates to the model list, then try again.', detail: exePath() });
-      if (process.platform !== 'win32') { try { fs.chmodSync(exePath(), 0o755); } catch (e) { /* already */ } }
+      const fresh = path.join(tmp, 'out', b.exe);
+      if (!US.fsx.exists(fresh)) { rmrf(tmp); throw new US.UserError('AI_FAILED', { title: 'The helper isn’t where it should be after unpacking.', action: 'Check for updates to the model list, then try again.', detail: fresh }); }
+      if (process.platform !== 'win32') { try { fs.chmodSync(fresh, 0o755); } catch (e) { /* already */ } }
+      if (!(await launch(fresh))) {
+        rmrf(tmp); US.settings.set('understand.helperSkip', v);   // not offered again and again
+        const e = new US.UserError('AI_FAILED', { title: 'The new helper doesn’t run on this computer.', action: helperHere() ? 'The one already here stays in use, so your models carry on as before.' : 'It may need a newer version of the system. Use “Cloud”, or a model in Ollama or LM Studio.', detail: `${v} on ${platformKey()} ${os.release()}` });
+        e.wontRun = true; throw e;
+      }
+      rmrf(d);   // whatever was left there without a program in it
+      if (US.fsx.renameRetry) await US.fsx.renameRetry(path.join(tmp, 'out'), d); else fs.renameSync(path.join(tmp, 'out'), d);
+      rmrf(tmp);
+      if (US.settings.get('understand.helperSkip', '')) US.settings.set('understand.helperSkip', '');
       US.bus.emit('models', { runtime: true });
       return true;
     },
-    remove() { stop(); rmrf(runtimeDir()); US.bus.emit('models', { runtime: true, removed: true }); }
+    remove() { stop(); for (const d of helperDirs()) rmrf(d); US.bus.emit('models', { runtime: true, removed: true }); }
   };
+  function helperDirs() { try { return fs.readdirSync(dir()).filter(n => /^helper-/.test(n)).map(n => path.join(dir(), n)); } catch (e) { return []; } }
 
-  const helper = { proc: null, model: '', url: '', last: 0, starting: null, timer: null };
+  /* One model runs at a time. Whoever asks it something holds it until the answer is in (`use`): while it is held it is
+     never stopped for being idle, and another model waits its turn instead of cutting the answer off. Starts wait in
+     line, so two at the same moment can't leave a stray program behind. */
+  const helper = { proc: null, model: '', url: '', last: 0, starting: null, timer: null, holds: new Set(), gen: 0 };
+  const procs = new Set();   // every one started and not yet gone, so none can outlive the panel
   const IDLE_STOP = 3 * 60000;
+  const killProc = p => { try { p.kill(); } catch (e) { /* gone */ } };
+  /** Stop it now, whatever it is doing (deleting the model, closing the panel). */
   function stop() {
     clearTimeout(helper.timer);
-    const p = helper.proc; helper.proc = null; helper.model = ''; helper.url = ''; helper.starting = null;
-    if (p) { try { p.kill(); } catch (e) { /* gone */ } }
+    const p = helper.proc; helper.proc = null; helper.model = ''; helper.url = ''; helper.starting = null; helper.holds.clear(); helper.gen++;
+    if (p) killProc(p);
   }
-  function touch() { helper.last = Date.now(); clearTimeout(helper.timer); helper.timer = setTimeout(() => { if (Date.now() - helper.last >= IDLE_STOP - 500) stop(); }, IDLE_STOP); if (helper.timer && helper.timer.unref) helper.timer.unref(); }
+  function stopAll() { stop(); for (const p of procs) killProc(p); }
+  /** The idle clock starts again: it runs from the end of the last answer, never during one. */
+  function touch() {
+    helper.last = Date.now(); clearTimeout(helper.timer);
+    helper.timer = setTimeout(() => { if (helper.holds.size) return touch(); if (Date.now() - helper.last >= IDLE_STOP - 500) stop(); }, IDLE_STOP);
+    if (helper.timer && helper.timer.unref) helper.timer.unref();
+  }
+  const pause = ms => new Promise(r => setTimeout(r, ms));
+  /** Until a program has really gone (its memory is free again): five seconds, then it is made to. */
+  async function goneFor(p) { for (let i = 0; p && procs.has(p) && i < 100; i++) await pause(50); if (p && procs.has(p)) { try { p.kill('SIGKILL'); } catch (e) { /* gone */ } } }
+  /** Nobody is waiting for an answer – from any model but `except`. */
+  async function untilFree(job, except = '') {
+    for (let said = false; helper.holds.size && helper.model !== except;) {
+      if (job && job.check) job.check();
+      if (job && job.busy && !said) { said = true; const m = get(helper.model); job.busy(`Waiting for ${m ? m.name : 'another model'} to finish`, 'computer'); }
+      await pause(100);
+    }
+  }
+  let line = Promise.resolve();
+  /** One at a time, in the order they came. Stop works while waiting; the turn is then given up. */
+  async function inLine(job, fn) {
+    const before = line; let done; line = new Promise(r => { done = r; });
+    let t = null;
+    try {
+      await (job && job.check ? Promise.race([before, new Promise((_, no) => { t = setInterval(() => { try { job.check(); } catch (e) { no(e); } }, 200); })]) : before);
+      clearInterval(t);
+      return await fn();
+    } finally { clearInterval(t); before.then(done); }
+  }
   const freePort = () => new Promise((resolve, reject) => { const s = require('net').createServer(); s.unref(); s.on('error', reject); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => resolve(p)); }); });
   function health(url) {
     return new Promise(resolve => {
@@ -225,45 +295,61 @@
   /**
    * Start the helper with a model (or return it if it's already running that one). -> its address on this computer.
    * Hidden (no window), this computer only, half the processor's threads, low priority.
+   * hold: a token that keeps it running until release(token) – `use` does both ends.
    */
-  async function start(id, { job, spawn = require('child_process').spawn, waitMs = 180000 } = {}) {
+  function start(id, opts = {}) { return inLine(opts.job, () => startNow(id, opts)); }
+  /** Give a model something to do: started if need be, never stopped before `ask(url)` is done. -> what ask gave */
+  async function use(id, { job = null } = {}, ask) {
+    const hold = {}, url = await US.models.start(id, { job, hold });
+    try { return await ask(url); } finally { release(hold); }
+  }
+  function release(hold) { helper.holds.delete(hold); touch(); }
+  async function startNow(id, { job, hold = null, spawn = require('child_process').spawn, waitMs = 180000 } = {}) {
+    if (job && job.check) job.check();
     const m = get(id);
     if (!m || !installed(m)) throw new US.UserError('AI_FAILED', { title: 'That model isn’t on this computer.', action: 'Settings › Vision & listening models: press Download.' });
     if (!runtime.installed()) throw new US.UserError('AI_FAILED', { title: 'The helper that runs models isn’t on this computer.', action: 'Settings › Vision & listening models: press Download next to the model – the helper comes with it.' });
-    if (helper.proc && helper.model === id && helper.url) { touch(); return helper.url; }
-    if (helper.starting && helper.model === id) return helper.starting;
-    stop();
+    if (helper.proc && helper.model === id && helper.url) { if (hold) helper.holds.add(hold); touch(); return helper.url; }
+    await untilFree(job, id);
+    const old = helper.proc; stop(); await goneFor(old);
+    const gen = helper.gen, stopped = () => new US.UserError('AI_FAILED', { title: `${m.name} was stopped while it was starting.`, action: 'Try again.' });
     helper.model = id;
     helper.starting = (async () => {
       const port = await freePort(), url = `http://127.0.0.1:${port}`;
+      if (helper.gen !== gen) throw stopped();
       const args = ['-m', fileOf(m, 'model'), '--mmproj', fileOf(m, 'mmproj'), '--host', '127.0.0.1', '--port', String(port), '--no-webui', '--ctx-size', '8192', '--threads', String(Math.max(2, Math.floor(os.cpus().length / 2))),
         // no thinking out loud: Gemma 4 otherwise spends its whole answer on reasoning and the answer comes back empty
         // (seen in Premiere, 19 Nov 2026). Both flags are in b12359's server README.
         '--reasoning', 'off', '--reasoning-budget', '0'];
       let err = '', gone = false;
-      const p = spawn(exePath(), args, { cwd: path.dirname(exePath()), windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'] });
-      helper.proc = p;
+      const exe = exePath(), p = spawn(exe, args, { cwd: path.dirname(exe), windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'] });
+      helper.proc = p; procs.add(p);
       if (p.stderr) p.stderr.on('data', b => { err = (err + b).slice(-3000); });
-      p.on('error', e => { gone = true; err += String(e && e.message || e); });
-      p.on('exit', () => { gone = true; if (helper.proc === p) { helper.proc = null; helper.url = ''; helper.model = ''; } });
+      p.on('error', e => { gone = true; if (!p.pid) procs.delete(p); err += String(e && e.message || e); });
+      p.on('exit', () => { gone = true; procs.delete(p); if (helper.proc === p) { helper.proc = null; helper.url = ''; helper.model = ''; helper.holds.clear(); } });
       try { os.setPriority(p.pid, 10); } catch (e) { /* stays at the usual priority */ }
       job && job.busy(`Starting ${m.name} on this computer`, 'computer');
       const t0 = Date.now();
       for (;;) {
+        if (helper.gen !== gen) throw stopped();
         if (gone) throw new US.UserError('AI_FAILED', { title: `${m.name} couldn’t start on this computer.`, action: 'It may need more memory than is free. Try a smaller model, or close other apps.', detail: err.slice(-1200) });
         if ((await health(url)) === 200) break;
         if (Date.now() - t0 > waitMs) { stop(); throw new US.UserError('AI_FAILED', { title: `${m.name} took too long to start.`, action: 'Try again, or a smaller model.', detail: err.slice(-1200) }); }
         job && job.check && job.check();
-        await new Promise(r => setTimeout(r, 400));
+        await pause(400);
       }
-      helper.url = url; helper.starting = null; touch();
+      if (helper.gen !== gen) throw stopped();
+      helper.url = url; helper.starting = null; if (hold) helper.holds.add(hold); touch();
       US.log('info', `${m.name} is running on this computer (the helper, ${url})`, '', 'understand');
       return url;
     })();
-    try { return await helper.starting; } catch (e) { stop(); throw e; }
+    try { return await helper.starting; } catch (e) { if (helper.gen === gen) stop(); throw e; }
   }
-  try { process.on('exit', stop); } catch (e) { /* no process events here */ }
-  try { window.addEventListener('beforeunload', stop); } catch (e) { /* tests */ }
+  try { process.on('exit', stopAll); } catch (e) { /* no process events here */ }
+  try { window.addEventListener('beforeunload', stopAll); } catch (e) { /* tests */ }
+
+  /** Do something to the files the helper runs from: after the answer in hand, with the helper stopped, and before anything else starts. */
+  const whenIdle = (job, fn) => inLine(job, async () => { await untilFree(job); const p = helper.proc; stop(); await goneFor(p); return fn(); });
 
   /** Download a model – and the helper, the first time – as one job. */
   async function download(id, job, opts = {}) {
@@ -273,8 +359,9 @@
     if (!opts.skipRuntime && !runtime.installed()) { job && job.range(0, 0.03); await runtime.install(job, opts); job && job.range(0.03, 1); }
     await fetchAll(m.files, US.fsx.ensureDir(modelDir(m)), job, m.name, opts);
     job && job.range(0, 1);
-    // an older version of the same model is no longer needed
-    for (const o of oldVersions().filter(o => o.id === id)) rmrf(o.dir);
+    // an older version of the same model is no longer needed (once nothing is running from it)
+    const old = oldVersions().filter(o => o.id === id);
+    if (old.length) await whenIdle(job, () => old.forEach(o => rmrf(o.dir)));
     if (m.use.includes('vision') && !US.settings.get('understand.visionModel', '')) US.settings.set('understand.visionModel', id);
     US.bus.emit('models', { id, installed: true });
     return { summary: `${m.name} is on this computer (${fmtSize(totalBytes(m))})` };
@@ -287,14 +374,22 @@
       req.on('error', reject); req.on('timeout', () => req.destroy(new Error('timeout')));
     });
   }
-  /** What a newer catalogue changes for models that are on this computer: [{id, name, from, to, bytes}] (and the helper). */
+  /**
+   * What a list has newer than what is on this computer: [{id, name, from, to, bytes}] (and the helper). Compared with the
+   * disk, not with the list in use – so a newer version that came with an app update is offered too.
+   */
   function updatesIn(next, cur = manifest()) {
     const out = [];
+    let names = []; try { names = fs.readdirSync(dir()); } catch (e) { /* none yet */ }
+    const whole = n => { try { const fsIn = fs.readdirSync(path.join(dir(), n)); return fsIn.some(f => /\.gguf$/.test(f)) && !fsIn.some(f => /\.part$/.test(f)); } catch (e) { return false; } };
     for (const n of next.models) {
-      const c = cur.models.find(x => x.id === n.id);
-      if (c && String(c.version) !== String(n.version) && installed(c)) out.push({ id: n.id, name: n.name, from: c.version, to: n.version, bytes: totalBytes(n) });
+      if (installed(n)) continue;
+      const c = cur.models.find(x => x.id === n.id), had = c && String(c.version) !== String(n.version) && installed(c) ? c.version
+        : (names.map(x => (x.startsWith(n.id + '-v') ? x.slice(n.id.length + 2) : '')).filter(v => v && v !== String(n.version) && whole(n.id + '-v' + v)).pop() || '');
+      if (had) out.push({ id: n.id, name: n.name, from: had, to: n.version, bytes: totalBytes(n) });
     }
-    if (next.runtime.version !== cur.runtime.version && US.fsx.exists(path.join(dir(), 'helper-' + cur.runtime.version))) { const b = next.runtime.builds[platformKey()]; if (b) out.push({ id: 'llama-server', name: 'the helper', from: cur.runtime.version, to: next.runtime.version, bytes: b.bytes }); }
+    const h = helperHere(next), b = buildIn(next), want = wantedIn(next);
+    if (h && b && h.version !== want && !(verNum(h.version) > verNum(want)) && US.settings.get('understand.helperSkip', '') !== want) out.push({ id: 'llama-server', name: 'the helper', from: h.version, to: want, bytes: b.bytes });
     return out;
   }
   /**
@@ -305,27 +400,39 @@
     let next = null;
     try { next = JSON.parse(await fetch(MANIFEST_URL)); } catch (e) { US.settings.set('understand.updateCheck', { at: Date.now(), ok: false }); return { checked: false, updates: [], newer: null, why: String(e && e.message || e) }; }
     if (!validManifest(next)) { US.settings.set('understand.updateCheck', { at: Date.now(), ok: false }); return { checked: false, updates: [], newer: null, why: 'The model list didn’t check out, so it was ignored.' }; }
-    const cur = manifest(), updates = next.version > cur.version ? updatesIn(next, cur) : [];
+    const cur = manifest(), newer = next.version > cur.version, updates = updatesIn(newer ? next : cur, cur);
     US.settings.set('understand.updateCheck', { at: Date.now(), ok: true, updates, version: next.version });
-    US.settings.set('understand.pending', next.version > cur.version ? next : null);
-    return { checked: true, updates, newer: next.version > cur.version ? next : null };
+    // a list that only adds models changes nothing that is here and downloads nothing: it is simply the list from now on
+    if (newer && !updates.length) US.settings.set('understand.manifest', next);
+    US.settings.set('understand.pending', newer && updates.length ? next : null);
+    if (newer) US.bus.emit('models', { list: next.version });
+    return { checked: true, updates, newer: newer ? next : null };
   }
-  /** Updates found by the last check that haven't been taken yet. */
-  function pendingUpdates() { const p = US.settings.get('understand.pending', null); return p && validManifest(p) && p.version > manifest().version ? updatesIn(p) : []; }
-  /** Take the newer list and download the new versions of the models that are here (the old ones are removed after). */
+  const pendingList = () => { const p = US.settings.get('understand.pending', null); return p && validManifest(p) && p.version > manifest().version ? p : null; };
+  /** Updates that haven't been taken yet: from the last check, or from the list this version of the app came with. */
+  function pendingUpdates() { return updatesIn(pendingList() || manifest()); }
+  /**
+   * Download the new versions of what is here, then take the newer list, then remove the old ones – in that order, so a
+   * download that fails or is stopped leaves everything working as it was, and still offered.
+   */
   async function applyUpdates(job, opts = {}) {
-    const p = US.settings.get('understand.pending', null);
-    if (!p || !validManifest(p) || p.version <= manifest().version) return { summary: 'The models are up to date' };
-    const ups = updatesIn(p), oldRuntime = runtimeDir();
-    stop();
-    US.settings.set('understand.manifest', p); US.settings.set('understand.pending', null);
-    let n = 0;
+    const p = pendingList(), next = p || manifest(), ups = updatesIn(next);
+    if (!p && !ups.length) return { summary: 'The models are up to date' };
+    let n = 0, wontRun = false;
     for (const u of ups) {
       job && job.check();
-      if (u.id === 'llama-server') { await runtime.install(job, opts); if (oldRuntime !== runtimeDir()) rmrf(oldRuntime); } else await download(u.id, job, opts);
+      if (u.id === 'llama-server') {
+        try { await runtime.install(job, Object.assign({}, opts, { list: next })); } catch (e) { if (!e.wontRun) throw e; wontRun = true; continue; }
+      } else { const m = next.models.find(x => x.id === u.id); await fetchAll(m.files, US.fsx.ensureDir(modelDir(m)), job, m.name, opts); }
       n++;
     }
-    return { summary: n ? `${US.plural(n, 'update')} downloaded` : 'The model list is up to date' };
+    await whenIdle(job, () => {
+      if (p) { US.settings.set('understand.manifest', p); US.settings.set('understand.pending', null); }
+      for (const o of oldVersions().filter(o => ups.some(u => u.id === o.id))) rmrf(o.dir);
+      const h = helperHere(); if (h) for (const d of helperDirs()) if (d !== h.dir) rmrf(d);
+    });
+    US.bus.emit('models', { updated: n });
+    return { summary: (n ? `${US.plural(n, 'update')} downloaded` : 'The model list is up to date') + (wontRun ? ' – the new helper doesn’t run on this computer, so the one already here stays in use' : '') };
   }
   const autoUpdate = () => US.settings.get('understand.autoUpdate', false) === true;
 
@@ -409,5 +516,5 @@
     return { text: { value: pickOf(text, now.text, ''), options: text }, look: { value: pickOf(look, now.look, ''), options: look }, listen: { value: pickOf(listen, now.listen, 'builtin'), options: listen } };
   }
 
-  US.models = { sameId, inventory, inventoryFrom, jobs, setJob, pickers, BUILTIN, MANIFEST_URL, manifest, validManifest, list, get, totalBytes, fmtSize, dir, modelDir, fileOf, installed, remove, oldVersions, fetchFile, sha256File, download, runtime, start, stop, helper, touch, checkUpdates, pendingUpdates, applyUpdates, updatesIn, autoUpdate, platformKey };
+  US.models = { sameId, inventory, inventoryFrom, jobs, setJob, pickers, BUILTIN, MANIFEST_URL, manifest, validManifest, list, get, totalBytes, fmtSize, dir, modelDir, fileOf, installed, remove, oldVersions, fetchFile, sha256File, download, runtime, start, use, stop, helper, touch, checkUpdates, pendingUpdates, applyUpdates, updatesIn, autoUpdate, platformKey };
 })();

@@ -103,12 +103,14 @@
     // helper, or the editor's own in Ollama / LM Studio
     const mine = US.models && US.models.jobs ? US.models.jobs().look : '';
     const own = /^us:/.test(mine) && US.models.runtime.installed() ? US.models.get(mine.slice(3)) : null;
-    if (want === 'local' && own) return { where: 'local', helper: own.id, use: { provider: 'local', model: own.id }, label: `${own.name} (on this computer)` };
+    const ours = own ? { where: 'local', helper: own.id, use: { provider: 'local', model: own.id }, label: `${own.name} (on this computer)` } : null;
+    if (want === 'local' && ours) return ours;
     if (want === 'local') {
       const m = visionModel();
       return m ? { where: 'local', use: { provider: 'local', model: m }, label: `${m} (on this computer)` } : { where: 'none', needsModel: true, why: 'No model for looking at footage is chosen on this computer yet.' };
     }
     const cs = (ai.choices ? ai.choices() : []).filter(c => c.provider === 'claude' || c.provider === 'gemini');
+    if (!cs.length && ours) return ours;   // no key: the model on this computer does it, whichever way it came
     if (!cs.length) return visionModel() ? { where: 'local', use: { provider: 'local', model: visionModel() }, label: `${visionModel()} (on this computer)` } : { where: 'none', why: 'There’s no Claude or Gemini key, and no model for looking at footage on this computer.' };
     const chosen = cs.find(c => c.id === US.settings.get('footage.model', ''));
     // describing is simple work: the cheapest model does it well
@@ -125,8 +127,7 @@
   /** Ask whoever looks: Ultra Studio's own model through its helper, else the AI named by L.use (US.ai.json enforces the stills switch). */
   async function lookAI(L, req, job) {
     if (!L.helper) return US.ai.json(Object.assign({}, req, { use: L.use }));
-    const url = await US.models.start(L.helper, { job: job && job.busy ? job : null });
-    try { return await US.ai.localAt(Object.assign({}, req, { url, model: L.helper, maxTokens: Math.max(req.maxTokens || 0, 1200) })); } finally { US.models.touch(); }
+    return US.models.use(L.helper, { job: job && job.busy ? job : null }, url => US.ai.localAt(Object.assign({}, req, { url, model: L.helper, maxTokens: Math.max(req.maxTokens || 0, 1200) })));
   }
 
   /* ---------- models on this computer: only ever downloaded when the editor says so ---------- */

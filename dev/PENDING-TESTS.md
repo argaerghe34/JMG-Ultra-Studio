@@ -158,3 +158,13 @@ Resolve: nothing changed.
 Unit tests and the browser preview only (22 Dec 2026): no request has been sent to either model yet. To do with a real
 key, in Premiere or Resolve: Settings › AI › Models › Opus 5.6, one Ask request and one Find themes; the same with
 Sonnet 5.6. Check the answer arrives, and that Settings › What was sent to AI names the model and its cost.
+
+## Local model helper fixes (branch claude/local-helper-fixes, 22 Dec 2026) – no version yet
+Passed on the Mac: every unit test, and a trial outside the editors with the real helper (b12359) and Gemma 4 E2B: a
+helper update to b13604 taken while the model was answering, then an answer from the new one, and no `llama-server` left
+after Stop or after quitting. Still to run:
+- **Premiere and Resolve (Mac):** `node dev/e2e/run.js 58-understand`, `61-delivery` and `10c-selects-fast-look` (the same
+  with `--resolve`). Then by hand: Listen to delivery on something over 3 minutes long, start Describe footage meanwhile
+  (it should say it is waiting), and quit: no `llama-server` in Activity Monitor.
+- **Windows:** the same by hand with Task Manager; Download a model from nothing (the helper is now unpacked in
+  `helper-<version>.new\out` and tried with `--version` before it is used).

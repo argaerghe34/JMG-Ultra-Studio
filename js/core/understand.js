@@ -338,13 +338,11 @@
     async vision(P, req, opts) {
       if (P.vision.kind === 'cloud') return US.ai.media(Object.assign({}, req, { onUsage: opts.onUsage }));
       if (P.vision.kind === 'own') return US.ai.json(Object.assign({}, req, { use: { provider: 'local', model: P.vision.own }, onUsage: opts.onUsage }));
-      const url = await US.models.start(P.vision.model.id, { job: opts.job });
-      try { return await US.ai.localAt(Object.assign({}, req, { url, model: P.vision.model.id })); } finally { US.models.touch(); }
+      return US.models.use(P.vision.model.id, { job: opts.job }, url => US.ai.localAt(Object.assign({}, req, { url, model: P.vision.model.id })));
     },
     async listen(P, req, opts) {
       if (P.listenModel.kind === 'cloud') return US.ai.media(Object.assign({}, req, { onUsage: opts.onUsage }));
-      const url = await US.models.start(P.listenModel.model.id, { job: opts.job });
-      try { return await US.ai.localAt(Object.assign({}, req, { url, model: P.listenModel.model.id })); } finally { US.models.touch(); }
+      return US.models.use(P.listenModel.model.id, { job: opts.job }, url => US.ai.localAt(Object.assign({}, req, { url, model: P.listenModel.model.id })));
     },
     grab: (item, times) => US.footage.grab(item, times, { width: 512 }),
     /** A clip's sound, by a route that opens nothing; with heavy (Overnight prep, Run now) the editor's app may render it. */
@@ -795,8 +793,8 @@
     let data = samples, sr = sampleRate;
     if (!data && file) { const a = await US.audio.readWav(file, { targetRate: 16000 }); data = a.data; sr = a.sr || 16000; }
     if (!data || !data.length) throw new US.UserError('NOTHING_FOUND', { title: 'Nothing was heard.' });
-    const url = await US.models.start(m.id, { job }), parts = [];
-    try {
+    const parts = [];
+    await US.models.use(m.id, { job }, async url => {
       for (let s = 0; s < data.length; s += sr * 30) {   // the model listens 30 seconds at a time
         job && job.check && job.check();
         const wav = US.audio.wavBytes(data.subarray(s, Math.min(data.length, s + sr * 30)), sr);
@@ -805,7 +803,7 @@
           user: ['The recording:', { media: { kind: 'audio', data: wav.toString('base64'), mime: 'audio/wav', bytes: wav.length, seconds: wav.length / 2 / sr, note: 'dictation' } }] });
         if (r && r.text) parts.push(String(r.text).trim());
       }
-    } finally { US.models.touch(); }
+    });
     return { text: parts.join(' ').replace(/\s+/g, ' ').trim(), by: m.name };
   }
   US.listen = { label: () => { const m = listenModelHere(); return m ? `${m.name} on this computer` : 'a listening model on this computer'; }, available: () => !!listenModelHere() };
