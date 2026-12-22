@@ -6,7 +6,7 @@
    A step: { target, title, text, tip?, tool?, open? }  – `tool` is opened first (default: the tour's own tool), with
    `open` as its options when given (e.g. Story's {tab: 'transcripts'}).
    Targets: '@rail:story' (a rail place – or, with Classic rail, that place's first tool's button), '@tab:wiki' (a place's
-   tab), '@head' (the open tab's title), '@search', '@settings', '@ai', '@status', '@log', '@reload',
+   tab), '@head' (the open tab's title), '@search', '@settings', '@ai', '@project', '@status', '@log', '@reload',
    'text:Find the pauses' (the first button, title or label on the open tab with those words), or any CSS selector
    inside the open tab. dev/tests/tour.test.js fails when a tool has no tour or a step points at something that's gone –
    so a chat that adds or changes a tool updates its steps too. */
@@ -56,6 +56,7 @@
     if (target === '@log') return Array.from(document.querySelectorAll('.header .icon-btn')).find(b => b.title === 'Activity log') || null;
     if (target === '@reload') return Array.from(document.querySelectorAll('.header .icon-btn')).find(b => /^Reload/.test(b.title)) || null;
     if (target === '@ai') return document.querySelector('.header .ai-chip');
+    if (target === '@project') return document.querySelector('.header .ctx-chip');
     if (target === '@status') return document.querySelector('.status');
     if (target === '@tabs') { const t = document.querySelector('.place-tabs'); return t && !t.classList.contains('hidden') ? t : null; }
     let m;

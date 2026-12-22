@@ -52,6 +52,10 @@ a { color: var(--accent-hi); }
 .ctx-chip { display: flex; align-items: center; gap: 5px; padding: 3px 8px; border-radius: 99px; background: var(--surface-2); border: 1px solid var(--border); max-width: 220px; min-width: 0; flex: 0 1 auto; }
 .ctx-chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ctx-chip.off { color: var(--warn); }
+button.ctx-chip { font: inherit; color: inherit; cursor: pointer; text-align: left; }
+button.ctx-chip:hover { border-color: var(--text-3); }
+button.ctx-chip svg { flex: none; }
+button.ctx-chip.picked { border-color: var(--accent); }
 .icon-btn { background: none; border: 0; color: var(--text-2); padding: 5px; border-radius: 6px; cursor: pointer; display: grid; place-items: center; }
 .icon-btn:hover { background: var(--surface-3); color: var(--text); }
 
@@ -354,7 +358,7 @@ body.focus .main { grid-template-columns: minmax(0, 1fr); }
   .tool { padding: 12px 10px 36px; gap: 12px; }
 }
 @media (max-width: 380px) {
-  .ctx-chip:first-child { display: none; }
+  .ctx-chip:last-child { display: none; }   /* the project button stays: it switches projects */
   .main { grid-template-columns: 46px minmax(0, 1fr); }
   .rail-btn { font-size: 8.5px; }
   .status { padding: 5px 8px; gap: 6px; }

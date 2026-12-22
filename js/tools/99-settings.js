@@ -6,22 +6,56 @@
   const HIDDEN_NAMES = 'Colour, Cameras, B-roll, Sound Check, Memory Box and Song Splitter';
   // a click on About: one of these (written for Ultra Studio, never fetched from anywhere)
   const JOKES = [
-    'Why did the editor break up with the timeline? It had too many unresolved gaps.',
-    'How many editors does it take to change a light bulb? None – they’ll fix it in the grade.',
-    'I told the client the render would take ten minutes. That was three coffees ago.',
     'Final_v2_FINAL_actually-final_USE-THIS-ONE.mp4 – a love story.',
-    'An editor walks into a bar. Cut to the reaction shot.',
-    'My therapist asked how I handle conflict. I said: J-cut, L-cut, or a long slow crossfade.',
-    '“We’ll fix it in post.” Post would like a word.',
-    '“Can you make the logo bigger?” – every client, on every cut, since the dawn of cinema.',
-    'Why did the jump cut apologise? It knew it had been a bit abrupt.',
-    'Editors don’t get older. They just get re-rendered.',
+    'How many editors does it take to change a light bulb? None – they’ll fix it in the grade.',
+    'How many clients does it take to change a light bulb? Could we see it in blue? And as a candle?',
+    'How many producers does it take to change a light bulb? Does it have to be a bulb? What’s the budget?',
     '“It’s just a quick change” – the five most expensive words in post-production.',
-    'Why was the B-roll so relaxed? It knew it would always cover for everyone.',
-    'I asked the timeline out for dinner. It said it was already locked.',
-    'Ctrl+Z: the only time machine that actually works – and editors use it more than any physicist.',
-    'Why are editors brilliant at poker? They always know exactly when to cut their losses.',
-    'A director, a producer and an editor walk into a bar. Only the editor knows which take to use.'
+    '“We’ll fix it in post.” Post would like a word.',
+    'An editor walks into a bar. Then walks into the bar again, from a slightly better angle.',
+    'A jump cut walks into a. Sits down. Leaves.',
+    'An L-cut walks into a bar. You can still hear the car park.',
+    'A J-cut walks into a bar. You heard it coming.',
+    'My therapist asked how I handle conflict. I said: cut to the listener nodding.',
+    'The interviewee said “to cut a long story short”. Reader, they did not. I did.',
+    'I have 40 hours of footage and three usable minutes. The client’s favourite line is in neither.',
+    '“I won’t need lighting, we’ll use the window.” – a man filmed entirely by one passing cloud.',
+    'The sound recordist said “hold for the plane”. We have now been holding since 2019.',
+    'Room tone: thirty seconds in which everyone on set discovers they have a stomach.',
+    'A boom operator never drops the ball. Only the boom. Into shot. In the best take.',
+    'The client loved the temp music. The temp music costs £80,000.',
+    '“Can it be more dynamic, but also calmer?” – notes, page one of eleven.',
+    '“No notes!” said the client. There were nine emails by lunch.',
+    'The feedback was “make it pop”. I have added a balloon. We are awaiting sign-off.',
+    'Everyone loved the cut. So naturally there’s a meeting about it.',
+    'Picture lock is when everyone agrees to stop changing things, one at a time, forever.',
+    'The deadline is fixed. The footage arrives “tomorrow”. It’s been tomorrow since Tuesday.',
+    'My render said two minutes remaining. That was a different version of me.',
+    'Rendering: the only job where staring at a bar is considered working.',
+    'I backed up everything in three places. All three are the same desk.',
+    'There are two kinds of editor: those who back up, and those who are about to.',
+    'An offline clip isn’t lost. It’s on a drive called “Untitled”, inside a drawer, inside a former colleague.',
+    'My bins are perfectly organised. There’s one, and it’s called “New Bin 47”.',
+    'Track names: V1, V2, V3, V4 DO NOT TOUCH, V5 (touched).',
+    'I nested a sequence in a sequence in a sequence. I can hear Hans Zimmer.',
+    'I turned off snapping by accident and spent an hour believing in ghosts.',
+    'One frame. The gap was one frame. It was on the client’s big screen, obviously.',
+    'Undo is the only time machine that works, and I’ve only ever used it to go back four seconds.',
+    'An editor’s signature dish: whatever was next to the keyboard at 2 a.m.',
+    'I don’t have favourite interviewees. I have ones who finish their sentences.',
+    '“Sorry, can I say that again?” – the four seconds before every great line, and every terrible one.',
+    'He said “um” 214 times. I removed 213. He says he sounds different, but he can’t say why.',
+    'The B-roll of hands is fine. We have hands. We have eleven minutes of hands. Whose hands are these?',
+    'Slow motion: because the shot was only one second long and the song wasn’t.',
+    'The drone shot isn’t in the story. The drone shot was hired for the day. The drone shot is in the film.',
+    'I added a lens flare. My licence has been revoked.',
+    'Colour grading is making it teal and orange, then spending a week making it look as if you didn’t.',
+    'The vertical version is easy. You just decide which of the two people matters.',
+    'Sound is half the picture, said the picture department, giving it four minutes.',
+    'Every documentary has a moment of truth. It was said just after someone switched the camera off.',
+    'The film is about family, loss and hope. The folder is called “thing for Dave”.',
+    'A film is never finished, only exported at 23:58.',
+    'Good editing is invisible. Please mention that when you ask what I’ve been doing all week.'
   ];
 
   // Search (⌘K): the sidebar's settings
@@ -121,6 +155,8 @@
       /* Claude model + cost controls */
       const M = US.ai.MODELS;
       const modelSel = ui.select({ options: Object.keys(M).map(k => ({ value: k, label: `${M[k].name.replace('Claude ', '')} – ${M[k].short}` })), value: US.ai.claudeModel(), onChange: v => { US.settings.set('claudeModel', v); status(); } });
+      // changed from the top bar's AI menu while Settings is open
+      US.bus.on('settings', (k, val) => { if (k === 'claudeModel') modelSel.set(US.ai.claudeModel()); else if (k === 'aiProvider') { provider.set(val); status(); } });
       const askSel = ui.select({ options: [{ value: '0.10', label: 'over 10¢' }, { value: '0.25', label: 'over 25¢' }, { value: '0.50', label: 'over 50¢' }, { value: '1', label: 'over $1' }, { value: '0', label: 'never ask' }], value: String(US.settings.get('aiConfirmAbove', 0.25)), onChange: v => US.settings.set('aiConfirmAbove', +v) });
       const capInput = ui.input({ type: 'number', value: US.settings.get('aiMonthlyCap', 0) || '', placeholder: 'No limit', onInput: v => US.settings.set('aiMonthlyCap', Math.max(0, +v || 0)) });
       const spendBox = h('div');

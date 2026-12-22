@@ -245,5 +245,18 @@
    * resolve: only Resolve has them (Premiere hears Media Encoder's events instead).
    */
   const coreFns = { both: ['revealItem', 'selectedItems', 'binList', 'binSummary'], resolve: ['renderJobStatus', 'renderStop'] };
-  US.host = { call, rawEval, loadScripts, extensionDir, cue, coreFns, lastMs: 0 };
+  /**
+   * While a game is on, Premiere must not also act on its keys (C is the razor, Delete deletes): Premiere gives a panel
+   * only the keys it has asked for. holdKeys(true) asks for the plain letters, Space, the arrows, Return and the delete
+   * keys; holdKeys(false) gives them all back. The codes are the computer's own. Resolve's panel is its own window.
+   */
+  function holdKeys(on) {
+    const cep = window.__adobe_cep__; if (!cep || !cep.registerKeyEventsInterest) return false;
+    const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('').map((c, i) => 65 + i);
+    const mac = [0, 11, 8, 2, 14, 3, 5, 4, 34, 38, 40, 37, 46, 45, 31, 35, 12, 15, 1, 17, 32, 9, 13, 7, 16, 6, 49, 123, 124, 125, 126, 36, 51, 117];   // A–Z, Space, ← → ↓ ↑, Return, Delete, forward Delete
+    const keys = process.platform === 'win32' ? letters.concat(32, 37, 39, 40, 38, 13, 8, 46) : mac;
+    try { cep.registerKeyEventsInterest(on ? JSON.stringify(keys.map(keyCode => ({ keyCode }))) : ''); return true; } catch (e) { return false; }
+  }
+
+  US.host = { call, holdKeys, rawEval, loadScripts, extensionDir, cue, coreFns, lastMs: 0 };
 })();

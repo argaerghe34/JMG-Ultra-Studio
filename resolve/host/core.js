@@ -133,6 +133,13 @@ module.exports = (R) => {
       return o;
     },
 
+    /** Resolve has one project open at a time, so there is nothing to pick: the list is that one. */
+    listProjects() {
+      const pr = tryCall(() => R.pm().GetCurrentProject(), null);
+      return pr ? [{ id: projectPath(pr), name: String(pr.GetName() || ''), path: projectPath(pr), target: true, chosen: false }] : [];
+    },
+    chooseProject() { const pr = R.project(); return { name: String((pr && pr.GetName && pr.GetName()) || ''), front: true }; },
+
     listBins() { return R.index().folders.map(f => ({ id: f.id, path: R.binPath(f.parts) })); },
     listSequences() { return R.timelines().map(t => ({ id: R.id(t), name: String(t.GetName() || '') })); },
 

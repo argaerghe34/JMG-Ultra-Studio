@@ -13,11 +13,12 @@
         if (typeof XMPMeta === 'undefined') { try { if (!ExternalObject.AdobeXMPScript) ExternalObject.AdobeXMPScript = new ExternalObject('lib:AdobeXMPScript'); } catch (e) { } }
         if (typeof XMPMeta === 'undefined') throw U.err('HOST_SCRIPT', 'AdobeXMPScript is not available', 'Premiere couldn’t write the clip details.', 'Restart Premiere, then try again.');
     }
-    var schemaReady = false;
+    var schemaReady = '';   // the project it was added to
     function ensureSchema() {
-        if (schemaReady) return;
-        try { app.project.addPropertyToProjectMetadataSchema(ID_FIELD, 'Memory Box id', 2); } catch (e) { }
-        schemaReady = true;
+        var key = U.projectKey(U.project());
+        if (schemaReady === key) return;
+        try { U.project().addPropertyToProjectMetadataSchema(ID_FIELD, 'Memory Box id', 2); } catch (e) { }
+        schemaReady = key;
     }
     function keyOf(item) {
         var md = ''; try { md = String(item.getProjectMetadata()); } catch (e) { return ''; }
