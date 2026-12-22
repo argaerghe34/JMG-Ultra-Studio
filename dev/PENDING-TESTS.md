@@ -177,10 +177,11 @@ Passed on the Mac in Premiere 27.0.1, 22 Dec 2026 (catalogue branch, which holds
 clips looked at (a real V-Log one described rightly), three asks to two models at once (one helper at a time, “Waiting
 for … to finish”), an answer that took 200 s (not cut off; the helper stopped by itself about 3 minutes later), and
 Premiere quit and killed in the middle of an answer: the panel's process goes about 7 s after Premiere and the helper
-with it. Unit tests also pass on Node 17.7.1 (three quickstart ones fail there on main too). Still to run:
-- **Resolve (Mac):** the same three tests with `--resolve`, and quitting in the middle of an answer. (The Mac's screen
-  locked before it could be done.)
+with it. Unit tests also pass on Node 17.7.1 (three quickstart ones fail there on main too). The same three
+tests pass in Resolve Studio 21.2 (22 Dec 2026). Quitting Resolve in the middle of an answer first left the helper
+running; a small watcher now stops it (gone 2 s after, checked in Resolve again). Still to run:
 - **By hand, either editor:** Settings › Vision & listening models: Download LFM3-VL (the licence question first), the
   row for a retired model, and Look again after choosing another vision model.
-- **Windows:** the same by hand with Task Manager; Download a model from nothing (the helper is now unpacked in
+- **Windows:** the same by hand with Task Manager (the watcher is a hidden PowerShell there: no window may show, and
+  `llama-server.exe` must go when the editor is quit in the middle of an answer); Download a model from nothing (the helper is now unpacked in
   `helper-<version>.new\out` and tried with `--version` before it is used).
