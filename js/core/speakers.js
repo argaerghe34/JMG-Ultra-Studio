@@ -12,11 +12,18 @@
   'use strict';
   const US = window.US;
   const fs = require('fs'), path = require('path');
-  const VERSION = 1;       // bump when what is kept for a file changes (it is listened to again)
+  const VERSION = 2;       // bump when what is kept for a file changes (it is listened to again)
   const SR = 16000;
   /* Measured 22 Dec 2026 (0.3.1, --preset v3-offline): every turn is reported this much too long at each end. Taking it
      off here is right for the whole file; the program's own --pad-onset 0 --pad-offset 0 is not (it wears off). */
   const LEAD = 0.24, TAIL = 0.09;
+  /* The model expects a room round the voices. Where the sound between them is digitally silent (noise-gated or cut
+     sound, made voices) it misses people or takes two for one, and which ones changes when the same sound starts a few
+     hundredths of a second later – as it does between Premiere's render and Resolve's own reading of an AAC file (15 of
+     16 lines right in one, 8 in the other). So a soft hiss is laid under everything it hears. Measured 22 Dec 2026, clean
+     `say` chats, 240 lines: 191 right without, 228 with (a much softer one, -70 dB, makes it worse); recordings with a
+     room of their own come out the same. The hiss is the same every time, so the same sound gives the same answer. */
+  const HISS = 10 ** (-57 / 20) * Math.sqrt(3);   // the largest step of an even spread that is -57 dB on average
   /* The program's memory grows by about 20 MB a minute (1.4 GB for an hour), so a longer file is heard in parts. Each
      later part goes over the last minutes again, and ends with a few seconds of everyone heard so far: that is how the
      same person is known in every part. (At the end, not the start: the model needs a minute or two to tell people
@@ -142,9 +149,11 @@
     const n = cut.reduce((t, c) => t + c.length, 0), head = US.audio.wavBytes(new Float32Array(0), SR);
     head.writeUInt32LE(36 + n * 2, 4); head.writeUInt32LE(n * 2, 40);
     const fd = fs.openSync(file, 'w');
+    let seed = 7;
+    const hiss = c => { const x = new Float32Array(c.length); for (let i = 0; i < c.length; i++) { seed = (Math.imul(seed, 1103515245) + 12345) & 0x7fffffff; x[i] = c[i] + (seed / 0x3fffffff - 1) * HISS; } return x; };
     try {
       fs.writeSync(fd, head);
-      for (const c of cut) for (let i = 0; i < c.length; i += 1 << 20) { fs.writeSync(fd, US.audio.wavBytes(c.subarray(i, i + (1 << 20)), SR), 44); await new Promise(r => setTimeout(r, 0)); }
+      for (const c of cut) for (let i = 0; i < c.length; i += 1 << 20) { fs.writeSync(fd, US.audio.wavBytes(hiss(c.subarray(i, i + (1 << 20))), SR), 44); await new Promise(r => setTimeout(r, 0)); }
     } finally { fs.closeSync(fd); }
     return n / SR;
   }
@@ -213,5 +222,5 @@
     return out;
   }
 
-  US.speakers = { on, forItem, turnsIn, run, mapLines, _pure: { parse, partsOf, samples, match, tidy, args, limitFor, resample, LEAD, TAIL, PARTS } };
+  US.speakers = { on, forItem, turnsIn, run, mapLines, _pure: { parse, partsOf, samples, match, tidy, args, limitFor, resample, writeWav, LEAD, TAIL, PARTS } };
 })();
