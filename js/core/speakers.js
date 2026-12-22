@@ -18,9 +18,11 @@
      off here is right for the whole file; the program's own --pad-onset 0 --pad-offset 0 is not (it wears off). */
   const LEAD = 0.24, TAIL = 0.09;
   /* The program's memory grows by about 20 MB a minute (1.4 GB for an hour), so a longer file is heard in parts. Each
-     later part starts with a few seconds of everyone heard so far and goes over the last minutes again: that is how the
-     same person is known in every part. */
-  const PARTS = { whole: 62 * 60, part: 50 * 60, overlap: 3 * 60, sample: 15, gap: 1 };
+     later part goes over the last minutes again, and ends with a few seconds of everyone heard so far: that is how the
+     same person is known in every part. (At the end, not the start: the model needs a minute or two to tell people
+     apart, and takes short samples it hears first for one person. For the same reason the part before is believed for
+     most of the minutes heard twice.) */
+  const PARTS = { whole: 62 * 60, part: 50 * 60, overlap: 5 * 60, sample: 20, gap: 1 };
 
   /* =================== pure pieces =================== */
   const bad = detail => new US.UserError('AI_FAILED', { title: 'The model that hears who is speaking gave an answer that can’t be used.', action: 'Try again. If it keeps happening, choose Built-in under Who is speaking (Settings › Vision & listening models).', detail });
@@ -171,18 +173,17 @@
         const [from, to] = parts[i];
         if (job && job.set) job.set({ who: 'computer', msg: `${model.name} is listening to ${name || 'the sound'}${parts.length > 1 ? ` – part ${i + 1} of ${parts.length}` : ''}` });
         if (!i) { all = (await hear(model, data, [[from, to]], opts)).map(t => ({ start: t.start + from, end: t.end + from, who: t.who })); continue; }
-        // everyone heard so far first, then this part
-        const known = samples(all, P.sample), stretches = [], at = []; let t = 0;
-        for (const k of known) for (const p of k.pieces) { stretches.push(p, null); at.push({ who: k.who, start: t, end: t + p[1] - p[0] }); t += p[1] - p[0] + P.gap; }
-        const got = await hear(model, data, stretches.concat([[from, to]]), opts), votes = [];
-        const now = got.filter(g => g.end > t).map(g => ({ start: Math.max(g.start, t) - t + from, end: g.end - t + from, who: g.who }));
-        for (const g of got) for (const a of at) { const secs = shared(g.start, g.end, a.start, a.end); if (secs) votes.push({ now: g.who, was: a.who, secs }); }
-        const seam = parts[i - 1][1], twice = all.filter(a => a.end > from);
-        for (const g of now) if (g.start < seam) for (const a of twice) { const secs = shared(g.start, g.end, a.start, a.end); if (secs) votes.push({ now: g.who, was: a.who, secs }); }
+        // this part, then a little of everyone heard so far
+        const known = samples(all, P.sample), stretches = [[from, to]], at = [], seam = parts[i - 1][1], len = to - from; let t = len;
+        for (const k of known) for (const p of k.pieces) { t += P.gap; stretches.push(null, p); at.push({ who: k.who, start: t, end: t + p[1] - p[0] }); t += p[1] - p[0]; }
+        const got = await hear(model, data, stretches, opts), votes = [];
+        const same = (g, a) => { const secs = shared(g.start, g.end, a.start, a.end); if (secs) votes.push({ now: g.who, was: a.who, secs }); };
+        for (const g of got) for (const a of at) same(g, a);
+        const now = got.filter(g => g.start < len).map(g => ({ start: g.start + from, end: Math.min(g.end, len) + from, who: g.who })), half = (from + seam) / 2;
+        for (const a of all) if (a.end > half) for (const g of now) if (g.start < seam && g.end > half) same({ start: Math.max(g.start, half), end: g.end, who: g.who }, a);
         const names = match(Array.from(new Set(now.map(g => g.who))), votes, Math.max(0, ...all.map(a => a.who)) + 1);
-        // the minutes heard twice: the first half from the part before, the second from this one
-        const mid = (from + seam) / 2;
-        all = all.filter(a => a.start < mid).map(a => Object.assign({}, a, { end: Math.min(a.end, mid) })).concat(now.filter(g => g.end > mid).map(g => ({ start: Math.max(g.start, mid), end: g.end, who: names.get(g.who) })));
+        const cut = seam - Math.min(10, (seam - from) / 4);
+        all = all.filter(a => a.start < cut).map(a => Object.assign({}, a, { end: Math.min(a.end, cut) })).concat(now.filter(g => g.end > cut).map(g => ({ start: Math.max(g.start, cut), end: g.end, who: names.get(g.who) })));
       }
       S.end(line, { ok: true, model: model.name, usd: 0, requests: parts.length, tokensIn: 0, tokensOut: 0 });
     } catch (e) { S.end(line, { ok: false, error: e && e.code === 'CANCELLED' ? 'stopped' : String(e && (e.detail || e.title || e.message) || e) }); throw e; }
