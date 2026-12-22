@@ -1,0 +1,103 @@
+{
+ "label": "d1-2b-b12359",
+ "date": "2026-12-22T14:56:56.386Z",
+ "model": "d1-2B-Q4_0.gguf",
+ "width": 512,
+ "runs": [
+  {
+   "id": "one-question",
+   "pictures": 40,
+   "msPerPicture": 176,
+   "tokens": 222,
+   "people": {
+    "yesRight": 19,
+    "yesOf": 19,
+    "noRight": 17,
+    "noOf": 17,
+    "wrong": []
+   }
+  },
+  {
+   "id": "five-questions",
+   "pictures": 40,
+   "msPerPicture": 976.5,
+   "tokens": 1186,
+   "people": {
+    "yesRight": 19,
+    "yesOf": 19,
+    "noRight": 17,
+    "noOf": 17,
+    "wrong": []
+   },
+   "indoors": {
+    "yesRight": 11,
+    "yesOf": 11,
+    "noRight": 21,
+    "noOf": 21,
+    "wrong": []
+   }
+  },
+  {
+   "id": "usable-five-questions",
+   "pictures": 40,
+   "msPerPicture": 1617,
+   "tokens": 1925,
+   "kinds": [
+    {
+     "kind": "good",
+     "frames": 8,
+     "saysBlurred": 1,
+     "saysDark": 0,
+     "saysBright": 0,
+     "saysShake": 1,
+     "meanUsable0to4": 2.38
+    },
+    {
+     "kind": "blurred",
+     "frames": 8,
+     "saysBlurred": 8,
+     "saysDark": 0,
+     "saysBright": 0,
+     "saysShake": 8,
+     "meanUsable0to4": 0.75
+    },
+    {
+     "kind": "dark",
+     "frames": 8,
+     "saysBlurred": 2,
+     "saysDark": 8,
+     "saysBright": 0,
+     "saysShake": 0,
+     "meanUsable0to4": 0.75
+    },
+    {
+     "kind": "bright",
+     "frames": 8,
+     "saysBlurred": 6,
+     "saysDark": 0,
+     "saysBright": 8,
+     "saysShake": 4,
+     "meanUsable0to4": 1
+    },
+    {
+     "kind": "shake",
+     "frames": 8,
+     "saysBlurred": 8,
+     "saysDark": 0,
+     "saysBright": 0,
+     "saysShake": 8,
+     "meanUsable0to4": 0.75
+    }
+   ]
+  }
+ ],
+ "loadMs": 987,
+ "extra": {
+  "number": "refused: 400: {\"error\":{\"code\":400,\"message\":\"questions.q: \\\"type\\\" must be one of: choice, score, noul\",\"type\":\"invalid_request_error\"}}",
+  "several choices": "answered, 201 ms",
+  "box": "refused: 400: {\"error\":{\"code\":400,\"message\":\"questions.q: \\\"type\\\" must be one of: choice, score, noul\",\"type\":\"invalid_request_error\"}}"
+ },
+ "footprintMB": 629,
+ "peakRssMB": 1531,
+ "note": "Photo 1761 was first marked “no people” by mistake; at full size there is a small crowd in one corner. Counts corrected by hand."
+}

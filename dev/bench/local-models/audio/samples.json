@@ -1,0 +1,1224 @@
+{
+ "about": "Public clips for the listening tests. Not in the repository: fetch each into <folder>/<set>/<file>.",
+ "sets": {
+  "cremad": {
+   "what": "60 acted clips: 6 feelings x 10, all the same sentence",
+   "words": "It’s eleven o’clock.",
+   "files": 60,
+   "bytes": 4228088,
+   "licence": "Open Database License 1.0 (contents: Database Contents License 1.0)",
+   "source": "https://github.com/CheyneyComputerScience/CREMA-D",
+   "note": "raw.githubusercontent.com gives a git-lfs pointer for these; the media.githubusercontent.com addresses give the sound. People judging from the voice alone name the intended feeling 40.9% of the time (Cao et al. 2014)."
+  },
+  "esc50": {
+   "what": "60 sounds of 5 s: 12 classes x 5 folds",
+   "files": 60,
+   "bytes": 26462640,
+   "licence": "CC BY-NC 3.0 (classes in ESC-10, here crying baby, rain and dog: CC BY) – for testing only, never shipped",
+   "source": "https://github.com/karolpiczak/ESC-50",
+   "note": "People get 81.3% right among all 50 classes."
+  }
+ },
+ "files": [
+  {
+   "set": "cremad",
+   "file": "1001_IEO_ANG_LO.wav",
+   "url": "https://media.githubusercontent.com/media/CheyneyComputerScience/CREMA-D/master/AudioWAV/1001_IEO_ANG_LO.wav",
+   "bytes": 66244,
+   "sha256": "a0e54c13646df74563d0488bd52328dfd10fffbaaa4138d06c3e4a54b7b1ea16",
+   "label": "anger",
+   "level": "LO",
+   "actor": "1001"
+  },
+  {
+   "set": "cremad",
+   "file": "1001_IEO_ANG_HI.wav",
+   "url": "https://media.githubusercontent.com/media/CheyneyComputerScience/CREMA-D/master/AudioWAV/1001_IEO_ANG_HI.wav",
+   "bytes": 61972,
+   "sha256": "a6a173a924668940761223ce19a99045785f5c55a8689c7123ae8fcd9230c39a",
+   "label": "anger",
+   "level": "HI",
+   "actor": "1001"
+  },
+  {
+   "set": "cremad",
+   "file": "1003_IEO_ANG_LO.wav",
+   "url": "https://media.githubusercontent.com/media/CheyneyComputerScience/CREMA-D/master/AudioWAV/1003_IEO_ANG_LO.wav",
+   "bytes": 72862,
+   "sha256": "0fff0e041d13c9bfe3462fbdffe7b4d720cd3fd97d2f3f2dbf3e6a3e54332ef5",
+   "label": "anger",
+   "level": "LO",
+   "actor": "1003"
+  },
+  {
+   "set": "cremad",
+   "file": "1003_IEO_ANG_HI.wav",
+   "url": "https://media.githubusercontent.com/media/CheyneyComputerScience/CREMA-D/master/AudioWAV/1003_IEO_ANG_HI.wav",
+   "bytes": 82260,
+   "sha256": "bbea3944d9bfa4b59f9747828647f1eef8f4ae8c64d672d8aefd102971c1cde0",
+   "label": "anger",
+   "level": "HI",
+   "actor": "1003"
+  },
+  {
+   "set": "cremad",
+   "file": "1005_IEO_ANG_LO.wav",
+   "url": "https://media.githubusercontent.com/media/CheyneyComputerScience/CREMA-D/master/AudioWAV/1005_IEO_ANG_LO.wav",
+   "bytes": 72650,
+   "sha256": "26cc1f4810e25166916c95aebe80f5396c7c5790552a658a4937b7ece625f232",
+   "label": "anger",
+   "level": "LO",
+   "actor": "1005"
+  },
+  {
+   "set": "cremad",
+   "file": "1005_IEO_ANG_HI.wav",
+   "url": "https://media.githubusercontent.com/media/CheyneyComputerScience/CREMA-D/master/AudioWAV/1005_IEO_ANG_HI.wav",
+   "bytes": 80124,
+   "sha256": "7c1d8352593b28f0ec39e80acecf97c48998fb2b88e6a936e2211fa52f9fe0a7",
+   "label": "anger",
+   "level": "HI",
+   "actor": "1005"
+  },
+  {
+   "set": "cremad",
+   "file": "1007_IEO_ANG_LO.wav",
+   "url": "https://media.githubusercontent.com/media/CheyneyComputerScience/CREMA-D/master/AudioWAV/1007_IEO_ANG_LO.wav",
+   "bytes": 58770,
+   "sha256": "3d794ae2700b347378e313754cd84a3fc26d9e4f8031522e8f888070dc60188f",
+   "label": "anger",
+   "level": "LO",
+   "actor": "1007"
+  },
+  {
+   "set": "cremad",
+   "file": "1007_IEO_ANG_HI.wav",
+   "url": "https://media.githubusercontent.com/media/CheyneyComputerScience/CREMA-D/master/AudioWAV/1007_IEO_ANG_HI.wav",
+   "bytes": 77988,
+   "sha256": "c91a34de9e90695cbffbe0af01a12d038c7efb092d3e4995fc974977bb7493d9",
+   "label": "anger",
+   "level": "HI",
+   "actor": "1007"
+  },
+  {
+   "set": "cremad",
+   "file": "1009_IEO_ANG_MD.wav",
+   "url": "https://media.githubusercontent.com/media/CheyneyComputerScience/CREMA-D/master/AudioWAV/1009_IEO_ANG_MD.wav",
+   "bytes": 74786,
+   "sha256": "a612ba7a638615fb7eafe04963e73280d0c8762e9c968c80a09d3de85ac17c95",
+   "label": "anger",
+   "level": "MD",
+   "actor": "1009"
+  },
+  {
+   "set": "cremad",
+   "file": "1011_IEO_ANG_MD.wav",
+   "url": "https://media.githubusercontent.com/media/CheyneyComputerScience/CREMA-D/master/AudioWAV/1011_IEO_ANG_MD.wav",
+   "bytes": 80124,
+   "sha256": "90eb9f016ae9dc7f262388d693ee990c7fc46e6fcdde85b0d4bd0189e484322f",
+   "label": "anger",
+   "level": "MD",
+   "actor": "1011"
+  },
+  {
+   "set": "cremad",
+   "file": "1013_IEO_DIS_LO.wav",
+   "url": "https://media.githubusercontent.com/media/CheyneyComputerScience/CREMA-D/master/AudioWAV/1013_IEO_DIS_LO.wav",
+   "bytes": 68378,
+   "sha256": "0e5fb0ebbe8bafef0176ddf12fcaa6f00ac0800aa0cd90d471f3486ec6b2cd7b",
+   "label": "disgust",
+   "level": "LO",
+   "actor": "1013"
+  },
+  {
+   "set": "cremad",
+   "file": "1013_IEO_DIS_HI.wav",
+   "url": "https://media.githubusercontent.com/media/CheyneyComputerScience/CREMA-D/master/AudioWAV/1013_IEO_DIS_HI.wav",
+   "bytes": 99344,
+   "sha256": "de236b235903ac1f5eb38a97be5c66919b958900241f2af575363645bf9181a1",
+   "label": "disgust",
+   "level": "HI",
+   "actor": "1013"
+  },
+  {
+   "set": "cremad",
+   "file": "1015_IEO_DIS_LO.wav",
+   "url": "https://media.githubusercontent.com/media/CheyneyComputerScience/CREMA-D/master/AudioWAV/1015_IEO_DIS_LO.wav",
+   "bytes": 70514,
+   "sha256": "2f69d39a5581fb0fddbaac4b948922ad2e3e80543d57b38f18352fb7a4663d5b",
+   "label": "disgust",
+   "level": "LO",
+   "actor": "1015"
+  },
+  {
+   "set": "cremad",
+   "file": "1015_IEO_DIS_HI.wav",
+   "url": "https://media.githubusercontent.com/media/CheyneyComputerScience/CREMA-D/master/AudioWAV/1015_IEO_DIS_HI.wav",
+   "bytes": 76920,
+   "sha256": "3e9a0ff43cb2c207605f241a2187758d130bfed390d138cd557aafb639a220aa",
+   "label": "disgust",
+   "level": "HI",
+   "actor": "1015"
+  },
+  {
+   "set": "cremad",
+   "file": "1017_IEO_DIS_LO.wav",
+   "url": "https://media.githubusercontent.com/media/CheyneyComputerScience/CREMA-D/master/AudioWAV/1017_IEO_DIS_LO.wav",
+   "bytes": 66244,
+   "sha256": "0bbba576239b595c01d262af35b5cb35fc0361b153985a09a2d0e5bb01477d15",
+   "label": "disgust",
+   "level": "LO",
+   "actor": "1017"
+  },
+  {
+   "set": "cremad",
+   "file": "1017_IEO_DIS_HI.wav",
+   "url": "https://media.githubusercontent.com/media/CheyneyComputerScience/CREMA-D/master/AudioWAV/1017_IEO_DIS_HI.wav",
+   "bytes": 82260,
+   "sha256": "e8545c2e75a600949aa2293a16641331b6cceaa4060083f68dcff709340e57a5",
+   "label": "disgust",
+   "level": "HI",
+   "actor": "1017"
+  },
+  {
+   "set": "cremad",
+   "file": "1019_IEO_DIS_LO.wav",
+   "url": "https://media.githubusercontent.com/media/CheyneyComputerScience/CREMA-D/master/AudioWAV/1019_IEO_DIS_LO.wav",
+   "bytes": 72862,
+   "sha256": "dac286f7114b49db068f778db15a594ffe117a7dd4f32167744f6dc917e0120c",
+   "label": "disgust",
+   "level": "LO",
+   "actor": "1019"
+  },
+  {
+   "set": "cremad",
+   "file": "1019_IEO_DIS_HI.wav",
+   "url": "https://media.githubusercontent.com/media/CheyneyComputerScience/CREMA-D/master/AudioWAV/1019_IEO_DIS_HI.wav",
+   "bytes": 82260,
+   "sha256": "e0d77ed311caebf48a6bc66709aba098d3f961a65de07d606f6fefcb0c24bb74",
+   "label": "disgust",
+   "level": "HI",
+   "actor": "1019"
+  },
+  {
+   "set": "cremad",
+   "file": "1021_IEO_DIS_MD.wav",
+   "url": "https://media.githubusercontent.com/media/CheyneyComputerScience/CREMA-D/master/AudioWAV/1021_IEO_DIS_MD.wav",
+   "bytes": 82260,
+   "sha256": "749e2e6763ff8e86ba914ecca042cc3899120d4eb984df38b197fd5d3bd9dc93",
+   "label": "disgust",
+   "level": "MD",
+   "actor": "1021"
+  },
+  {
+   "set": "cremad",
+   "file": "1023_IEO_DIS_MD.wav",
+   "url": "https://media.githubusercontent.com/media/CheyneyComputerScience/CREMA-D/master/AudioWAV/1023_IEO_DIS_MD.wav",
+   "bytes": 49160,
+   "sha256": "aef2a5b534876463fd9c98abe92aa3b8ad9c42eb6e75cfdb3527340eed3296b9",
+   "label": "disgust",
+   "level": "MD",
+   "actor": "1023"
+  },
+  {
+   "set": "cremad",
+   "file": "1025_IEO_FEA_LO.wav",
+   "url": "https://media.githubusercontent.com/media/CheyneyComputerScience/CREMA-D/master/AudioWAV/1025_IEO_FEA_LO.wav",
+   "bytes": 98276,
+   "sha256": "7b50f78c105a148cc661eb766f4c6c1475f5e2c99f9abe7760d5e5048dbb94bd",
+   "label": "fear",
+   "level": "LO",
+   "actor": "1025"
+  },
+  {
+   "set": "cremad",
+   "file": "1025_IEO_FEA_HI.wav",
+   "url": "https://media.githubusercontent.com/media/CheyneyComputerScience/CREMA-D/master/AudioWAV/1025_IEO_FEA_HI.wav",
+   "bytes": 74786,
+   "sha256": "40aeb11d4fcc5269be914351234844008de203e513b6fe238afe1efcaa516440",
+   "label": "fear",
+   "level": "HI",
+   "actor": "1025"
+  },
+  {
+   "set": "cremad",
+   "file": "1027_IEO_FEA_LO.wav",
+   "url": "https://media.githubusercontent.com/media/CheyneyComputerScience/CREMA-D/master/AudioWAV/1027_IEO_FEA_LO.wav",
+   "bytes": 76920,
+   "sha256": "a0f11301347ce2212f6185eb10c79a7aa61c2f71a6a0e2fdd95744ea820c7a00",
+   "label": "fear",
+   "level": "LO",
+   "actor": "1027"
+  },
+  {
+   "set": "cremad",
+   "file": "1027_IEO_FEA_HI.wav",
+   "url": "https://media.githubusercontent.com/media/CheyneyComputerScience/CREMA-D/master/AudioWAV/1027_IEO_FEA_HI.wav",
+   "bytes": 80124,
+   "sha256": "952b2f09ef005e3d516ec080e01fb11896e025406c280d460b9381c0456d25c3",
+   "label": "fear",
+   "level": "HI",
+   "actor": "1027"
+  },
+  {
+   "set": "cremad",
+   "file": "1029_IEO_FEA_LO.wav",
+   "url": "https://media.githubusercontent.com/media/CheyneyComputerScience/CREMA-D/master/AudioWAV/1029_IEO_FEA_LO.wav",
+   "bytes": 52362,
+   "sha256": "b3a38480d84b5cfbf721a4d064b3bcc9e53f484cee44bfc1ed19e09912bb3031",
+   "label": "fear",
+   "level": "LO",
+   "actor": "1029"
+  },
+  {
+   "set": "cremad",
+   "file": "1029_IEO_FEA_HI.wav",
+   "url": "https://media.githubusercontent.com/media/CheyneyComputerScience/CREMA-D/master/AudioWAV/1029_IEO_FEA_HI.wav",
+   "bytes": 60904,
+   "sha256": "1c3ae458725902ee33335ca4faba1509cd15ee30697e5c07422419ca40d89fdb",
+   "label": "fear",
+   "level": "HI",
+   "actor": "1029"
+  },
+  {
+   "set": "cremad",
+   "file": "1031_IEO_FEA_LO.wav",
+   "url": "https://media.githubusercontent.com/media/CheyneyComputerScience/CREMA-D/master/AudioWAV/1031_IEO_FEA_LO.wav",
+   "bytes": 76920,
+   "sha256": "006b9a4dee3c97c6ff1a14e848e69402ead8663effb8355f86cf217a4fe7d59c",
+   "label": "fear",
+   "level": "LO",
+   "actor": "1031"
+  },
+  {
+   "set": "cremad",
+   "file": "1031_IEO_FEA_HI.wav",
+   "url": "https://media.githubusercontent.com/media/CheyneyComputerScience/CREMA-D/master/AudioWAV/1031_IEO_FEA_HI.wav",
+   "bytes": 56634,
+   "sha256": "00cbda0164f1e6dd8a3eff653f357949805a094a6b15f6ef016c2718faff551a",
+   "label": "fear",
+   "level": "HI",
+   "actor": "1031"
+  },
+  {
+   "set": "cremad",
+   "file": "1033_IEO_FEA_MD.wav",
+   "url": "https://media.githubusercontent.com/media/CheyneyComputerScience/CREMA-D/master/AudioWAV/1033_IEO_FEA_MD.wav",
+   "bytes": 64108,
+   "sha256": "1297eb373402c52acdd8cb812c0cf01dbbb6d5adf3019946ae2542badd30b893",
+   "label": "fear",
+   "level": "MD",
+   "actor": "1033"
+  },
+  {
+   "set": "cremad",
+   "file": "1035_IEO_FEA_MD.wav",
+   "url": "https://media.githubusercontent.com/media/CheyneyComputerScience/CREMA-D/master/AudioWAV/1035_IEO_FEA_MD.wav",
+   "bytes": 73718,
+   "sha256": "ab52c4da77e3e5da87a63efbbb3bd075b14d0ce00ef976c01bb6527113b6994d",
+   "label": "fear",
+   "level": "MD",
+   "actor": "1035"
+  },
+  {
+   "set": "cremad",
+   "file": "1037_IEO_HAP_LO.wav",
+   "url": "https://media.githubusercontent.com/media/CheyneyComputerScience/CREMA-D/master/AudioWAV/1037_IEO_HAP_LO.wav",
+   "bytes": 53430,
+   "sha256": "6f94577850069f834b7870cec8dc222e56fc7628388693af1ed379402747cf3c",
+   "label": "happy",
+   "level": "LO",
+   "actor": "1037"
+  },
+  {
+   "set": "cremad",
+   "file": "1037_IEO_HAP_HI.wav",
+   "url": "https://media.githubusercontent.com/media/CheyneyComputerScience/CREMA-D/master/AudioWAV/1037_IEO_HAP_HI.wav",
+   "bytes": 57702,
+   "sha256": "56c5247573a7fa3d317c3296ced8f4db3642b296fe1877fc59f655e0d16f4954",
+   "label": "happy",
+   "level": "HI",
+   "actor": "1037"
+  },
+  {
+   "set": "cremad",
+   "file": "1039_IEO_HAP_LO.wav",
+   "url": "https://media.githubusercontent.com/media/CheyneyComputerScience/CREMA-D/master/AudioWAV/1039_IEO_HAP_LO.wav",
+   "bytes": 68378,
+   "sha256": "5c67baefeadb6cc5e9fc84c1949b87f9f344db25850e783aca2f7b7b99fd6ed1",
+   "label": "happy",
+   "level": "LO",
+   "actor": "1039"
+  },
+  {
+   "set": "cremad",
+   "file": "1039_IEO_HAP_HI.wav",
+   "url": "https://media.githubusercontent.com/media/CheyneyComputerScience/CREMA-D/master/AudioWAV/1039_IEO_HAP_HI.wav",
+   "bytes": 72650,
+   "sha256": "87bce66c5684b298a00f03a0cc7e46fcd9fceba5313725dfbaa1b1d6e4370cf0",
+   "label": "happy",
+   "level": "HI",
+   "actor": "1039"
+  },
+  {
+   "set": "cremad",
+   "file": "1041_IEO_HAP_LO.wav",
+   "url": "https://media.githubusercontent.com/media/CheyneyComputerScience/CREMA-D/master/AudioWAV/1041_IEO_HAP_LO.wav",
+   "bytes": 67312,
+   "sha256": "2819b701c6affe4b1c687a65984dfb290f89d6fef20194618bb45863fde00291",
+   "label": "happy",
+   "level": "LO",
+   "actor": "1041"
+  },
+  {
+   "set": "cremad",
+   "file": "1041_IEO_HAP_HI.wav",
+   "url": "https://media.githubusercontent.com/media/CheyneyComputerScience/CREMA-D/master/AudioWAV/1041_IEO_HAP_HI.wav",
+   "bytes": 72650,
+   "sha256": "c3f789a4fd3ed893054b0b7f1fb79495ec01de43187c419537566d11477b840c",
+   "label": "happy",
+   "level": "HI",
+   "actor": "1041"
+  },
+  {
+   "set": "cremad",
+   "file": "1043_IEO_HAP_LO.wav",
+   "url": "https://media.githubusercontent.com/media/CheyneyComputerScience/CREMA-D/master/AudioWAV/1043_IEO_HAP_LO.wav",
+   "bytes": 58770,
+   "sha256": "e600c635c06cd639003d7399a8dcab4183f106ae6e5da81550fc3dc3bf1c4a44",
+   "label": "happy",
+   "level": "LO",
+   "actor": "1043"
+  },
+  {
+   "set": "cremad",
+   "file": "1043_IEO_HAP_HI.wav",
+   "url": "https://media.githubusercontent.com/media/CheyneyComputerScience/CREMA-D/master/AudioWAV/1043_IEO_HAP_HI.wav",
+   "bytes": 61972,
+   "sha256": "9b605436d494d63fc82dc144343532deb26cf0317327230aedfe2e04368189fa",
+   "label": "happy",
+   "level": "HI",
+   "actor": "1043"
+  },
+  {
+   "set": "cremad",
+   "file": "1045_IEO_HAP_MD.wav",
+   "url": "https://media.githubusercontent.com/media/CheyneyComputerScience/CREMA-D/master/AudioWAV/1045_IEO_HAP_MD.wav",
+   "bytes": 67312,
+   "sha256": "211726145b490b3ad6f0c80d7d95b78d3d201f2bbbbe7d87ddb87aacb62ae9a3",
+   "label": "happy",
+   "level": "MD",
+   "actor": "1045"
+  },
+  {
+   "set": "cremad",
+   "file": "1047_IEO_HAP_MD.wav",
+   "url": "https://media.githubusercontent.com/media/CheyneyComputerScience/CREMA-D/master/AudioWAV/1047_IEO_HAP_MD.wav",
+   "bytes": 49160,
+   "sha256": "cdb25688fe3d29db4e527f488c076cff4c5dbe1f52adde6fb30d7b1ff29151ad",
+   "label": "happy",
+   "level": "MD",
+   "actor": "1047"
+  },
+  {
+   "set": "cremad",
+   "file": "1049_IEO_SAD_LO.wav",
+   "url": "https://media.githubusercontent.com/media/CheyneyComputerScience/CREMA-D/master/AudioWAV/1049_IEO_SAD_LO.wav",
+   "bytes": 63040,
+   "sha256": "76fa6e907f6e7956822bc67ee2d18066f591f4cd237734f34d4aba77f22b6783",
+   "label": "sad",
+   "level": "LO",
+   "actor": "1049"
+  },
+  {
+   "set": "cremad",
+   "file": "1049_IEO_SAD_HI.wav",
+   "url": "https://media.githubusercontent.com/media/CheyneyComputerScience/CREMA-D/master/AudioWAV/1049_IEO_SAD_HI.wav",
+   "bytes": 103614,
+   "sha256": "731f63f7c8ea692ecb56c92662c721695ed9e903e6e042ee0c7104ac163977f0",
+   "label": "sad",
+   "level": "HI",
+   "actor": "1049"
+  },
+  {
+   "set": "cremad",
+   "file": "1051_IEO_SAD_LO.wav",
+   "url": "https://media.githubusercontent.com/media/CheyneyComputerScience/CREMA-D/master/AudioWAV/1051_IEO_SAD_LO.wav",
+   "bytes": 69446,
+   "sha256": "88835d784bde2bdfa54acf7d4a9cb2e4d745ac0a52b433988655054a195bf174",
+   "label": "sad",
+   "level": "LO",
+   "actor": "1051"
+  },
+  {
+   "set": "cremad",
+   "file": "1051_IEO_SAD_HI.wav",
+   "url": "https://media.githubusercontent.com/media/CheyneyComputerScience/CREMA-D/master/AudioWAV/1051_IEO_SAD_HI.wav",
+   "bytes": 104682,
+   "sha256": "435908f86388073d463a25f6dd20f62cdac0c2bec374048005c5cbbb1b7248a1",
+   "label": "sad",
+   "level": "HI",
+   "actor": "1051"
+  },
+  {
+   "set": "cremad",
+   "file": "1053_IEO_SAD_LO.wav",
+   "url": "https://media.githubusercontent.com/media/CheyneyComputerScience/CREMA-D/master/AudioWAV/1053_IEO_SAD_LO.wav",
+   "bytes": 58770,
+   "sha256": "f3743cb0d3fade6aab40d50fc81bb18d2513afbe07161f3db6f79c766ae8fd38",
+   "label": "sad",
+   "level": "LO",
+   "actor": "1053"
+  },
+  {
+   "set": "cremad",
+   "file": "1053_IEO_SAD_HI.wav",
+   "url": "https://media.githubusercontent.com/media/CheyneyComputerScience/CREMA-D/master/AudioWAV/1053_IEO_SAD_HI.wav",
+   "bytes": 75852,
+   "sha256": "0ee67ae201f8d4be30f654d7f5fbdd40f5558d060a7dd000abbbb29758721108",
+   "label": "sad",
+   "level": "HI",
+   "actor": "1053"
+  },
+  {
+   "set": "cremad",
+   "file": "1055_IEO_SAD_LO.wav",
+   "url": "https://media.githubusercontent.com/media/CheyneyComputerScience/CREMA-D/master/AudioWAV/1055_IEO_SAD_LO.wav",
+   "bytes": 58770,
+   "sha256": "2fe7281ff912e6ab601080a3c227851586637921b0ccf333fc7b13a76ecd705f",
+   "label": "sad",
+   "level": "LO",
+   "actor": "1055"
+  },
+  {
+   "set": "cremad",
+   "file": "1055_IEO_SAD_HI.wav",
+   "url": "https://media.githubusercontent.com/media/CheyneyComputerScience/CREMA-D/master/AudioWAV/1055_IEO_SAD_HI.wav",
+   "bytes": 61972,
+   "sha256": "c11c50d2b80fd8c1219fae80e46a90c04407384b215978e0332d648385020d86",
+   "label": "sad",
+   "level": "HI",
+   "actor": "1055"
+  },
+  {
+   "set": "cremad",
+   "file": "1057_IEO_SAD_MD.wav",
+   "url": "https://media.githubusercontent.com/media/CheyneyComputerScience/CREMA-D/master/AudioWAV/1057_IEO_SAD_MD.wav",
+   "bytes": 72650,
+   "sha256": "3c3f0e343f1576a8a309d30739a65d28209a7c39cf2b67732dc1536e4e14fd72",
+   "label": "sad",
+   "level": "MD",
+   "actor": "1057"
+  },
+  {
+   "set": "cremad",
+   "file": "1059_IEO_SAD_MD.wav",
+   "url": "https://media.githubusercontent.com/media/CheyneyComputerScience/CREMA-D/master/AudioWAV/1059_IEO_SAD_MD.wav",
+   "bytes": 107886,
+   "sha256": "a4cb52db8acb16c1dbe33e9206fba55adfd5c3fb54a563ca370d75237814e16f",
+   "label": "sad",
+   "level": "MD",
+   "actor": "1059"
+  },
+  {
+   "set": "cremad",
+   "file": "1061_IEO_NEU_XX.wav",
+   "url": "https://media.githubusercontent.com/media/CheyneyComputerScience/CREMA-D/master/AudioWAV/1061_IEO_NEU_XX.wav",
+   "bytes": 74786,
+   "sha256": "ba557f84e756ab0d75e9fa3e7b84096a9b93dc56a598ab9f1c7ce48713012435",
+   "label": "neutral",
+   "level": "XX",
+   "actor": "1061"
+  },
+  {
+   "set": "cremad",
+   "file": "1063_IEO_NEU_XX.wav",
+   "url": "https://media.githubusercontent.com/media/CheyneyComputerScience/CREMA-D/master/AudioWAV/1063_IEO_NEU_XX.wav",
+   "bytes": 60904,
+   "sha256": "8772909dc161dff7d875956571dae68627f16a7527c0c56302db3d4dd399e766",
+   "label": "neutral",
+   "level": "XX",
+   "actor": "1063"
+  },
+  {
+   "set": "cremad",
+   "file": "1065_IEO_NEU_XX.wav",
+   "url": "https://media.githubusercontent.com/media/CheyneyComputerScience/CREMA-D/master/AudioWAV/1065_IEO_NEU_XX.wav",
+   "bytes": 54498,
+   "sha256": "84e17b2a4ddf4aa996144f41a3fffcf7f031c9eba60d48dc32028a63b426594f",
+   "label": "neutral",
+   "level": "XX",
+   "actor": "1065"
+  },
+  {
+   "set": "cremad",
+   "file": "1067_IEO_NEU_XX.wav",
+   "url": "https://media.githubusercontent.com/media/CheyneyComputerScience/CREMA-D/master/AudioWAV/1067_IEO_NEU_XX.wav",
+   "bytes": 59838,
+   "sha256": "adb52bea73c7cc972a935763801bcc078b5f5df8441f7c335870fd40a74dae0f",
+   "label": "neutral",
+   "level": "XX",
+   "actor": "1067"
+  },
+  {
+   "set": "cremad",
+   "file": "1069_IEO_NEU_XX.wav",
+   "url": "https://media.githubusercontent.com/media/CheyneyComputerScience/CREMA-D/master/AudioWAV/1069_IEO_NEU_XX.wav",
+   "bytes": 66244,
+   "sha256": "c2e31aef2dba9a34780da253c45cb849c469c3b61cd57a4805cee6a81b4ddb50",
+   "label": "neutral",
+   "level": "XX",
+   "actor": "1069"
+  },
+  {
+   "set": "cremad",
+   "file": "1071_IEO_NEU_XX.wav",
+   "url": "https://media.githubusercontent.com/media/CheyneyComputerScience/CREMA-D/master/AudioWAV/1071_IEO_NEU_XX.wav",
+   "bytes": 56634,
+   "sha256": "689e78ac4d2551092c8ad71bb3b882a183799ce5de716e91453311827345e8d7",
+   "label": "neutral",
+   "level": "XX",
+   "actor": "1071"
+  },
+  {
+   "set": "cremad",
+   "file": "1073_IEO_NEU_XX.wav",
+   "url": "https://media.githubusercontent.com/media/CheyneyComputerScience/CREMA-D/master/AudioWAV/1073_IEO_NEU_XX.wav",
+   "bytes": 63040,
+   "sha256": "8748920e171b58abb24b4660ce854c019393331bcf63f0ae21cd9be3e67bc309",
+   "label": "neutral",
+   "level": "XX",
+   "actor": "1073"
+  },
+  {
+   "set": "cremad",
+   "file": "1075_IEO_NEU_XX.wav",
+   "url": "https://media.githubusercontent.com/media/CheyneyComputerScience/CREMA-D/master/AudioWAV/1075_IEO_NEU_XX.wav",
+   "bytes": 58770,
+   "sha256": "9c251af54b9711fd749d735da50cee10b309e191912f864fd6dc0933d07f404f",
+   "label": "neutral",
+   "level": "XX",
+   "actor": "1075"
+  },
+  {
+   "set": "cremad",
+   "file": "1077_IEO_NEU_XX.wav",
+   "url": "https://media.githubusercontent.com/media/CheyneyComputerScience/CREMA-D/master/AudioWAV/1077_IEO_NEU_XX.wav",
+   "bytes": 68378,
+   "sha256": "9ec2712fd6baba107763307a8769b47ef033a5873e70ac3c9db789ba92c249b8",
+   "label": "neutral",
+   "level": "XX",
+   "actor": "1077"
+  },
+  {
+   "set": "cremad",
+   "file": "1079_IEO_NEU_XX.wav",
+   "url": "https://media.githubusercontent.com/media/CheyneyComputerScience/CREMA-D/master/AudioWAV/1079_IEO_NEU_XX.wav",
+   "bytes": 66244,
+   "sha256": "36332be4e9a87d5f362b72f2b764492b687de566b65445d802e3a7487ef71a74",
+   "label": "neutral",
+   "level": "XX",
+   "actor": "1079"
+  },
+  {
+   "set": "esc50",
+   "file": "1-100032-A-0.wav",
+   "url": "https://raw.githubusercontent.com/karolpiczak/ESC-50/master/audio/1-100032-A-0.wav",
+   "bytes": 441044,
+   "gitBlobSha1": "827f934e88bf940925546573d1386028efe019fe",
+   "label": "dog",
+   "class": 0,
+   "fold": 1
+  },
+  {
+   "set": "esc50",
+   "file": "2-114280-A-0.wav",
+   "url": "https://raw.githubusercontent.com/karolpiczak/ESC-50/master/audio/2-114280-A-0.wav",
+   "bytes": 441044,
+   "gitBlobSha1": "640300ef66b9eaea9d048d9eb9d621d4d7cbe9b8",
+   "label": "dog",
+   "class": 0,
+   "fold": 2
+  },
+  {
+   "set": "esc50",
+   "file": "3-136288-A-0.wav",
+   "url": "https://raw.githubusercontent.com/karolpiczak/ESC-50/master/audio/3-136288-A-0.wav",
+   "bytes": 441044,
+   "gitBlobSha1": "d30939bb52969e221d736bd7d228d01779a1e062",
+   "label": "dog",
+   "class": 0,
+   "fold": 3
+  },
+  {
+   "set": "esc50",
+   "file": "4-182395-A-0.wav",
+   "url": "https://raw.githubusercontent.com/karolpiczak/ESC-50/master/audio/4-182395-A-0.wav",
+   "bytes": 441044,
+   "gitBlobSha1": "ab0dd81ce1598053f846dc728d8c72c514cb2a36",
+   "label": "dog",
+   "class": 0,
+   "fold": 4
+  },
+  {
+   "set": "esc50",
+   "file": "5-203128-A-0.wav",
+   "url": "https://raw.githubusercontent.com/karolpiczak/ESC-50/master/audio/5-203128-A-0.wav",
+   "bytes": 441044,
+   "gitBlobSha1": "55e673d389cc3b2765dd5c6c8328db33d394e8f5",
+   "label": "dog",
+   "class": 0,
+   "fold": 5
+  },
+  {
+   "set": "esc50",
+   "file": "1-17367-A-10.wav",
+   "url": "https://raw.githubusercontent.com/karolpiczak/ESC-50/master/audio/1-17367-A-10.wav",
+   "bytes": 441044,
+   "gitBlobSha1": "600d0516d95f997df769d9f259faa59b69546938",
+   "label": "rain",
+   "class": 10,
+   "fold": 1
+  },
+  {
+   "set": "esc50",
+   "file": "2-101676-A-10.wav",
+   "url": "https://raw.githubusercontent.com/karolpiczak/ESC-50/master/audio/2-101676-A-10.wav",
+   "bytes": 441044,
+   "gitBlobSha1": "1d2d1633f00742f6230c6a8d5d51a482809e0de1",
+   "label": "rain",
+   "class": 10,
+   "fold": 2
+  },
+  {
+   "set": "esc50",
+   "file": "3-132852-A-10.wav",
+   "url": "https://raw.githubusercontent.com/karolpiczak/ESC-50/master/audio/3-132852-A-10.wav",
+   "bytes": 441044,
+   "gitBlobSha1": "350b379453b933b8d0692cfcf0974ecbc7845d0f",
+   "label": "rain",
+   "class": 10,
+   "fold": 3
+  },
+  {
+   "set": "esc50",
+   "file": "4-160999-A-10.wav",
+   "url": "https://raw.githubusercontent.com/karolpiczak/ESC-50/master/audio/4-160999-A-10.wav",
+   "bytes": 441044,
+   "gitBlobSha1": "0f7b52a218566cf52cebf0b3b8f80703d95201ca",
+   "label": "rain",
+   "class": 10,
+   "fold": 4
+  },
+  {
+   "set": "esc50",
+   "file": "5-181766-A-10.wav",
+   "url": "https://raw.githubusercontent.com/karolpiczak/ESC-50/master/audio/5-181766-A-10.wav",
+   "bytes": 441044,
+   "gitBlobSha1": "2a09938d139395389c5962592d766fa729f2b356",
+   "label": "rain",
+   "class": 10,
+   "fold": 5
+  },
+  {
+   "set": "esc50",
+   "file": "1-137296-A-16.wav",
+   "url": "https://raw.githubusercontent.com/karolpiczak/ESC-50/master/audio/1-137296-A-16.wav",
+   "bytes": 441044,
+   "gitBlobSha1": "1b131c2ae008a5ca149cf232d4786218963129f7",
+   "label": "wind",
+   "class": 16,
+   "fold": 1
+  },
+  {
+   "set": "esc50",
+   "file": "2-104952-A-16.wav",
+   "url": "https://raw.githubusercontent.com/karolpiczak/ESC-50/master/audio/2-104952-A-16.wav",
+   "bytes": 441044,
+   "gitBlobSha1": "8a8015c6809bd2e1c014813c2862a226f3db5b26",
+   "label": "wind",
+   "class": 16,
+   "fold": 2
+  },
+  {
+   "set": "esc50",
+   "file": "3-117504-A-16.wav",
+   "url": "https://raw.githubusercontent.com/karolpiczak/ESC-50/master/audio/3-117504-A-16.wav",
+   "bytes": 441044,
+   "gitBlobSha1": "90eabb00443845ec43d9df8974bd88517372651a",
+   "label": "wind",
+   "class": 16,
+   "fold": 3
+  },
+  {
+   "set": "esc50",
+   "file": "4-144083-A-16.wav",
+   "url": "https://raw.githubusercontent.com/karolpiczak/ESC-50/master/audio/4-144083-A-16.wav",
+   "bytes": 441044,
+   "gitBlobSha1": "9469f4d4a061db2d9b7337d478859ba3555f1c32",
+   "label": "wind",
+   "class": 16,
+   "fold": 4
+  },
+  {
+   "set": "esc50",
+   "file": "5-117773-A-16.wav",
+   "url": "https://raw.githubusercontent.com/karolpiczak/ESC-50/master/audio/5-117773-A-16.wav",
+   "bytes": 441044,
+   "gitBlobSha1": "ac53548b76f7d15f0ea63e5221004607466e2796",
+   "label": "wind",
+   "class": 16,
+   "fold": 5
+  },
+  {
+   "set": "esc50",
+   "file": "1-187207-A-20.wav",
+   "url": "https://raw.githubusercontent.com/karolpiczak/ESC-50/master/audio/1-187207-A-20.wav",
+   "bytes": 441044,
+   "gitBlobSha1": "dbd6b179f4d495275e530ccd355d7bc2864ae696",
+   "label": "crying baby",
+   "class": 20,
+   "fold": 1
+  },
+  {
+   "set": "esc50",
+   "file": "2-107351-A-20.wav",
+   "url": "https://raw.githubusercontent.com/karolpiczak/ESC-50/master/audio/2-107351-A-20.wav",
+   "bytes": 441044,
+   "gitBlobSha1": "1dd80440ef9b98f7d12f5186bcd2fc0ccf06447f",
+   "label": "crying baby",
+   "class": 20,
+   "fold": 2
+  },
+  {
+   "set": "esc50",
+   "file": "3-151080-A-20.wav",
+   "url": "https://raw.githubusercontent.com/karolpiczak/ESC-50/master/audio/3-151080-A-20.wav",
+   "bytes": 441044,
+   "gitBlobSha1": "165d7fc846545992f185201ad71d523f3a362fd3",
+   "label": "crying baby",
+   "class": 20,
+   "fold": 3
+  },
+  {
+   "set": "esc50",
+   "file": "4-167077-A-20.wav",
+   "url": "https://raw.githubusercontent.com/karolpiczak/ESC-50/master/audio/4-167077-A-20.wav",
+   "bytes": 441044,
+   "gitBlobSha1": "4c032e3d903c76b3d99c4c892eba2cd0ea920abb",
+   "label": "crying baby",
+   "class": 20,
+   "fold": 4
+  },
+  {
+   "set": "esc50",
+   "file": "5-151085-A-20.wav",
+   "url": "https://raw.githubusercontent.com/karolpiczak/ESC-50/master/audio/5-151085-A-20.wav",
+   "bytes": 441044,
+   "gitBlobSha1": "a3cf70249d19351d5981d8afb92883a24f618a56",
+   "label": "crying baby",
+   "class": 20,
+   "fold": 5
+  },
+  {
+   "set": "esc50",
+   "file": "1-104089-A-22.wav",
+   "url": "https://raw.githubusercontent.com/karolpiczak/ESC-50/master/audio/1-104089-A-22.wav",
+   "bytes": 441044,
+   "gitBlobSha1": "c20ab5012239c15c2cbbd71a2a5b2bb04a4cb522",
+   "label": "clapping",
+   "class": 22,
+   "fold": 1
+  },
+  {
+   "set": "esc50",
+   "file": "2-25292-A-22.wav",
+   "url": "https://raw.githubusercontent.com/karolpiczak/ESC-50/master/audio/2-25292-A-22.wav",
+   "bytes": 441044,
+   "gitBlobSha1": "1517583f488f9bd6965efde190e89a9d087be8cc",
+   "label": "clapping",
+   "class": 22,
+   "fold": 2
+  },
+  {
+   "set": "esc50",
+   "file": "3-130330-A-22.wav",
+   "url": "https://raw.githubusercontent.com/karolpiczak/ESC-50/master/audio/3-130330-A-22.wav",
+   "bytes": 441044,
+   "gitBlobSha1": "46116b1f3e9bdd6f74aef8dd9a7c88d09da49c18",
+   "label": "clapping",
+   "class": 22,
+   "fold": 3
+  },
+  {
+   "set": "esc50",
+   "file": "4-189828-A-22.wav",
+   "url": "https://raw.githubusercontent.com/karolpiczak/ESC-50/master/audio/4-189828-A-22.wav",
+   "bytes": 441044,
+   "gitBlobSha1": "8a0b66d3fa2d5cfba380ff6980ef6dffb13fb132",
+   "label": "clapping",
+   "class": 22,
+   "fold": 4
+  },
+  {
+   "set": "esc50",
+   "file": "5-209989-A-22.wav",
+   "url": "https://raw.githubusercontent.com/karolpiczak/ESC-50/master/audio/5-209989-A-22.wav",
+   "bytes": 441044,
+   "gitBlobSha1": "642f8427c9d2b8dec51c6d76112d8e0394ab21fb",
+   "label": "clapping",
+   "class": 22,
+   "fold": 5
+  },
+  {
+   "set": "esc50",
+   "file": "1-18631-A-23.wav",
+   "url": "https://raw.githubusercontent.com/karolpiczak/ESC-50/master/audio/1-18631-A-23.wav",
+   "bytes": 441044,
+   "gitBlobSha1": "faf7562cc6d5db2e9298f7b3669961878fe9fc0b",
+   "label": "breathing",
+   "class": 23,
+   "fold": 1
+  },
+  {
+   "set": "esc50",
+   "file": "2-50774-A-23.wav",
+   "url": "https://raw.githubusercontent.com/karolpiczak/ESC-50/master/audio/2-50774-A-23.wav",
+   "bytes": 441044,
+   "gitBlobSha1": "cae69b0dc5b4a58252985b1ca36d8b25acc52ee7",
+   "label": "breathing",
+   "class": 23,
+   "fold": 2
+  },
+  {
+   "set": "esc50",
+   "file": "3-108160-A-23.wav",
+   "url": "https://raw.githubusercontent.com/karolpiczak/ESC-50/master/audio/3-108160-A-23.wav",
+   "bytes": 441044,
+   "gitBlobSha1": "331119ab4024ea9a0660fe9c26663f4cf1fea15d",
+   "label": "breathing",
+   "class": 23,
+   "fold": 3
+  },
+  {
+   "set": "esc50",
+   "file": "4-171706-A-23.wav",
+   "url": "https://raw.githubusercontent.com/karolpiczak/ESC-50/master/audio/4-171706-A-23.wav",
+   "bytes": 441044,
+   "gitBlobSha1": "c2abbbdc5df0aa2248f4e5e1bf17436f3740d3b4",
+   "label": "breathing",
+   "class": 23,
+   "fold": 4
+  },
+  {
+   "set": "esc50",
+   "file": "5-213293-A-23.wav",
+   "url": "https://raw.githubusercontent.com/karolpiczak/ESC-50/master/audio/5-213293-A-23.wav",
+   "bytes": 441044,
+   "gitBlobSha1": "b2378cd82b6fc9e16810902987ff69c2287e9413",
+   "label": "breathing",
+   "class": 23,
+   "fold": 5
+  },
+  {
+   "set": "esc50",
+   "file": "1-19111-A-24.wav",
+   "url": "https://raw.githubusercontent.com/karolpiczak/ESC-50/master/audio/1-19111-A-24.wav",
+   "bytes": 441044,
+   "gitBlobSha1": "82df2b8efee0fa879b957f6c33cee4152a073905",
+   "label": "coughing",
+   "class": 24,
+   "fold": 1
+  },
+  {
+   "set": "esc50",
+   "file": "2-108017-A-24.wav",
+   "url": "https://raw.githubusercontent.com/karolpiczak/ESC-50/master/audio/2-108017-A-24.wav",
+   "bytes": 441044,
+   "gitBlobSha1": "c8cfcd85109fc83fa4fd2cb2b3c960696633d511",
+   "label": "coughing",
+   "class": 24,
+   "fold": 2
+  },
+  {
+   "set": "esc50",
+   "file": "3-125418-A-24.wav",
+   "url": "https://raw.githubusercontent.com/karolpiczak/ESC-50/master/audio/3-125418-A-24.wav",
+   "bytes": 441044,
+   "gitBlobSha1": "9afbff882787ca003898c25f83d2357b1eb5cc05",
+   "label": "coughing",
+   "class": 24,
+   "fold": 3
+  },
+  {
+   "set": "esc50",
+   "file": "4-152995-A-24.wav",
+   "url": "https://raw.githubusercontent.com/karolpiczak/ESC-50/master/audio/4-152995-A-24.wav",
+   "bytes": 441044,
+   "gitBlobSha1": "55c785b2e19ec4eaf185d5bc97c769d38e8322ce",
+   "label": "coughing",
+   "class": 24,
+   "fold": 4
+  },
+  {
+   "set": "esc50",
+   "file": "5-178997-A-24.wav",
+   "url": "https://raw.githubusercontent.com/karolpiczak/ESC-50/master/audio/5-178997-A-24.wav",
+   "bytes": 441044,
+   "gitBlobSha1": "f70e3d9776ddf7cf7bacba6a5acaf40e81b4d469",
+   "label": "coughing",
+   "class": 24,
+   "fold": 5
+  },
+  {
+   "set": "esc50",
+   "file": "1-155858-A-25.wav",
+   "url": "https://raw.githubusercontent.com/karolpiczak/ESC-50/master/audio/1-155858-A-25.wav",
+   "bytes": 441044,
+   "gitBlobSha1": "b8c9b3a06d6da2c3ed18c926c37befb7f20890df",
+   "label": "footsteps",
+   "class": 25,
+   "fold": 1
+  },
+  {
+   "set": "esc50",
+   "file": "2-209471-A-25.wav",
+   "url": "https://raw.githubusercontent.com/karolpiczak/ESC-50/master/audio/2-209471-A-25.wav",
+   "bytes": 441044,
+   "gitBlobSha1": "38e89498a8b63ea1de946a3c5f714d013ce0a7c3",
+   "label": "footsteps",
+   "class": 25,
+   "fold": 2
+  },
+  {
+   "set": "esc50",
+   "file": "3-103597-A-25.wav",
+   "url": "https://raw.githubusercontent.com/karolpiczak/ESC-50/master/audio/3-103597-A-25.wav",
+   "bytes": 441044,
+   "gitBlobSha1": "25d798c31dc4923f45903c184065a367f14288d5",
+   "label": "footsteps",
+   "class": 25,
+   "fold": 3
+  },
+  {
+   "set": "esc50",
+   "file": "4-117627-A-25.wav",
+   "url": "https://raw.githubusercontent.com/karolpiczak/ESC-50/master/audio/4-117627-A-25.wav",
+   "bytes": 441044,
+   "gitBlobSha1": "e925610724a961bac98fb756225abb4e7072c0bf",
+   "label": "footsteps",
+   "class": 25,
+   "fold": 4
+  },
+  {
+   "set": "esc50",
+   "file": "5-234263-A-25.wav",
+   "url": "https://raw.githubusercontent.com/karolpiczak/ESC-50/master/audio/5-234263-A-25.wav",
+   "bytes": 441044,
+   "gitBlobSha1": "a1c3a6b472ed8c924303660693c9ca7802aeb2ab",
+   "label": "footsteps",
+   "class": 25,
+   "fold": 5
+  },
+  {
+   "set": "esc50",
+   "file": "1-1791-A-26.wav",
+   "url": "https://raw.githubusercontent.com/karolpiczak/ESC-50/master/audio/1-1791-A-26.wav",
+   "bytes": 441044,
+   "gitBlobSha1": "9c542de9ad8ed35d2f0158225307be6d34723287",
+   "label": "laughing",
+   "class": 26,
+   "fold": 1
+  },
+  {
+   "set": "esc50",
+   "file": "2-109759-A-26.wav",
+   "url": "https://raw.githubusercontent.com/karolpiczak/ESC-50/master/audio/2-109759-A-26.wav",
+   "bytes": 441044,
+   "gitBlobSha1": "de84f9f3814ebdd85d692746f64d5b3a2b3ee1ed",
+   "label": "laughing",
+   "class": 26,
+   "fold": 2
+  },
+  {
+   "set": "esc50",
+   "file": "3-107123-A-26.wav",
+   "url": "https://raw.githubusercontent.com/karolpiczak/ESC-50/master/audio/3-107123-A-26.wav",
+   "bytes": 441044,
+   "gitBlobSha1": "e51564c8c1d47de7898d110dece1848f4d89a267",
+   "label": "laughing",
+   "class": 26,
+   "fold": 3
+  },
+  {
+   "set": "esc50",
+   "file": "4-132803-A-26.wav",
+   "url": "https://raw.githubusercontent.com/karolpiczak/ESC-50/master/audio/4-132803-A-26.wav",
+   "bytes": 441044,
+   "gitBlobSha1": "99ba534cc406e74209069629349bebfe3fb34a17",
+   "label": "laughing",
+   "class": 26,
+   "fold": 4
+  },
+  {
+   "set": "esc50",
+   "file": "5-171118-A-26.wav",
+   "url": "https://raw.githubusercontent.com/karolpiczak/ESC-50/master/audio/5-171118-A-26.wav",
+   "bytes": 441044,
+   "gitBlobSha1": "891c1cbb258c416f07c54d0c59756aef82f369e7",
+   "label": "laughing",
+   "class": 26,
+   "fold": 5
+  },
+  {
+   "set": "esc50",
+   "file": "1-101336-A-30.wav",
+   "url": "https://raw.githubusercontent.com/karolpiczak/ESC-50/master/audio/1-101336-A-30.wav",
+   "bytes": 441044,
+   "gitBlobSha1": "d9587f8b6be7acad322344f767974f8220c32b07",
+   "label": "door knock",
+   "class": 30,
+   "fold": 1
+  },
+  {
+   "set": "esc50",
+   "file": "2-114254-A-30.wav",
+   "url": "https://raw.githubusercontent.com/karolpiczak/ESC-50/master/audio/2-114254-A-30.wav",
+   "bytes": 441044,
+   "gitBlobSha1": "467cc33f9eb7612534a12b52b403892a138d073a",
+   "label": "door knock",
+   "class": 30,
+   "fold": 2
+  },
+  {
+   "set": "esc50",
+   "file": "3-144510-A-30.wav",
+   "url": "https://raw.githubusercontent.com/karolpiczak/ESC-50/master/audio/3-144510-A-30.wav",
+   "bytes": 441044,
+   "gitBlobSha1": "f11da5242b3be24bd86bfc4eb8d20b387ce6b18c",
+   "label": "door knock",
+   "class": 30,
+   "fold": 3
+  },
+  {
+   "set": "esc50",
+   "file": "4-182034-A-30.wav",
+   "url": "https://raw.githubusercontent.com/karolpiczak/ESC-50/master/audio/4-182034-A-30.wav",
+   "bytes": 441044,
+   "gitBlobSha1": "9aecfca45418f43d0582a319ca8165808b4c2d82",
+   "label": "door knock",
+   "class": 30,
+   "fold": 4
+  },
+  {
+   "set": "esc50",
+   "file": "5-218980-A-30.wav",
+   "url": "https://raw.githubusercontent.com/karolpiczak/ESC-50/master/audio/5-218980-A-30.wav",
+   "bytes": 441044,
+   "gitBlobSha1": "20e3a01cbd405f42c5ef3dd611388ff405ab6526",
+   "label": "door knock",
+   "class": 30,
+   "fold": 5
+  },
+  {
+   "set": "esc50",
+   "file": "1-31482-A-42.wav",
+   "url": "https://raw.githubusercontent.com/karolpiczak/ESC-50/master/audio/1-31482-A-42.wav",
+   "bytes": 441044,
+   "gitBlobSha1": "624bffcb009d9b94ef6134aaa156161f439f5f07",
+   "label": "siren",
+   "class": 42,
+   "fold": 1
+  },
+  {
+   "set": "esc50",
+   "file": "2-43802-A-42.wav",
+   "url": "https://raw.githubusercontent.com/karolpiczak/ESC-50/master/audio/2-43802-A-42.wav",
+   "bytes": 441044,
+   "gitBlobSha1": "5773743d333a016eb28482bb79b3e9172985bb06",
+   "label": "siren",
+   "class": 42,
+   "fold": 2
+  },
+  {
+   "set": "esc50",
+   "file": "3-51376-A-42.wav",
+   "url": "https://raw.githubusercontent.com/karolpiczak/ESC-50/master/audio/3-51376-A-42.wav",
+   "bytes": 441044,
+   "gitBlobSha1": "214b367a97fb2d89c9ac5609c87e4a6d3ac65fbd",
+   "label": "siren",
+   "class": 42,
+   "fold": 3
+  },
+  {
+   "set": "esc50",
+   "file": "4-102871-A-42.wav",
+   "url": "https://raw.githubusercontent.com/karolpiczak/ESC-50/master/audio/4-102871-A-42.wav",
+   "bytes": 441044,
+   "gitBlobSha1": "99e434af14c9df3296bf4e232fbf7fb9a452f868",
+   "label": "siren",
+   "class": 42,
+   "fold": 4
+  },
+  {
+   "set": "esc50",
+   "file": "5-117118-A-42.wav",
+   "url": "https://raw.githubusercontent.com/karolpiczak/ESC-50/master/audio/5-117118-A-42.wav",
+   "bytes": 441044,
+   "gitBlobSha1": "fc23acd7be95163790b734944308013f42a02273",
+   "label": "siren",
+   "class": 42,
+   "fold": 5
+  },
+  {
+   "set": "esc50",
+   "file": "1-18527-A-44.wav",
+   "url": "https://raw.githubusercontent.com/karolpiczak/ESC-50/master/audio/1-18527-A-44.wav",
+   "bytes": 441044,
+   "gitBlobSha1": "69e9d208aa1e77dc3a150cdcb23a434d86b0f0de",
+   "label": "engine",
+   "class": 44,
+   "fold": 1
+  },
+  {
+   "set": "esc50",
+   "file": "2-106014-A-44.wav",
+   "url": "https://raw.githubusercontent.com/karolpiczak/ESC-50/master/audio/2-106014-A-44.wav",
+   "bytes": 441044,
+   "gitBlobSha1": "062e20ca69d70542345b2f448382cd2fee40c67f",
+   "label": "engine",
+   "class": 44,
+   "fold": 2
+  },
+  {
+   "set": "esc50",
+   "file": "3-115382-A-44.wav",
+   "url": "https://raw.githubusercontent.com/karolpiczak/ESC-50/master/audio/3-115382-A-44.wav",
+   "bytes": 441044,
+   "gitBlobSha1": "cea43e0193167960a197680c14845d93396c725f",
+   "label": "engine",
+   "class": 44,
+   "fold": 3
+  },
+  {
+   "set": "esc50",
+   "file": "4-171652-A-44.wav",
+   "url": "https://raw.githubusercontent.com/karolpiczak/ESC-50/master/audio/4-171652-A-44.wav",
+   "bytes": 441044,
+   "gitBlobSha1": "c01e0df201efeb7aa80522b19f744ce312998155",
+   "label": "engine",
+   "class": 44,
+   "fold": 4
+  },
+  {
+   "set": "esc50",
+   "file": "5-209992-A-44.wav",
+   "url": "https://raw.githubusercontent.com/karolpiczak/ESC-50/master/audio/5-209992-A-44.wav",
+   "bytes": 441044,
+   "gitBlobSha1": "8e57fe917def4661b2894bbf6525f8ea92dea51b",
+   "label": "engine",
+   "class": 44,
+   "fold": 5
+  }
+ ]
+}

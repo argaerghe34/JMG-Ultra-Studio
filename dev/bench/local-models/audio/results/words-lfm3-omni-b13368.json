@@ -1,0 +1,171 @@
+{
+ "name": "lfm3-omni-b13368",
+ "how": "asr",
+ "model": "LFM3-Omni-2B-Q4_0.gguf",
+ "helper": "llama-b13368",
+ "loadMs": 1219,
+ "memoryMB": 2799,
+ "groups": {
+  "loudness: quiet": {
+   "clips": 8,
+   "wordErrors": 1.1,
+   "ms": 159,
+   "timesRealTime": 23.3
+  },
+  "loudness: normal": {
+   "clips": 8,
+   "wordErrors": 1.1,
+   "ms": 161,
+   "timesRealTime": 23.1
+  },
+  "loudness: loud": {
+   "clips": 8,
+   "wordErrors": 1.1,
+   "ms": 160,
+   "timesRealTime": 23.1
+  },
+  "pace: slow": {
+   "clips": 8,
+   "wordErrors": 1.1,
+   "ms": 161,
+   "timesRealTime": 25.8
+  },
+  "pace: normal": {
+   "clips": 8,
+   "wordErrors": 1.1,
+   "ms": 160,
+   "timesRealTime": 23.3
+  },
+  "pace: fast": {
+   "clips": 8,
+   "wordErrors": 2.2,
+   "ms": 151,
+   "timesRealTime": 17.4
+  },
+  "hesitation: fluent": {
+   "clips": 12,
+   "wordErrors": 0.7,
+   "ms": 159,
+   "timesRealTime": 22.4
+  },
+  "hesitation: hesitant (pauses)": {
+   "clips": 6,
+   "wordErrors": 0,
+   "ms": 179,
+   "timesRealTime": 36
+  },
+  "hesitation: hesitant (um)": {
+   "clips": 6,
+   "wordErrors": 10.3,
+   "umWritten": 3,
+   "ms": 192,
+   "timesRealTime": 34.4
+  },
+  "background: none": {
+   "clips": 8,
+   "wordErrors": 1.1,
+   "ms": 162,
+   "timesRealTime": 27.9
+  },
+  "background: music": {
+   "clips": 8,
+   "wordErrors": 1.1,
+   "ms": 162,
+   "timesRealTime": 27.8
+  },
+  "background: applause": {
+   "clips": 8,
+   "wordErrors": 17.4,
+   "ms": 159,
+   "timesRealTime": 28.4
+  },
+  "background: noise": {
+   "clips": 8,
+   "wordErrors": 13,
+   "ms": 163,
+   "timesRealTime": 27.7
+  },
+  "conflict: low": {
+   "clips": 8,
+   "wordErrors": 7.6,
+   "ms": 173,
+   "timesRealTime": 27.5
+  },
+  "conflict: high": {
+   "clips": 8,
+   "wordErrors": 12.2,
+   "ms": 151,
+   "timesRealTime": 20.2
+  },
+  "whisper: whispered": {
+   "clips": 6,
+   "wordErrors": 22.4,
+   "ms": 157,
+   "timesRealTime": 21.7
+  },
+  "whisper: spoken": {
+   "clips": 6,
+   "wordErrors": 17.9,
+   "ms": 159,
+   "timesRealTime": 21.4
+  },
+  "no speech: music": {
+   "clips": 6,
+   "wordErrors": null,
+   "invented": 5,
+   "ms": 109,
+   "timesRealTime": 54.9
+  },
+  "no speech: applause": {
+   "clips": 6,
+   "wordErrors": null,
+   "invented": 5,
+   "ms": 125,
+   "timesRealTime": 47.5
+  },
+  "no speech: silence": {
+   "clips": 6,
+   "wordErrors": null,
+   "invented": 6,
+   "ms": 116,
+   "timesRealTime": 51.8
+  },
+  "no speech: tone": {
+   "clips": 6,
+   "wordErrors": null,
+   "invented": 5,
+   "ms": 1033,
+   "timesRealTime": 5.8
+  },
+  "Hebrew": {
+   "clips": 8,
+   "wordErrors": 87.3,
+   "ms": 205,
+   "timesRealTime": 15.9
+  },
+  "interview in 28 s pieces": {
+   "clips": 4,
+   "wordErrors": 2.2,
+   "ms": 673,
+   "timesRealTime": 36.2
+  }
+ },
+ "examples": [
+  "pace: fast: “We opened the bakery in nineteen sixty on the corner of the square.” -> “We opened a bakery in 1960 on the corner of the square.”",
+  "background: applause: “We opened the bakery in nineteen sixty on the corner of the square.” -> “He opens a bakery in 1960 on the corner of the square.”",
+  "background: noise: “We opened the bakery in nineteen sixty on the corner of the square.” -> “We opened a bakery in 1960 on the corner of the square.”",
+  "hesitation: hesitant (um): “My mother never stopped working for a single day.” -> “My mother never am. Stopped working for a single day.”",
+  "hesitation: hesitant (um): “They told us the school would close at the end of the year.” -> “They told them thus the school would close at the end of the year.”",
+  "background: applause: “The train came in at night and nobody was on the platform.” -> “The train coming at night and nobody was on the platform.”",
+  "background: noise: “The train came in at night and nobody was on the platform.” -> “The train coming had not ended now that he was on the platform.”",
+  "background: applause: “There were three of us in that little room all winter.” -> “They were here of us in that little room all winter.”",
+  "hesitation: hesitant (um): “She kept every letter in a box under the bed.” -> “She kept every arm later in a box up under the bed.”",
+  "loudness: quiet: “I still have the key to the front door of that house.” -> “I still have the keys to the front door of that house.”",
+  "loudness: normal: “I still have the key to the front door of that house.” -> “I still have the keys to the front door of that house.”",
+  "loudness: loud: “I still have the key to the front door of that house.” -> “I still have the keys to the front door of that house.”",
+  "no speech: music: wrote “So uhm, uh,” where nobody speaks",
+  "no speech: applause: wrote “Applause.” where nobody speaks",
+  "no speech: silence: wrote “Thank you.” where nobody speaks",
+  "no speech: tone: wrote “Hmm.” where nobody speaks"
+ ]
+}

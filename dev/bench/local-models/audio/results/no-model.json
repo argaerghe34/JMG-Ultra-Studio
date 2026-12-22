@@ -1,0 +1,267 @@
+{
+ "name": "nomodel",
+ "at": "2026-12-22T12:40",
+ "model": null,
+ "helper": null,
+ "api": "chat",
+ "flags": "--ctx-size 8192 --threads 7 --reasoning off --reasoning-budget 0",
+ "loadMs": null,
+ "memoryMB": null,
+ "minutes": 0.2,
+ "clips": 537,
+ "table": {
+  "built-in listener": {
+   "background": {
+    "n": 32,
+    "failed": 0,
+    "chance": 25,
+    "acc": 25,
+    "bal": 25,
+    "levelled": null,
+    "auc": null,
+    "favourite": "none 93.8%",
+    "answers": {
+     "music": 2,
+     "none": 30
+    },
+    "perClass": {
+     "none": 87.5,
+     "music": 12.5,
+     "applause": 0,
+     "noise": 0
+    },
+    "ms": 8,
+    "timesRealTime": 565.8,
+    "secPerMinute": 0.1
+   },
+   "sound": {
+    "n": 30,
+    "failed": 0,
+    "chance": 20,
+    "acc": 60,
+    "bal": 60,
+    "levelled": null,
+    "auc": null,
+    "favourite": "music 40%",
+    "answers": {
+     "(other)": 6,
+     "music": 12,
+     "applause": 6,
+     "silence": 6
+    },
+    "perClass": {
+     "speech": 0,
+     "music": 100,
+     "applause": 100,
+     "silence": 100,
+     "tone": 0
+    },
+    "ms": 10,
+    "timesRealTime": 575.8,
+    "secPerMinute": 0.1
+   },
+   "applause5": {
+    "n": 12,
+    "failed": 0,
+    "chance": 50,
+    "acc": 50,
+    "bal": 50,
+    "levelled": null,
+    "auc": null,
+    "favourite": "no 100%",
+    "answers": {
+     "no": 12
+    },
+    "perClass": {
+     "yes": 0,
+     "no": 100
+    },
+    "ms": 9,
+    "timesRealTime": 545.5,
+    "secPerMinute": 0.1
+   },
+   "applause10": {
+    "n": 12,
+    "failed": 0,
+    "chance": 50,
+    "acc": 58.3,
+    "bal": 58.3,
+    "levelled": null,
+    "auc": null,
+    "favourite": "no 91.7%",
+    "answers": {
+     "no": 11,
+     "yes": 1
+    },
+    "perClass": {
+     "yes": 16.7,
+     "no": 100
+    },
+    "ms": 17,
+    "timesRealTime": 585.4,
+    "secPerMinute": 0.1
+   },
+   "applause30": {
+    "n": 12,
+    "failed": 0,
+    "chance": 50,
+    "acc": 66.7,
+    "bal": 66.7,
+    "levelled": null,
+    "auc": null,
+    "favourite": "no 83.3%",
+    "answers": {
+     "yes": 2,
+     "no": 10
+    },
+    "perClass": {
+     "yes": 33.3,
+     "no": 100
+    },
+    "ms": 50,
+    "timesRealTime": 598,
+    "secPerMinute": 0.1
+   },
+   "event": {
+    "n": 60,
+    "failed": 0,
+    "chance": 8.3,
+    "acc": 1.7,
+    "bal": 1.7,
+    "levelled": null,
+    "auc": null,
+    "favourite": "(other) 83.3%",
+    "answers": {
+     "(other)": 50,
+     "clapping": 6,
+     "wind": 4
+    },
+    "perClass": {
+     "dog": 0,
+     "door knock": 0,
+     "clapping": 20,
+     "wind": 0,
+     "footsteps": 0,
+     "rain": 0,
+     "laughing": 0,
+     "engine": 0,
+     "breathing": 0,
+     "crying baby": 0,
+     "coughing": 0,
+     "siren": 0
+    },
+    "ms": 9,
+    "timesRealTime": 571.4,
+    "secPerMinute": 0.1
+   }
+  }
+ },
+ "learned": {
+  "energy": {
+   "n": 24,
+   "chance": 33.3,
+   "numbers": 100
+  },
+  "loudness": {
+   "n": 24,
+   "chance": 33.3,
+   "numbers": 100
+  },
+  "pace": {
+   "n": 24,
+   "chance": 33.3,
+   "numbers": 54.2
+  },
+  "intonation": {
+   "n": 24,
+   "chance": 50,
+   "numbers": 100
+  },
+  "hesitation": {
+   "n": 24,
+   "chance": 50,
+   "numbers": 100
+  },
+  "start": {
+   "n": 24,
+   "chance": 50,
+   "numbers": 87.5
+  },
+  "end": {
+   "n": 24,
+   "chance": 33.3,
+   "numbers": 95.8
+  },
+  "background": {
+   "n": 32,
+   "chance": 25,
+   "numbers": 87.5
+  },
+  "speakers": {
+   "n": 16,
+   "chance": 50,
+   "numbers": 62.5
+  },
+  "conflict": {
+   "n": 16,
+   "chance": 50,
+   "numbers": 100
+  },
+  "whisper": {
+   "n": 12,
+   "chance": 50,
+   "numbers": 100
+  },
+  "stress": {
+   "n": 23,
+   "chance": 25,
+   "numbers": 38.3
+  },
+  "sound": {
+   "n": 30,
+   "chance": 20,
+   "numbers": 96.7
+  },
+  "language": {
+   "n": 16,
+   "chance": 50,
+   "numbers": 68.8
+  },
+  "pace-he": {
+   "n": 12,
+   "chance": 33.3,
+   "numbers": 41.7
+  },
+  "applause5": {
+   "n": 12,
+   "chance": 50,
+   "numbers": 100
+  },
+  "applause10": {
+   "n": 12,
+   "chance": 50,
+   "numbers": 100
+  },
+  "applause30": {
+   "n": 12,
+   "chance": 50,
+   "numbers": 100
+  },
+  "emotion": {
+   "n": 60,
+   "chance": 16.7,
+   "numbers": 33.3
+  },
+  "arousal": {
+   "n": 40,
+   "chance": 50,
+   "numbers": 77.5
+  },
+  "event": {
+   "n": 60,
+   "chance": 8.3,
+   "numbers": 38.3
+  }
+ },
+ "scores": {}
+}

@@ -1,0 +1,23 @@
+{
+ "clear": 67,
+ "whole": 30,
+ "withTiles": 65,
+ "hard": 35,
+ "hardWithTiles": 1,
+ "falseWithTiles": 0,
+ "rightCountOnPhotosWithFaces": 10,
+ "photosWithFaces": 11,
+ "missed": [
+  [
+   "000000000872.jpg",
+   0.3567,
+   0.2974
+  ],
+  [
+   "000000000872.jpg",
+   0.5708,
+   0.2244
+  ]
+ ],
+ "false": []
+}

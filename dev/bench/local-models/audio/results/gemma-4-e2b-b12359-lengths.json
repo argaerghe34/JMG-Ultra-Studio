@@ -1,0 +1,473 @@
+{
+ "name": "gemma-4-e2b-b12359-lengths",
+ "at": "2026-12-22T15:02",
+ "model": "gemma-4-E2B-it-Q4_0.gguf",
+ "helper": "llama-b12359",
+ "api": "chat",
+ "flags": "--ctx-size 8192 --threads 7 --reasoning off --reasoning-budget 0",
+ "loadMs": 2277,
+ "memoryMB": 3573,
+ "minutes": 7.1,
+ "clips": 537,
+ "stopped": {},
+ "table": {
+  "lengths": {
+   "a piece of 5 s": {
+    "n": 24,
+    "failed": 0,
+    "ms": 3554,
+    "timesRealTime": 1.2,
+    "secPerMinute": 50
+   },
+   "spoken@5s": {
+    "n": 24,
+    "failed": 0,
+    "chance": 50,
+    "acc": 100,
+    "bal": 100,
+    "levelled": null,
+    "auc": null,
+    "favourite": "yes 83.3%",
+    "answers": {
+     "yes": 20,
+     "no": 4
+    },
+    "perClass": {
+     "yes": 100,
+     "no": 100
+    }
+   },
+   "energy@5s": {
+    "n": 16,
+    "failed": 0,
+    "chance": 33.3,
+    "acc": 50,
+    "bal": 33.3,
+    "levelled": null,
+    "auc": null,
+    "favourite": "medium 100%",
+    "answers": {
+     "medium": 16
+    },
+    "perClass": {
+     "medium": 100,
+     "low": 0,
+     "high": 0
+    }
+   },
+   "hesitation@5s": {
+    "n": 20,
+    "failed": 0,
+    "chance": 50,
+    "acc": 80,
+    "bal": 50,
+    "levelled": null,
+    "auc": null,
+    "favourite": "fluent 100%",
+    "answers": {
+     "fluent": 20
+    },
+    "perClass": {
+     "fluent": 100,
+     "hesitant": 0
+    }
+   },
+   "a piece of 10 s": {
+    "n": 16,
+    "failed": 0,
+    "ms": 5623,
+    "timesRealTime": 1.2,
+    "secPerMinute": 50
+   },
+   "spoken@10s": {
+    "n": 24,
+    "failed": 0,
+    "chance": 50,
+    "acc": 100,
+    "bal": 100,
+    "levelled": null,
+    "auc": null,
+    "favourite": "yes 83.3%",
+    "answers": {
+     "yes": 20,
+     "no": 4
+    },
+    "perClass": {
+     "yes": 100,
+     "no": 100
+    }
+   },
+   "energy@10s": {
+    "n": 16,
+    "failed": 0,
+    "chance": 33.3,
+    "acc": 50,
+    "bal": 33.3,
+    "levelled": null,
+    "auc": null,
+    "favourite": "medium 100%",
+    "answers": {
+     "medium": 16
+    },
+    "perClass": {
+     "medium": 100,
+     "low": 0,
+     "high": 0
+    }
+   },
+   "hesitation@10s": {
+    "n": 20,
+    "failed": 0,
+    "chance": 50,
+    "acc": 80,
+    "bal": 50,
+    "levelled": null,
+    "auc": null,
+    "favourite": "fluent 100%",
+    "answers": {
+     "fluent": 20
+    },
+    "perClass": {
+     "fluent": 100,
+     "hesitant": 0
+    }
+   },
+   "a piece of 30 s": {
+    "n": 4,
+    "failed": 0,
+    "ms": 19383,
+    "timesRealTime": 1.3,
+    "secPerMinute": 46.2
+   },
+   "spoken@30s": {
+    "n": 24,
+    "failed": 0,
+    "chance": 50,
+    "acc": 100,
+    "bal": 100,
+    "levelled": null,
+    "auc": null,
+    "favourite": "yes 83.3%",
+    "answers": {
+     "yes": 20,
+     "no": 4
+    },
+    "perClass": {
+     "yes": 100,
+     "no": 100
+    }
+   },
+   "energy@30s": {
+    "n": 16,
+    "failed": 0,
+    "chance": 33.3,
+    "acc": 50,
+    "bal": 33.3,
+    "levelled": null,
+    "auc": null,
+    "favourite": "medium 100%",
+    "answers": {
+     "medium": 16
+    },
+    "perClass": {
+     "medium": 100,
+     "low": 0,
+     "high": 0
+    }
+   },
+   "hesitation@30s": {
+    "n": 20,
+    "failed": 0,
+    "chance": 50,
+    "acc": 80,
+    "bal": 50,
+    "levelled": null,
+    "auc": null,
+    "favourite": "fluent 100%",
+    "answers": {
+     "fluent": 20
+    },
+    "perClass": {
+     "fluent": 100,
+     "hesitant": 0
+    }
+   }
+  },
+  "lengths-short": {
+   "energy@5s": {
+    "n": 16,
+    "failed": 0,
+    "chance": 33.3,
+    "acc": 37.5,
+    "bal": 37.5,
+    "levelled": 37.5,
+    "auc": 0.49,
+    "favourite": "high 50%",
+    "answers": {
+     "high": 8,
+     "low": 4,
+     "medium": 4
+    },
+    "perClass": {
+     "medium": 37.5,
+     "low": 25,
+     "high": 50
+    },
+    "ms": 248,
+    "timesRealTime": 16.5,
+    "secPerMinute": 3.6
+   },
+   "hesitation@5s": {
+    "n": 20,
+    "failed": 0,
+    "chance": 50,
+    "acc": 70,
+    "bal": 62.5,
+    "levelled": 75,
+    "auc": 0.76,
+    "favourite": "fluent 70%",
+    "answers": {
+     "fluent": 14,
+     "hesitant": 6
+    },
+    "perClass": {
+     "fluent": 75,
+     "hesitant": 50
+    },
+    "ms": 252,
+    "timesRealTime": 17,
+    "secPerMinute": 3.5
+   },
+   "energy@10s": {
+    "n": 16,
+    "failed": 0,
+    "chance": 33.3,
+    "acc": 31.3,
+    "bal": 25,
+    "levelled": 20.8,
+    "auc": 0.48,
+    "favourite": "medium 62.5%",
+    "answers": {
+     "high": 5,
+     "medium": 10,
+     "low": 1
+    },
+    "perClass": {
+     "medium": 50,
+     "low": 0,
+     "high": 25
+    },
+    "ms": 318,
+    "timesRealTime": 21,
+    "secPerMinute": 2.9
+   },
+   "hesitation@10s": {
+    "n": 20,
+    "failed": 0,
+    "chance": 50,
+    "acc": 75,
+    "bal": 65.6,
+    "levelled": 68.8,
+    "auc": 0.7,
+    "favourite": "fluent 75%",
+    "answers": {
+     "fluent": 15,
+     "hesitant": 5
+    },
+    "perClass": {
+     "fluent": 81.3,
+     "hesitant": 50
+    },
+    "ms": 319,
+    "timesRealTime": 21.3,
+    "secPerMinute": 2.8
+   },
+   "energy@30s": {
+    "n": 16,
+    "failed": 0,
+    "chance": 33.3,
+    "acc": 37.5,
+    "bal": 41.7,
+    "levelled": 25,
+    "auc": 0.48,
+    "favourite": "high 81.3%",
+    "answers": {
+     "high": 13,
+     "medium": 3
+    },
+    "perClass": {
+     "medium": 25,
+     "low": 0,
+     "high": 100
+    },
+    "ms": 766,
+    "timesRealTime": 32.9,
+    "secPerMinute": 1.8
+   },
+   "hesitation@30s": {
+    "n": 20,
+    "failed": 0,
+    "chance": 50,
+    "acc": 50,
+    "bal": 50,
+    "levelled": 50,
+    "auc": 0.56,
+    "favourite": "fluent 50%",
+    "answers": {
+     "fluent": 10,
+     "hesitant": 10
+    },
+    "perClass": {
+     "fluent": 50,
+     "hesitant": 50
+    },
+    "ms": 764,
+    "timesRealTime": 32.9,
+    "secPerMinute": 1.8
+   }
+  }
+ },
+ "learned": {
+  "energy": {
+   "n": 24,
+   "chance": 33.3,
+   "numbers": 100
+  },
+  "loudness": {
+   "n": 24,
+   "chance": 33.3,
+   "numbers": 100
+  },
+  "pace": {
+   "n": 24,
+   "chance": 33.3,
+   "numbers": 54.2
+  },
+  "intonation": {
+   "n": 24,
+   "chance": 50,
+   "numbers": 100
+  },
+  "hesitation": {
+   "n": 24,
+   "chance": 50,
+   "numbers": 100
+  },
+  "start": {
+   "n": 24,
+   "chance": 50,
+   "numbers": 87.5
+  },
+  "end": {
+   "n": 24,
+   "chance": 33.3,
+   "numbers": 95.8
+  },
+  "background": {
+   "n": 32,
+   "chance": 25,
+   "numbers": 87.5
+  },
+  "speakers": {
+   "n": 16,
+   "chance": 50,
+   "numbers": 62.5
+  },
+  "conflict": {
+   "n": 16,
+   "chance": 50,
+   "numbers": 100
+  },
+  "whisper": {
+   "n": 12,
+   "chance": 50,
+   "numbers": 100
+  },
+  "stress": {
+   "n": 23,
+   "chance": 25,
+   "numbers": 38.3
+  },
+  "sound": {
+   "n": 30,
+   "chance": 20,
+   "numbers": 96.7
+  },
+  "language": {
+   "n": 16,
+   "chance": 50,
+   "numbers": 68.8
+  },
+  "pace-he": {
+   "n": 12,
+   "chance": 33.3,
+   "numbers": 41.7
+  },
+  "applause5": {
+   "n": 12,
+   "chance": 50,
+   "numbers": 100
+  },
+  "applause10": {
+   "n": 12,
+   "chance": 50,
+   "numbers": 100
+  },
+  "applause30": {
+   "n": 12,
+   "chance": 50,
+   "numbers": 100
+  },
+  "emotion": {
+   "n": 60,
+   "chance": 16.7,
+   "numbers": 33.3
+  },
+  "arousal": {
+   "n": 40,
+   "chance": 50,
+   "numbers": 77.5
+  },
+  "event": {
+   "n": 60,
+   "chance": 8.3,
+   "numbers": 38.3
+  }
+ },
+ "scores": {
+  "lengths": {
+   "given": {
+    "4": 30,
+    "5": 30
+   },
+   "average": {
+    "spoken@5s: plain": 4,
+    "spoken@5s: hesitant": 4,
+    "spoken@5s: low": 4,
+    "spoken@5s: high": 4.25,
+    "spoken@10s: plain": 4.5,
+    "spoken@10s: hesitant": 4,
+    "spoken@10s: low": 4.5,
+    "spoken@10s: high": 4.75,
+    "spoken@30s: plain": 5,
+    "spoken@30s: hesitant": 5,
+    "spoken@30s: low": 5,
+    "spoken@30s: high": 5
+   },
+   "notes": {
+    "clear": 57,
+    "warm": 35,
+    "narrative": 12,
+    "descriptive": 4,
+    "informative": 4,
+    "emotional": 3,
+    "repetition": 3,
+    "direct": 2,
+    "confident": 1,
+    "steady": 1,
+    "flat": 1,
+    "intimate": 1
+   }
+  }
+ }
+}

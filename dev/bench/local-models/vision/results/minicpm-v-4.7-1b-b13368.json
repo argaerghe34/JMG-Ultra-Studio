@@ -1,0 +1,209 @@
+{
+ "label": "minicpm-v-4.7-1b-b13368",
+ "date": "2026-12-22T15:55:01.004Z",
+ "computer": {
+  "cpu": "Apple M4 Pro",
+  "cores": 14,
+  "memoryGB": 24,
+  "platform": "darwin 27.3.0 arm64"
+ },
+ "model": "MiniCPM-V-4_7-1B-Q4_K_M.gguf",
+ "modelMB": 672,
+ "mmproj": "mmproj-model-f16.gguf",
+ "mmprojMB": 1110,
+ "flags": "",
+ "sampling": "{\"temperature\":0.7,\"top_p\":0.95,\"repeat_penalty\":1.03}",
+ "runs": 8,
+ "clips": [
+  "C007_reveal_pullback",
+  "C010_mixed",
+  "I001_interview",
+  "J001_spoken_interview",
+  "P1003525",
+  "S04_walkthrough",
+  "S06_face_interview",
+  "S07_face_walkthrough",
+  "S10_tilt_up"
+ ],
+ "starts": [
+  {
+   "flags": "8192|",
+   "loadMs": 2338,
+   "firstAskMs": 1524,
+   "firstAskPromptMs": 1084,
+   "load1": 24.7,
+   "peakRssMB": 2453,
+   "footprintMB": 4058,
+   "load1End": 31.3
+  }
+ ],
+ "cases": [
+  {
+   "id": "base",
+   "suite": "base",
+   "change": {
+    "width": 512,
+    "stills": 4,
+    "answer": "app",
+    "oneLine": false,
+    "ctx": 8192,
+    "parallel": 1,
+    "flags": ""
+   },
+   "asks": 8,
+   "failed": 0,
+   "secPerStill": 0.854,
+   "secPerStillMean": 0.805,
+   "secPerAsk": 3.42,
+   "minutesPerHour": 5.12,
+   "encodeMsPerStill": 145,
+   "promptMs": 747,
+   "answerMs": 2641,
+   "promptTokensNew": 355,
+   "promptTokensCached": 462,
+   "cachedRange": [
+    462,
+    462
+   ],
+   "answerTokens": 406,
+   "promptTps": 477,
+   "answerTps": 154.9,
+   "badJson": 0,
+   "cutOff": 0
+  },
+  {
+   "id": "stills-1",
+   "suite": "stills",
+   "change": {
+    "width": 512,
+    "stills": 1,
+    "answer": "app",
+    "oneLine": false,
+    "ctx": 8192,
+    "parallel": 1,
+    "flags": ""
+   },
+   "asks": 8,
+   "failed": 0,
+   "secPerStill": 0.963,
+   "secPerStillMean": 0.892,
+   "secPerAsk": 0.96,
+   "minutesPerHour": 5.78,
+   "encodeMsPerStill": 137,
+   "promptMs": 211,
+   "answerMs": 748,
+   "promptTokensNew": 115,
+   "promptTokensCached": 462,
+   "cachedRange": [
+    462,
+    462
+   ],
+   "answerTokens": 119,
+   "promptTps": 549,
+   "answerTps": 156,
+   "badJson": 0,
+   "cutOff": 0
+  },
+  {
+   "id": "answer-short-one-line",
+   "suite": "answer",
+   "change": {
+    "width": 512,
+    "stills": 4,
+    "answer": "short",
+    "oneLine": true,
+    "ctx": 8192,
+    "parallel": 1,
+    "flags": ""
+   },
+   "asks": 8,
+   "failed": 0,
+   "secPerStill": 0.373,
+   "secPerStillMean": 0.39,
+   "secPerAsk": 1.49,
+   "minutesPerHour": 2.24,
+   "encodeMsPerStill": 147,
+   "promptMs": 740,
+   "answerMs": 712,
+   "promptTokensNew": 355,
+   "promptTokensCached": 298,
+   "cachedRange": [
+    298,
+    298
+   ],
+   "answerTokens": 111,
+   "promptTps": 479,
+   "answerTps": 152.8,
+   "badJson": 0,
+   "cutOff": 0
+  },
+  {
+   "id": "answer-text",
+   "suite": "answer",
+   "change": {
+    "width": 512,
+    "stills": 4,
+    "answer": "text",
+    "oneLine": false,
+    "ctx": 8192,
+    "parallel": 1,
+    "flags": ""
+   },
+   "asks": 8,
+   "failed": 0,
+   "secPerStill": 0.266,
+   "secPerStillMean": 0.26,
+   "secPerAsk": 1.06,
+   "minutesPerHour": 1.59,
+   "encodeMsPerStill": 145,
+   "promptMs": 746,
+   "answerMs": 266,
+   "promptTokensNew": 355,
+   "promptTokensCached": 83,
+   "cachedRange": [
+    83,
+    83
+   ],
+   "answerTokens": 38,
+   "promptTps": 474,
+   "answerTps": 151.9,
+   "badJson": 0,
+   "cutOff": 0
+  },
+  {
+   "id": "selects-3",
+   "suite": "selects",
+   "change": {
+    "width": 640,
+    "stills": 3,
+    "answer": "app",
+    "oneLine": false,
+    "ctx": 8192,
+    "parallel": 1,
+    "flags": ""
+   },
+   "asks": 8,
+   "failed": 0,
+   "secPerStill": 0.731,
+   "secPerStillMean": 0.736,
+   "secPerAsk": 2.19,
+   "minutesPerHour": 4.39,
+   "encodeMsPerStill": 455,
+   "promptMs": 1611,
+   "answerMs": 602,
+   "promptTokensNew": 674,
+   "promptTokensCached": 381,
+   "cachedRange": [
+    381,
+    381
+   ],
+   "answerTokens": 64,
+   "promptTps": 417,
+   "answerTps": 112,
+   "badJson": 0,
+   "cutOff": 0
+  }
+ ],
+ "video": [],
+ "helper": "version: 1.2.0-dev (build 13368, commit 7b923e60a)"
+}

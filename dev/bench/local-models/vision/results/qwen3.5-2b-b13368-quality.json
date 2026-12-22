@@ -1,0 +1,118 @@
+{
+ "label": "qwen3.5-2b-b13368",
+ "date": "2026-12-22T15:42:11.556Z",
+ "model": "Qwen3.5-2B-Q4_K_M.gguf",
+ "flags": "",
+ "sampling": "{\"temperature\":0.7,\"top_p\":0.8,\"top_k\":20,\"min_p\":0,\"presence_penalty\":1.5}",
+ "thinking": false,
+ "width": 512,
+ "describe": [
+  {
+   "id": "app",
+   "photos": 40,
+   "named": 85,
+   "of": 88,
+   "percent": 96.6,
+   "allNamed": 37,
+   "secPerPhoto": 1.54,
+   "promptTokensNew": 235,
+   "answerTokens": 124,
+   "badJson": 0,
+   "empty": 0,
+   "failed": 0,
+   "missed": [
+    "139: tv|television|screen",
+    "802: stove|oven|cooker",
+    "1993: window"
+   ]
+  },
+  {
+   "id": "short-one-line",
+   "photos": 40,
+   "named": 87,
+   "of": 88,
+   "percent": 98.9,
+   "allNamed": 39,
+   "secPerPhoto": 0.86,
+   "promptTokensNew": 235,
+   "answerTokens": 46.5,
+   "badJson": 0,
+   "empty": 0,
+   "failed": 0,
+   "missed": [
+    "1490: water|sea|ocean|lake"
+   ]
+  },
+  {
+   "id": "text",
+   "photos": 40,
+   "named": 84,
+   "of": 88,
+   "percent": 95.5,
+   "allNamed": 36,
+   "secPerPhoto": 0.77,
+   "promptTokensNew": 235,
+   "answerTokens": 47,
+   "badJson": 0,
+   "empty": 0,
+   "failed": 0,
+   "missed": [
+    "802: stove|oven|cooker",
+    "1490: man|person|paddler|surfer",
+    "1993: window",
+    "3255: mountain"
+   ]
+  }
+ ],
+ "usable": {
+  "secPerFrame": 1.01,
+  "kinds": [
+   {
+    "kind": "good",
+    "frames": 8,
+    "yes": 6,
+    "maybe": 0,
+    "no": 2,
+    "meanScore": 3.4,
+    "rightReason": null
+   },
+   {
+    "kind": "blurred",
+    "frames": 8,
+    "yes": 0,
+    "maybe": 4,
+    "no": 4,
+    "meanScore": 1.3,
+    "rightReason": 8
+   },
+   {
+    "kind": "dark",
+    "frames": 8,
+    "yes": 2,
+    "maybe": 2,
+    "no": 4,
+    "meanScore": 1.1,
+    "rightReason": 8
+   },
+   {
+    "kind": "blown out",
+    "frames": 8,
+    "yes": 1,
+    "maybe": 5,
+    "no": 2,
+    "meanScore": 2.1,
+    "rightReason": 7
+   },
+   {
+    "kind": "shake",
+    "frames": 8,
+    "yes": 0,
+    "maybe": 3,
+    "no": 5,
+    "meanScore": 1.3,
+    "rightReason": 8
+   }
+  ]
+ },
+ "footprintMB": 6868
+}

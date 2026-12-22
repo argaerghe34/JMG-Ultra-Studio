@@ -1,0 +1,105 @@
+{
+ "label": "d1-omni-2b-b13604",
+ "date": "2026-12-22T13:34:15.913Z",
+ "model": "d1-Omni-2B-Q4_0.gguf",
+ "width": 512,
+ "runs": [
+  {
+   "id": "one-question",
+   "pictures": 40,
+   "msPerPicture": 194,
+   "tokens": 222,
+   "people": {
+    "yesRight": 19,
+    "yesOf": 19,
+    "noRight": 17,
+    "noOf": 17,
+    "wrong": []
+   }
+  },
+  {
+   "id": "five-questions",
+   "pictures": 40,
+   "msPerPicture": 292,
+   "tokens": 394,
+   "people": {
+    "yesRight": 19,
+    "yesOf": 19,
+    "noRight": 17,
+    "noOf": 17,
+    "wrong": []
+   },
+   "indoors": {
+    "yesRight": 11,
+    "yesOf": 11,
+    "noRight": 20,
+    "noOf": 21,
+    "wrong": [
+     "2299"
+    ]
+   }
+  },
+  {
+   "id": "usable-five-questions",
+   "pictures": 40,
+   "msPerPicture": 378.5,
+   "tokens": 501,
+   "kinds": [
+    {
+     "kind": "good",
+     "frames": 8,
+     "saysBlurred": 1,
+     "saysDark": 0,
+     "saysBright": 0,
+     "saysShake": 1,
+     "meanUsable0to4": 2.75
+    },
+    {
+     "kind": "blurred",
+     "frames": 8,
+     "saysBlurred": 8,
+     "saysDark": 0,
+     "saysBright": 0,
+     "saysShake": 4,
+     "meanUsable0to4": 0.75
+    },
+    {
+     "kind": "dark",
+     "frames": 8,
+     "saysBlurred": 7,
+     "saysDark": 8,
+     "saysBright": 0,
+     "saysShake": 0,
+     "meanUsable0to4": 1
+    },
+    {
+     "kind": "bright",
+     "frames": 8,
+     "saysBlurred": 8,
+     "saysDark": 0,
+     "saysBright": 8,
+     "saysShake": 4,
+     "meanUsable0to4": 1
+    },
+    {
+     "kind": "shake",
+     "frames": 8,
+     "saysBlurred": 8,
+     "saysDark": 0,
+     "saysBright": 0,
+     "saysShake": 8,
+     "meanUsable0to4": 0.63
+    }
+   ]
+  }
+ ],
+ "loadMs": 6855,
+ "extra": {
+  "number": "answered, 185.5 ms",
+  "several choices": "answered, 206 ms",
+  "box": "answered, 207 ms"
+ },
+ "footprintMB": 788,
+ "peakRssMB": 1658,
+ "note": "Photo 1761 was first marked “no people” by mistake; at full size there is a small crowd in one corner. Counts corrected by hand."
+}

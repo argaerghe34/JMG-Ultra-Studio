@@ -1,0 +1,27 @@
+{
+ "label": "embeddinggemma-2-b13368",
+ "date": "2026-12-22T14:28:08.596Z",
+ "model": "embeddinggemma-2-Q8_0.gguf",
+ "width": 512,
+ "loadMs": 1099,
+ "dimensions": 768,
+ "msPerPicture": 82.5,
+ "english": {
+  "searches": 40,
+  "first": 40,
+  "topThree": 40,
+  "msPerSearch": 6,
+  "notFirst": []
+ },
+ "other-languages": {
+  "searches": 6,
+  "first": 5,
+  "topThree": 6,
+  "msPerSearch": 6.5,
+  "notFirst": [
+   "des randonneurs dans la neige (2)"
+  ]
+ },
+ "footprintMB": 898,
+ "peakRssMB": 1202
+}
