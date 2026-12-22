@@ -25,6 +25,7 @@ function world({ chosen = true, stillOf = () => 'bus', soundOf = null, ask = nul
   US.settings.set('understand.findModel', chosen ? 'finder' : '');
   const keep = Object.assign({}, F.routes), keepStart = M.start, calls = { start: 0, stills: 0, sounds: 0, questions: [] };
   M.start = async () => { calls.start++; return 'http://127.0.0.1:1'; };
+  F.routes.prove = async () => {};
   F.routes.grab = async (item, times) => ({ stills: times.map(t => ({ t, data: 'still:' + stillOf(item, t) })) });
   F.routes.sound = async item => { if (!soundOf) throw new Error('Output file does not contain any stream'); const sr = 1000, a = new Float32Array(sr * item.duration); for (let i = 0; i < a.length; i++) a[i] = soundOf(item, i / sr) === 'silence' ? 0 : THINGS.indexOf(soundOf(item, i / sr)) * 0.1 + 0.1; return { data: a, sr, duration: item.duration }; };
   F.routes.embed = async (url, input) => {
@@ -110,6 +111,17 @@ test('building: per media file, in slices that carry on, once; again when the fi
     M.setJob('find', ''); const before = W.calls.start; assert.ok(!F.on() && !F.needs(item.path) && !(await F.slice([item], () => true)) && (await F.build(item)).did === 0); assert.strictEqual(W.calls.start, before);
     assert.strictEqual((await F.search('bus', { paths: [item.path] })).state, 'off');
   } finally { W.undo(); }
+});
+
+test('before its first clip here the model must tell a red picture from a green one – else it isn’t used', async () => {
+  const W = world({}), item = { path: tmp('A.mp4'), name: 'A.mp4', duration: 10 }, embed = F.routes.embed; let sees = false, n = 0;
+  try {
+    F.routes.prove = P.prove; US.settings.set('understand.findProved', '');
+    const pics = []; F.routes.embed = async (url, input) => { n++; if (typeof input === 'string') return P.tidy(row(/red/.test(input) ? 'bus' : 'sea')); const u = input.content[0].image_url && input.content[0].image_url.url; if (!/still:/.test(u)) { if (!pics.includes(u)) pics.push(u); return P.tidy(row(sees && pics.indexOf(u) === 1 ? 'sea' : 'bus')); } return embed(url, input); };
+    await assert.rejects(() => F.build(item), e => /doesn’t work properly on this computer/.test(e.title)); assert.ok(F.needs(item.path));
+    sees = true; await F.build(item); assert.ok(!F.needs(item.path)); n = 0;
+    await F.build({ path: tmp('B.mp4'), name: 'B.mp4', duration: 10 }); assert.strictEqual(n, 5, 'asked once, not for every clip');
+  } finally { US.settings.set('understand.findProved', ''); W.undo(); }
 });
 
 test('a clip that can’t be read here: noted, not tried over and over; Overnight prep tries it once more; Stop and a failure keep what is done', async () => {
@@ -208,4 +220,13 @@ test('Selects and Ask’s footage search add what looks alike under the word mat
     assert.deepStrictEqual([r.state, r.rows.map(x => x.item.name), r.like.has(rows[1]), r.like.has(rows[0])], ['found', ['B.mp4', 'A.mp4'], true, false]);
     M.setJob('find', ''); const w = await US.footage.findSmart(rows, 'bus'); assert.deepStrictEqual([w.state, w.rows.length], ['off', 1]);
   } finally { S.state.clips = keep; W.undo(); }
+});
+
+test('the Selects search box in jsdom: words at once, look-alikes added under them, what is typed meanwhile stays, “nothing close” is said', () => {
+  const r = require('child_process').spawnSync(process.execPath, [path.join(__dirname, 'find-ui.js')], { encoding: 'utf8', timeout: 120000 });
+  let o; try { o = JSON.parse((r.stdout || '').trim().split('\n').pop()); } catch (e) { throw new Error('find-ui.js gave no result:\n' + (r.stdout || '').slice(-1500) + (r.stderr || '').slice(-1500)); }
+  assert.deepStrictEqual(o.errors, []);
+  assert.deepStrictEqual([o.atOnce.length, /^A\.mp4/.test(o.atOnce[0]), o.waiting, o.asked], [1, true, true, [['bus', ['/f/A.mp4', '/f/B.mp4']]]]);
+  assert.deepStrictEqual([o.added.length, /^B\.mp4 · 0:20/.test(o.added[1]), o.pill, o.typed, o.stillWaiting], [2, true, ['Looks like it'], 'something else', false], JSON.stringify(o.added));
+  assert.deepStrictEqual([o.noWords, o.nothing, o.onlyLike.titles.length, o.onlyLike.empty], [[], true, 1, false]);
 });

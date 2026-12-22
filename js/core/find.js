@@ -22,11 +22,12 @@
   const HEAR_LEN = 5;      // seconds of sound in one piece
   const PREFIX = 'task: search result | query: ';   // the model's own way of marking a question; pictures and sound get none
   /* How alike a question and a moment must be to count: anything less is “nothing close”. Measured 22 Dec 2026 with
-     EmbeddingGemma 2 (Q8, 256 numbers, 8 bits) on 40 photos and 80 short sounds. Pictures, English: the right photo
-     scored 0.727 or more, the best photo for 40 things that weren't there 0.707 or less. Hebrew scores lower: 35 of 37
-     best photos were at 0.69 or more, and 16 things that weren't there at 0.688 or less. Sound is told apart much less
-     well (a cat finds the dog), so its limit is strict and some real ones are missed. */
-  const LIMIT = { see: { latin: 0.715, other: 0.69 }, hear: { latin: 0.75, other: 0.72 } };
+     EmbeddingGemma 2 (Q8, 256 numbers, 8 bits) on 40 photos and 80 short sounds. Pictures, English, long and one-word
+     searches: 66 of 67 best photos score 0.70 or more, and of 70 things that weren't there only one does (“a lion” finds
+     the bear). Hebrew scores lower: at 0.685 51 of 57 are found and 2 of 36 wrongly. Plain black, grey and white
+     pictures stay under both. Sound is told apart much less well (a cat finds the dog), so its limit is strict and some
+     real ones are missed. Not tried on hours of real footage: more stills mean more chance likenesses. */
+  const LIMIT = { see: { latin: 0.7, other: 0.685 }, hear: { latin: 0.75, other: 0.72 } };
   const BATCH = 8;         // stills or pieces of sound asked for in one go: the most another request has to wait for
 
   /* =================== pure pieces =================== */
@@ -140,8 +141,20 @@
   const asText = q => PREFIX + q;
   const asPicture = b64 => ({ content: [{ type: 'image_url', image_url: { url: 'data:image/jpeg;base64,' + b64 } }] });
   const asSound = wav => ({ content: [{ type: 'input_audio', input_audio: { data: wav.toString('base64'), format: 'wav' } }] });
+  /* On some computers this kind of model gives wrong numbers without an error (its makers warn of it). So before its first
+     clip here it is shown a plain red and a plain green picture, and must tell which is which. Once per model and helper.
+     (Measured on the Mac: 0.80 against 0.68, and 0.78 against 0.70.) */
+  const RED = '/9j/4AAQSkZJRgABAgAAAQABAAD//gAPTGF2YzYzLjEuMTAyAP/bAEMACBAQExATFhYWFhYWGhgaGxsbGhoaGhsbGx0dHSIiIh0dHRsbHR0gICIiJSYlIyMiIyYmKCgoMDAuLjg4OkVFU//EAE0AAQEAAAAAAAAAAAAAAAAAAAAGAQEBAQAAAAAAAAAAAAAAAAAABgcQAQAAAAAAAAAAAAAAAAAAAAARAQAAAAAAAAAAAAAAAAAAAAD/wAARCABAAEADASIAAhEAAxEA/9oADAMBAAIRAxEAPwCLASbfwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAH/2Q==';
+  const GREEN = '/9j/4AAQSkZJRgABAgAAAQABAAD//gAPTGF2YzYzLjEuMTAyAP/bAEMACBAQExATFhYWFhYWGhgaGxsbGhoaGhsbGx0dHSIiIh0dHRsbHR0gICIiJSYlIyMiIyYmKCgoMDAuLjg4OkVFU//EAEwAAQEAAAAAAAAAAAAAAAAAAAAGAQEBAAAAAAAAAAAAAAAAAAAABhABAAAAAAAAAAAAAAAAAAAAABEBAAAAAAAAAAAAAAAAAAAAAP/AABEIAEAAQAMBIgACEQADEQD/2gAMAwEAAhEDEQA/AIsBKIkAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB//Z';
+  async function prove(url, m) {
+    const key = idOf(m) + '|' + US.models.runtime.info().version; if (US.settings.get('understand.findProved', '') === key) return;
+    const at = async x => routes.embed(url, x), dot = (a, b) => a.reduce((s, x, i) => s + x * b[i], 0);
+    const red = await at(asPicture(RED)), green = await at(asPicture(GREEN)), r = await at(asText('a plain red picture')), g = await at(asText('a plain green picture'));
+    if (!(dot(red, r) > dot(red, g) + 0.02 && dot(green, g) > dot(green, r) + 0.02)) throw new US.UserError('AI_FAILED', { title: `${m.name} doesn’t work properly on this computer, so it isn’t used.`, action: 'Search by words still works. Settings › Vision & listening models › Finding shots: choose “Words only”.', detail: `red ${dot(red, r).toFixed(3)}/${dot(red, g).toFixed(3)}, green ${dot(green, g).toFixed(3)}/${dot(green, r).toFixed(3)}` });
+    US.settings.set('understand.findProved', key);
+  }
   // tests put a stand-in here
-  const routes = { embed: (url, input) => post(url, input), grab: (item, times) => US.understand.routes.grab(item, times), sound: (item, o) => US.understand.routes.sound(item, o) };
+  const routes = { prove, embed: (url, input) => post(url, input), grab: (item, times) => US.understand.routes.grab(item, times), sound: (item, o) => US.understand.routes.sound(item, o) };
   /** A line in “What was sent to AI” (it says: on this computer). */
   async function logged(m, feature, what, fn) {
     const log = US.ai && US.ai.sent, e = log ? log.begin({ provider: 'local', model: m.id, feature, req: { user: what }, est: { usd: 0, inputTokens: 0 } }) : null;
@@ -198,7 +211,7 @@
     const rowsOf = set => { const a = []; for (let i = 0; set && i < set.n; i++) a.push(set.q.subarray(i * DIM, (i + 1) * DIM)); return a; };
     const see = rec.see.q ? rowsOf(x.see) : [], hear = rec.hear.q ? rowsOf(x.hear) : [];
     const store = () => { rec.see.q = pack(see); rec.hear.q = pack(hear); rec.at = Date.now(); keep(item.path, key, rec); try { US.cache.set('find', key, rec); } catch (e) { /* disk full: kept in memory */ } };
-    const embed = inputs => US.models.use(m.id, { job }, async url => { const a = []; for (const i of inputs) { if (job && job.check) job.check(); a.push(toBytes(await routes.embed(url, i))); } return a; });
+    const embed = inputs => US.models.use(m.id, { job }, async url => { await routes.prove(url, m); const a = []; for (const i of inputs) { if (job && job.check) job.check(); a.push(toBytes(await routes.embed(url, i))); } return a; });
     const say = (what, t) => job && job.set && job.set({ who: 'computer', msg: `${what} ${item.name} so its shots can be found · ${US.fmtDur(t)}` });
     try {
       await logged(m, 'Finding shots', `Stills and sound of ${item.name || 'a clip'}, turned into numbers on this computer`, async () => {
@@ -318,6 +331,6 @@
     on: () => !!on(), model: on, needs, build, backlog, slice, buildAll, note, search, knows, join, routes,
     /** Forget what's in memory (tests; another project). The files stay. */
     reset() { mem.clear(); asked = null; askedFor = ''; dropSound(); },
-    _pure: { VERSION, FULL, DIM, LIMIT, KEEP_Q, seeTimes, hearStarts, tidy, toBytes, pack, unpack, compare, limitFor, moments, byPlace, join, keyOf, post, read }
+    _pure: { VERSION, FULL, DIM, LIMIT, KEEP_Q, seeTimes, hearStarts, tidy, toBytes, pack, unpack, compare, limitFor, moments, byPlace, join, keyOf, post, read, prove }
   };
 })();
