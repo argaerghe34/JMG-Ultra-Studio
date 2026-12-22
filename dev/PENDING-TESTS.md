@@ -185,3 +185,12 @@ running; a small watcher now stops it (gone 2 s after, checked in Resolve again)
 - **Windows:** the same by hand with Task Manager (the watcher is a hidden PowerShell there: no window may show, and
   `llama-server.exe` must go when the editor is quit in the middle of an answer); Download a model from nothing (the helper is now unpacked in
   `helper-<version>.new\out` and tried with `--version` before it is used).
+
+## Not in a version yet – finding shots by meaning (js/core/find.js)
+Tested on the Mac on 22 Dec 2026 with the real model and helper b12359 outside the editors, and with unit and jsdom tests.
+Still to do, in the test project, with EmbeddingGemma 2 downloaded and chosen (Settings › Vision & listening models › Finding shots):
+- Premiere and Resolve, Mac: leave the panel quiet until the status line stops saying “works for … of … clips”; then in Ask
+  “find moments that look like a face” and the Selects search box: word matches at once, “Looks like it” rows under them;
+  something that isn’t there: “Nothing close”. Playback stays smooth while it works.
+- Windows: the same; note the seconds per still (`US.settings.get('understand.findSpeed')`) and that it isn’t refused with “doesn’t work properly on this computer”.
+- Hours of real footage: how often it shows something that isn’t like the words (the limits in find.js come from 40 photos).
