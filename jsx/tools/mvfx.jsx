@@ -370,14 +370,16 @@
                 if (L) ti = L.ti;
                 if (!sc || !pos) throw new Error('no Motion');
                 var base = L ? U.punchLayerPos(L, 0, 0) : pos.getValue(), bx = base[0], by = base[1], ux = L ? U.punchLayerPos(L, 1, 1)[0] - bx : 1, uy = L ? U.punchLayerPos(L, 1, 1)[1] - by : 1;
-                if (sc.isTimeVarying()) { var ks = sc.getKeys() || []; for (var r = 0; r < ks.length; r++) sc.removeKey(ks[r]); }
+                var scs = L ? L.scales : [sc], w;   // the layer's height and width together, or the picture stretches
+                for (w = 0; w < scs.length; w++) if (scs[w].isTimeVarying()) { var ks = scs[w].getKeys() || []; for (var r = 0; r < ks.length; r++) scs[w].removeKey(ks[r]); }
                 if (pos.isTimeVarying()) { var kp = pos.getKeys() || []; for (var r2 = 0; r2 < kp.length; r2++) pos.removeKey(kp[r2]); }
-                sc.setTimeVarying(true); pos.setTimeVarying(true);
+                for (w = 0; w < scs.length; w++) scs[w].setTimeVarying(true);
+                pos.setTimeVarying(true);
                 for (var k = 0; k < a.keys.length; k++) {
                     var key = a.keys[k], t = mediaTime(ti, ti.start.seconds + key.at);
-                    sc.addKey(t); sc.setValueAtKey(t, Number(key.scale), true);
+                    for (w = 0; w < scs.length; w++) { scs[w].addKey(t); scs[w].setValueAtKey(t, Number(key.scale), true); }
                     pos.addKey(t); pos.setValueAtKey(t, [bx + Number(key.x || 0) * ux, by + Number(key.y || 0) * uy], true);   // Position is already a fraction of the frame
-                    if (a.ease) { try { sc.setInterpolationTypeAtKey(t, 5, true); pos.setInterpolationTypeAtKey(t, 5, true); } catch (e1) { } }
+                    if (a.ease) { try { for (w = 0; w < scs.length; w++) scs[w].setInterpolationTypeAtKey(t, 5, true); pos.setInterpolationTypeAtKey(t, 5, true); } catch (e1) { } }
                 }
                 out.done++;
             } catch (e) { out.skipped.push({ start: g.start, why: String(e.message || e) }); }

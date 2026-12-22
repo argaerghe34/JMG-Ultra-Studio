@@ -111,7 +111,7 @@ const mv = await M.apply(P.byId('panleft'), null, { scope: 'selection' }, job);
 notes.push('pan left: ' + mv.summary + ` (selected before: ${sel.length})`);
 T.assert(mv.result.done >= 1, 'the pan went on a clip: ' + mv.summary);
 if (!sel.length) T.assert(/under the playhead/.test(mv.summary), 'and it says it used the clip under the playhead: ' + mv.summary);
-const pos = JSON.parse(await prop(0, 0, 'Motion', 'Position', 'var ks=pr.getKeys()||[], o=[]; for (var j=0;j<ks.length;j++) o.push(pr.getValueAtKey(ks[j])); return JSON.stringify(o);') || '[]');
+const pos = JSON.parse(await prop(0, 0, 'Transform', 'Position', 'var ks=pr.getKeys()||[], o=[]; for (var j=0;j<ks.length;j++) o.push(pr.getValueAtKey(ks[j])); return JSON.stringify(o);') || '[]');
 notes.push('pan keys (fractions of the frame): ' + JSON.stringify(pos));
 if (pos.length) T.assert(pos.every(k => k[0] > 0.3 && k[0] < 0.7 && Math.abs(k[1] - 0.5) < 0.1), 'the pan stays in the picture: ' + JSON.stringify(pos));
 return notes;

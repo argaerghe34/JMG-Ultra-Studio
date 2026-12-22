@@ -1,3 +1,9 @@
+## What's new in 1.3.48.2
+
+**Punch-ins and slow zooms no longer stretch the picture in Premiere.** Since 1.3.48 they go on a Transform effect, which Premiere adds with separate Scale Height and Scale Width; only the height was being set. Both now move together, for Punch in, Punch in every other, your own punch-in buttons, Slow zoom in / out, Back to 100%, the mVFX camera moves (Push in, Pans, Tilts, Punch) and Silence Cut's punch-ins.
+
+**To put right a clip that is already stretched:** select it and press the same effect again, or Back to 100%. The Transform already on the clip is corrected; no second one is added. Resolve was never affected.
+
 ## What's new in 1.3.48.1
 
 **Markers › Colour the selected clips works again in Premiere.** Pressing a colour said "Premiere’s Label menu is greyed out" every time: pressing the button put Premiere's focus on the panel, and Premiere only allows Edit › Label while a Timeline has focus. The panel now brings the sequence's Timeline forward first (Window › Timelines), then presses the label, so the selected clips take the colour, and Undo still takes it away. The same on Windows (not yet tried on a PC).

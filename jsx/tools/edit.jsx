@@ -176,9 +176,13 @@
      * camera moves go on it, on top of the clip's own Motion, so a Set to Frame Size, a Fit or a framing of your own is
      * kept (writing Motion › Scale put a fitted clip back to its own size). Reused on the next push, so pushes never pile up.
      */
-    var LAYER_NAME = /^Transform$/i, LAYER_MATCH = /ADBE Geometry2/i, LAYER_SCALE = /^Scale( Height)?$/i;
+    var LAYER_NAME = /^Transform$/i, LAYER_MATCH = /ADBE Geometry2/i, LAYER_SCALE = /^Scale( Height)?$/i, LAYER_WIDTH = /^Scale Width$/i;
     function layerOf(ti) { var c = null; for (var k = 0; k < ti.components.numItems; k++) { var x = ti.components[k]; if (LAYER_NAME.test(String(x.displayName)) || LAYER_MATCH.test(String(x.matchName))) c = x; } return c; }
-    /** -> {comp, ti, scale, pos, anchor} or null (add: false and none there, or this Premiere has no Transform effect). */
+    /**
+     * scales: Scale Height AND Scale Width – Premiere adds the effect with Uniform Scale off, so setting the height alone
+     * stretched the picture (1.3.48.1). Every change of scale goes on all of them.
+     */
+    /** -> {comp, ti, scale, scales, pos, anchor} or null (add: false and none there, or this Premiere has no Transform effect). */
     U.punchLayer = function (seq, kind, track, ti, add) {
         var c = layerOf(ti);
         if (!c && add) {
@@ -192,7 +196,8 @@
         if (!c) return null;
         var sc = property(c, LAYER_SCALE);
         if (!sc) return null;
-        return { comp: c, ti: ti, scale: sc, pos: property(c, /^Position$/), anchor: property(c, /^Anchor Point$/) };
+        var wide = property(c, LAYER_WIDTH);
+        return { comp: c, ti: ti, scale: sc, scales: wide ? [sc, wide] : [sc], pos: property(c, /^Position$/), anchor: property(c, /^Anchor Point$/) };
     };
     /** A move of x, y (fractions of the frame) as the layer's Position wants it: around its Anchor Point (the centre). */
     U.punchLayerPos = function (L, x, y) {
@@ -206,7 +211,7 @@
         if (p.layer && p.scale != null) {
             var back = Number(p.scale) === 100, L = U.punchLayer(seq, 'video', g.track, ti, !back);
             if (L) {
-                plain(L.scale); L.scale.setValue(Number(p.scale), true);
+                for (var s = 0; s < L.scales.length; s++) { plain(L.scales[s]); L.scales[s].setValue(Number(p.scale), true); }
                 if (L.pos) { plain(L.pos); L.pos.setValue(U.punchLayerPos(L, 0, 0), true); }
                 return 1;
             }
@@ -248,17 +253,20 @@
     function opacity(ti, p) { var o = property(component(ti, /^Opacity$/), /^Opacity$/); if (!o) throw U.err('HOST_SCRIPT', 'No Opacity'); o.setValue(Number(p.value), true); return 1; }
     /** A slow zoom across the clip (punch-in or out): Scale keyframed from → to – on the punch-in layer unless p.layer is false. */
     function zoom(seq, g, ti, p, log) {
-        var L = p.layer === false ? null : U.punchLayer(seq, 'video', g.track, ti, true), sc;
-        if (L) { ti = L.ti; sc = L.scale; plain(sc); if (L.pos) { plain(L.pos); L.pos.setValue(U.punchLayerPos(L, 0, 0), true); } }
-        else { if (p.layer !== false) log.push('no Transform effect: the zoom went on Motion'); sc = property(component(ti, /^Motion$/), /^Scale$/); }
-        if (!sc) throw U.err('HOST_SCRIPT', 'No Scale');
+        var L = p.layer === false ? null : U.punchLayer(seq, 'video', g.track, ti, true), scs = [];
+        if (L) { ti = L.ti; scs = L.scales; for (var i = 0; i < scs.length; i++) plain(scs[i]); if (L.pos) { plain(L.pos); L.pos.setValue(U.punchLayerPos(L, 0, 0), true); } }
+        else { if (p.layer !== false) log.push('no Transform effect: the zoom went on Motion'); var own = property(component(ti, /^Motion$/), /^Scale$/); if (own) scs = [own]; }
+        if (!scs.length) throw U.err('HOST_SCRIPT', 'No Scale');
         var from = Number(p.from != null ? p.from : 100), to = Number(p.to != null ? p.to : 110);
         var a0 = ti.start.seconds, a1 = ti.end.seconds;
         if (p.seconds > 0 && p.seconds < a1 - a0) { if (p.at === 'end') a0 = a1 - p.seconds; else a1 = a0 + p.seconds; }
-        sc.setTimeVarying(true);
         var k0 = mediaTime(ti, a0), k1 = mediaTime(ti, a1 - 1 / U.seqFps(seq));
-        sc.addKey(k0); sc.setValueAtKey(k0, from, true);
-        sc.addKey(k1); sc.setValueAtKey(k1, to, true);
+        for (var j = 0; j < scs.length; j++) {
+            var sc = scs[j];
+            sc.setTimeVarying(true);
+            sc.addKey(k0); sc.setValueAtKey(k0, from, true);
+            sc.addKey(k1); sc.setValueAtKey(k1, to, true);
+        }
         return 1;
     }
     function volume(ti, p) {

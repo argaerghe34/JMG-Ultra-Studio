@@ -105,15 +105,17 @@ T.assert(g.result.placed === 1 && g.result.moving && g.result.frames >= 100, 'gr
 const fr = await M.apply(P.byId('frzspot'), v(P.byId('frzspot')), { at: 3 }, job);
 T.assert(fs.existsSync(fr.result.path) && Math.abs(fr.result.start - 3) < 0.05 && Math.abs(fr.result.end - 6) < 0.1, 'the frame held for 3 s: ' + JSON.stringify(fr.result));
 notes.push('freeze: ' + fr.summary);
-// a camera move: keyframes, so Scale no longer reads as one value
+// a camera move: keyframes on the punch-in layer (a Transform effect), height and width alike; Motion is left alone
 const mv = await M.apply(P.byId('pushin'), null, { scope: 'all' }, job);
 T.assert(mv.result.done === 3, 'push in on 3 clips: ' + mv.summary);
 info = await read();
-T.assert(info.video[0].clips.every(c => c.scale == null), 'Scale is keyframed (not one value) on the clips: ' + info.video[0].clips.map(c => c.scale));
-const keys = await US.host.rawEval(`(function(){ var ss=app.project.sequences; for (var i=0;i<ss.numSequences;i++) if (ss[i].sequenceID==${JSON.stringify(seq.id)}) { var c=ss[i].videoTracks[0].clips[0]; for (var k=0;k<c.components.numItems;k++) if (c.components[k].displayName=='Motion') for (var p=0;p<c.components[k].properties.numItems;p++) if (c.components[k].properties[p].displayName=='Scale') { var ks=c.components[k].properties[p].getKeys(); var o=[]; for (var j=0;j<ks.length;j++) o.push([ks[j].seconds, c.components[k].properties[p].getValueAtKey(ks[j])]); return JSON.stringify(o); } } })()`);
-notes.push('scale keys: ' + keys);
-const kv = JSON.parse(keys || '[]');
-T.assert(kv.length === 2 && Math.abs(kv[0][1] - 100) < 0.1 && Math.abs(kv[1][1] - 112) < 0.1, 'two Scale keys 100 → 112: ' + keys);
+T.assert(info.video[0].clips.every(c => c.punch === 'keyframed' && c.scale != null), 'the Transform is keyframed, Motion is not: ' + JSON.stringify(info.video[0].clips.map(c => [c.punch, c.scale])));
+for (const which of ['Height', 'Width']) {
+  const keys = await US.host.rawEval(`(function(){ var ss=app.project.sequences; for (var i=0;i<ss.numSequences;i++) if (ss[i].sequenceID==${JSON.stringify(seq.id)}) { var c=ss[i].videoTracks[0].clips[0]; for (var k=0;k<c.components.numItems;k++) if (/Geometry2/i.test(String(c.components[k].matchName))) for (var p=0;p<c.components[k].properties.numItems;p++) { var pr=c.components[k].properties[p]; if (pr.displayName=='Scale ${which}') { var ks=pr.getKeys(), o=[]; for (var j=0;j<ks.length;j++) o.push([ks[j].seconds, pr.getValueAtKey(ks[j])]); return JSON.stringify(o); } } } })()`);
+  notes.push('Scale ' + which + ' keys: ' + keys);
+  const kv = JSON.parse(keys || '[]');
+  T.assert(kv.length === 2 && Math.abs(kv[0][1] - 100) < 0.1 && Math.abs(kv[1][1] - 112) < 0.1, 'two Scale ' + which + ' keys 100 → 112: ' + keys);
+}
 // a look: Lumetri Color with the look's settings
 const lk = await M.apply(P.byId('lkwarm'), null, { scope: 'all' }, job);
 T.assert(lk.result.done === 3 && lk.result.set.length >= 3, 'Lumetri on 3 clips with settings: ' + lk.summary + ' · set ' + lk.result.set.join(', ') + ' · ' + lk.result.log.join('; '));

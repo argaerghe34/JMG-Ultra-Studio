@@ -147,3 +147,9 @@ Passed on the Mac, 16 Dec 2026: Premiere `node dev/e2e/run.js 51` (51-quickfx, 5
 70-clipcolour (now pressed with Premiere's focus away from the Timeline, as from the panel – that was the bug: every
 press said the Label menu was greyed out); Resolve `--resolve 51`. Also clicked for real in the panel: Baby Blue on
 two selected clips coloured them. Still owed: Windows (the Window › Timelines focus step in winScript is untried).
+
+## 1.3.48.2 – the Transform's Scale Width goes with its Scale Height
+Released with unit tests only (22 Dec 2026). To run in Premiere (Mac, then Windows): `node dev/e2e/run.js 51b-framing`
+(now fails if height and width differ after a punch-in, Back to 100% or a slow zoom), `54-mvfx` (Push in: both keyed) and
+`54c-mvfx-film` (Pan left: now reads the Transform's Position, was Motion's). Then Silence Cut's punch-ins once by hand.
+Resolve: nothing changed.
