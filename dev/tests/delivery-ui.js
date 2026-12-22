@@ -2,7 +2,7 @@
 // card in 1 Interviews is off until switched on; on this computer with no listening model it says so and offers the
 // models (nothing downloads); choosing Cloud asks first with the estimate, “no” leaves everything here, “yes” is for
 // delivery only; a project kept on this computer can't choose the cloud; Settings › Listen to delivery has every
-// choice; a listened-to line shows its pill and corrected words. No model, no network.
+// choice; a listened-to line shows its pill (what was measured, never a small model's score) and its corrected words. No model, no network.
 // Run on its own (node dev/tests/delivery-ui.js) or through delivery.test.js. Prints JSON on the last line.
 const { w, US, $$, tick, boot, loadStory, errors } = require('./panel-dom');
 (async () => {
@@ -56,8 +56,10 @@ const { w, US, $$, tick, boot, loadStory, errors } = require('./panel-dom');
     US.ai.setProjectOffline(false);
 
     // a line that has been listened to: its pill and its corrected words; neither when switched off
+    // a made voice (140 Hz and its overtones) all the way through, but for 1.5 s in the middle of the first line
+    const l0 = D.interviews()[0].lines[0], gap = (l0.start + l0.end) / 2, voice = new Float32Array(16000 * 30).map((_, i) => { const t = i / 16000; if (Math.abs(t - gap) < 0.75) return 0.0002 * Math.sin(i * 1.7); let v = 0; for (let k = 1; k < 8; k++) v += Math.sin(2 * Math.PI * 140 * k * t) / k; return v * 0.1; });
     const keep = Object.assign({}, D.routes);
-    D.routes.sound = async () => ({ data: new Float32Array(16000 * 30).map((_, i) => Math.sin(i * 0.3) * 0.2), sr: 16000, duration: 30, how: 'ffmpeg' });
+    D.routes.sound = async () => ({ data: voice, sr: 16000, duration: 30, how: 'ffmpeg' });
     D.routes.hearing = async () => ({ ok: true, at: 1, label: 'Test listener', detail: '' });
     const everything = D.interviews()[0].lines.map(l => l.text).join(' ');
     D.routes.listen = async (P, req) => (req.schema === D._pure.HEAR_SCHEMA ? { speech: true, text: everything } : { lines: Array.from(req.user[0].matchAll(/^(\S+)\t[\d.]+–[\d.]+\t/gm)).map(m => ({ id: m[1], audible: 'yes', score: 5, notes: ['warm'], energy: 'high', cleanStart: true, cleanEnd: true, confidence: 'sure', heard: [{ said: 'בעזרת השם', transliteration: 'b’ezrat Hashem', language: 'Hebrew', meaning: 'with God’s help', transcriptHad: 'bizarre a sham', kind: 'religious', confidence: 'sure' }] })), missed: [] });

@@ -266,7 +266,7 @@
 
   /** The same for notes made on this computer: no score, so nothing here is “better delivered”. */
   const HINT_HERE = 'Some lines end with a note in square brackets, made from the recording on the editor’s computer. “measured” is a fact about the sound, against the same speaker’s own usual loudness, voice and pace in that interview, or a long pause or a late start; “a guess” is a small model’s guess from the sound, and may be wrong; “says …” gives words the transcript got wrong, in the original language with their meaning. ' +
-    'None of it says how good a line is: don’t prefer or avoid a line because of its note unless the task asks for such a thing (a pause, a laugh, someone close to tears), and don’t call a line well or badly delivered. Read the corrected words as what was really said. The notes are not part of what was said – never quote them; a line without one has nothing that stands out, or hasn’t been listened to.';
+    'None of it says how good a line is: don’t prefer or avoid a line because of its note unless the task asks for such a thing (a pause, a laugh), and don’t call a line well or badly delivered. Read the corrected words as what was really said. The notes are not part of what was said – never quote them; a line without one has nothing that stands out, or hasn’t been listened to.';
 
   /** Several lines' entries as one (an answer of several lines in Pro View): the average score, the notes and the heard words together. */
   function combine(list) {

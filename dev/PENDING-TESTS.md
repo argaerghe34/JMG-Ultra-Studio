@@ -204,3 +204,14 @@ Passed in Premiere 27.0.1 and Resolve Studio 21.2, 22 Dec 2026: `71-local-models
 - **By hand:** Settings › Vision & listening models: the five pickers; type “a red bus” in Selects' search and in Ask.
 - **Real footage:** a real interview and a real wedding or event, for laughter, applause and false finds.
 - **Windows:** all of it.
+
+## Listen to delivery on this computer: measured notes and guesses instead of a score (branch claude/local-delivery-notes) – no version yet
+Unit tests pass on Node 26 and 17.7.1. Tried outside the editors with the real d1-Omni 2B on 22 Dec 2026, on computer voices,
+acted sentences and the made-up test interview: no wrong guess on 300 lines without a hesitation or a laugh. Still to run:
+- **Premiere and Resolve, Mac:** `node dev/e2e/run.js 61-delivery` and `65-best-lines` (and with `--resolve`). Expect: no
+  “/5” from a model on this computer; “quieter than usual”, “long pause” and the like in Pro View's Delivery column.
+- **By hand:** Story › 1 Interviews › Listen to delivery with no model at all, then with d1-Omni chosen under Quick checks;
+  Settings › Listening models for Story reads well at a narrow width; Pro View's filter hides the score choices without Gemini.
+- **Real footage:** a real interview with two named speakers – do the measured notes agree with the ear? – and real
+  hesitation and laughter within speech, for missed and wrong guesses.
+- **Windows:** all of it.

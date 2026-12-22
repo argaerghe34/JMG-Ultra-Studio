@@ -5,7 +5,7 @@
                   slower than THIS speaker usually is in THIS recording; a long pause; a late start; no quiet to cut in before or after
                   it. Only what stands out.
      a guess    – set questions to the quick-checks model (US.models.decide) about the line's own sound, a few seconds
-                  at a time and never with its words: hesitant, laughing, close to tears.
+                  at a time and never with its words: hesitant, laughing.
    Why no score: on 22 Dec 2026 a small model on this computer gave nearly every line the same 1–5 whatever the voice did.
 
    Pure pieces and one question-asker; js/core/delivery.js decides when, keeps the results and shows them. */
@@ -28,7 +28,7 @@
     pause: 1.2,         // seconds of quiet between two words of one line
     late: 1,            // seconds of quiet after the line's own start
     gap: 0.1, near: 0.25,   // a clean place to cut: this many seconds of quiet, this near the line's start or end
-    voiced: 0.25        // the part of a line's sound that must have a voice's pitch; less is noise, music or whispering
+    voiced: 0.25        // the part of the louder half of a line's sound that must have a voice's pitch; less is noise, a hiss or whispering
   };
   const HOP = 0.02;
   const WORDS = {
@@ -82,8 +82,8 @@
     for (let i = 1; i < voice.length; i++) { const g = (voice[i][0] - voice[i - 1][1] - 1) * HOP; pause = Math.max(pause, g); if (g > 0.3) quiet += g; }
     const first = voice[0][0], last = voice[voice.length - 1][1], secs = (last - first + 1) * HOP - quiet;
     let p = 0; for (const i of on) p += Math.pow(10, L.db[i] / 10);
-    // at most 60 looks a line, spread over its sound
-    const looks = on.length > 60 ? Array.from({ length: 60 }, (_, k) => on[Math.floor(k * on.length / 60)]) : on, hz = looks.map(i => pitchAt(data, sr, i * HOP)).filter(Boolean);
+    // the louder half (a voice is in the vowels; the rest can be the room), at most 60 looks a line, spread over it
+    const mid = median(on.map(i => L.db[i])), loud = on.filter(i => L.db[i] >= mid), looks = loud.length > 60 ? Array.from({ length: 60 }, (_, k) => loud[Math.floor(k * loud.length / 60)]) : loud, hz = looks.map(i => pitchAt(data, sr, i * HOP)).filter(Boolean);
     const isVoice = hz.length >= FACTS.voiced * looks.length;
     const text = String(line.text || ''), letters = (text.match(/\p{L}/gu) || []).length;
     return { silent: false, voice: isVoice, secs, db: 10 * Math.log10(p / on.length), hz: isVoice && hz.length >= 8 ? median(hz) : null,
@@ -147,18 +147,22 @@
   const saidMuch = say => (say || []).filter(x => WORDS[x[0]]).map(x => WORDS[x[0]] + (!x[1] ? '' : ` (${UNIT[x[0]] ? `${x[1]} ${UNIT[x[0]]}` : `${x[1]} times`})`));
 
   /* =================== a model's guess: set questions about the line's own sound =================== */
-  /* Set on 22 Dec 2026 with d1-Omni 2B, on pieces of up to 5 s: 157 of plain computer speech (`say`, 14 voices, and the
-     made-up test interview; some cut on purpose), 60 acted sentences from 60 actors (CREMA-D), 20 everyday sounds
-     (ESC-50) and 24 hesitating sentences made here. What each got, and what `least` then does:
-       hesitant        made to hesitate 0.42–0.89; plain speech at most 0.67, acted at most 0.64 -> finds 12 of 24, none wrongly
-       laughing        laughs alone 0.57–0.82, just after speech 0.58–0.89, under speech mostly under 0.1; plain speech at
-                       most 0.16 -> finds 25 of 25, but 2 of 20 under speech; none wrongly in plain speech
-       close to tears  acted sadness 0.16–0.69, disgust once 0.82, fear up to 0.49, plain speech at most 0.5
-                       -> finds only 2 of 10 sad ones, and one wrong of the 50 others; breathing alone also gets it
-     So a guess misses more than it finds, and is shown as “perhaps”. A clean start and a clean end were asked too, and
-     left out: a line cut in the middle of a word got no more than one cut right at its words (0.70 against 0.53 in the
-     middle, both up to 0.9). Whether there is quiet to cut in is measured instead. No real interview, real tears or real
-     laughter within speech has been tried. */
+  /* Set on 22 Dec 2026 with d1-Omni 2B, on pieces of up to 5 s: plain computer speech (`say`, a dozen voices, and the made-up
+     test interview), 64 flat readings of sad and funny sentences, 60 acted sentences (CREMA-D), 20 everyday sounds (ESC-50),
+     laughs put after and under speech, and 24 hesitating sentences made here. What `least` then does:
+       hesitant   made to hesitate 0.41–0.89, everything else at most 0.67 -> finds 13 of 24, none wrongly
+       laughing   asked on the sound played BACKWARDS (below): laughs alone up to 0.84, just after speech up to 0.76;
+                  speech of every kind under 0.3 -> finds 4 of 5 and 12 of 20, none wrongly; hardly ever a laugh under speech
+     Why backwards: this model listens to the words. Read flatly by a computer voice, 34 of 40 sad sentences were “close to
+     tears” and 12 of 24 funny ones were “laughing”. Backwards there are no words left, and a laugh is still a laugh.
+     Asked and left out, because no limit made them true:
+       close to tears           backwards, acted sadness did no better than acted fear, and forwards it judges the words
+       a clean start, a clean end   a line cut in the middle of a word got no more than one cut right at its words;
+                  whether there is quiet to cut in is measured instead
+     Then through this code, on 324 lines (192 of them new to it): no guess on any of the 300 without a hesitation or a
+     laugh; 8 of 8 hesitating lines and 13 of 16 laughs at the end of a line found.
+     A guess can still miss and be wrong, and is shown as “perhaps”. No real interview has been tried, nor real laughter
+     within real speech. */
   const GUESS = {
     v: 1,            // bump when a question or a limit changes: lines are asked about again
     piece: 5,        // seconds at a time (longer pieces lose what little a small model hears)
@@ -166,8 +170,7 @@
     quiet: -55,      // dB: a piece below this isn't asked about
     asks: {
       hesitant: { word: 'hesitant', least: 0.7, q: { type: 'noul', instructions: 'Does the speaker hesitate: long pauses in the middle of the sentence, or “um” and “uh”?' } },
-      laughing: { word: 'laughing', least: 0.45, answer: 'laughter', q: { type: 'choice', instructions: 'What can be heard besides plain talking?', criteria: { talk: 'a person talking', laughter: 'people laughing', crying: 'someone crying or sobbing', cough: 'coughing or clearing the throat', breath: 'breathing or sighing', music: 'music, instruments playing', silence: 'silence' } } },
-      tears: { word: 'close to tears', least: 0.5, answer: 'tears', q: { type: 'choice', instructions: 'How does the speaker’s voice sound? Judge only the voice.', criteria: { plain: 'calm and ordinary', tears: 'close to tears, breaking with sadness', happy: 'happy or amused', angry: 'angry', afraid: 'afraid' } } }
+      laughing: { word: 'laughing', least: 0.4, backwards: true, answer: 'laughter', q: { type: 'choice', instructions: 'What can be heard besides plain talking?', criteria: { talk: 'a person talking', laughter: 'people laughing', crying: 'someone crying or sobbing', cough: 'coughing or clearing the throat', breath: 'breathing or sighing', music: 'music, instruments playing', silence: 'silence' } } }
     }
   };
   const loudness = d => { let t = 0; for (let i = 0; i < d.length; i++) t += d[i] * d[i]; return 10 * Math.log10(t / Math.max(1, d.length) + 1e-12); };
@@ -193,10 +196,10 @@
     for (let i = 0; i < ps.length; i++) {
       const d = data.subarray(Math.floor(ps[i][0] * sr), Math.floor(ps[i][1] * sr));
       if (d.length < sr * 0.8 || loudness(d) < GUESS.quiet) continue;
-      const wav = US.audio.wavBytes(d, sr).toString('base64');
+      const wav = {}, wavOf = back => wav[back] || (wav[back] = US.audio.wavBytes(back ? Float32Array.from(d).reverse() : d, sr).toString('base64'));
       for (const [k, a] of Object.entries(GUESS.asks)) {
         if (best[k] >= a.least) continue;   // said once is enough
-        best[k] = Math.max(best[k] || 0, sureness(a, await ask(a.q, wav)));
+        best[k] = Math.max(best[k] || 0, sureness(a, await ask(a.q, wavOf(!!a.backwards))));
       }
     }
     return Object.entries(GUESS.asks).filter(([k, a]) => best[k] >= a.least).map(([k]) => [k, Math.round(best[k] * 100) / 100]);

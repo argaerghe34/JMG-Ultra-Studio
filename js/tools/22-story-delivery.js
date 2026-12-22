@@ -18,7 +18,7 @@
   const HONEST = 'Honestly: none of this judges how good a line is – that is for your ear. On this computer there is no score: a small model gave nearly every line the same one. The guesses can be wrong and miss more than they find; the small models here are weaker at Hebrew and Yiddish than the cloud models, and none of this has been tested on real footage yet. Check corrected words by ear before they go in a caption.';
   // what a line's notes are, said the same way everywhere
   const MEASURED = 'Measured from the sound, with no model: louder or quieter, a higher or lower voice, faster or slower than that speaker usually is in that interview (it needs named speakers with a few lines each), a long pause, a late start – and where there is no gap to cut in before or after the line. Only what stands out is shown.';
-  const GUESSED = 'A model’s guess, from the sound alone: hesitant, laughing, close to tears. Shown as “perhaps …”, and it misses more than it finds.';
+  const GUESSED = 'A model’s guess, from the sound alone: hesitant, laughing. Shown as “perhaps …”: it can miss, and be wrong.';
 
   /**
    * The numbers for this project's interviews, for both routes. left: only what hasn't been listened to yet.
@@ -162,7 +162,7 @@
         s.on ? ui.field('Where', whereControl(() => { draw(); }), s.where === 'cloud'
           ? (P.kind === 'cloud' ? `Cloud is on for this project: ${P.label}. Sound is only sent when you press Listen now, or in Overnight prep within its limit.` : 'Cloud is chosen, but nothing is sent until you say yes on this computer.')
           : `Nothing leaves this computer. The sound is measured here${D().modelsOf(P) ? `, and ${D().modelsOf(P)} ${P.kind === 'helper' && P.quick ? 'listen' : 'listens'}` : ' – no model is needed for that'}, in the background when the computer is quiet.`) : null,
-        s.on ? h('div.field-hint', s.where === 'cloud' ? 'Gemini’s score from 1 to 5 and its notes are a model’s opinion, not a measurement.' : `${MEASURED} ${P.quick ? GUESSED : 'With a model for quick checks chosen in Settings › Vision & listening models there are also guesses: hesitant, laughing, close to tears.'} There is no score.`) : null,
+        s.on ? h('div.field-hint', s.where === 'cloud' ? 'Gemini’s score from 1 to 5 and its notes are a model’s opinion, not a measurement.' : `${MEASURED} ${P.quick ? GUESSED : 'With a model for quick checks chosen in Settings › Vision & listening models there are also guesses: hesitant, laughing.'} There is no score.`) : null,
         s.on ? chip({ after: render }) : null,
         s.on ? h('div.row', h('span.field-hint.grow', `Listening for ${D().langNames(s.langs).join(', ') || 'no other language in particular'}. ${HONEST}`), ui.button('All the choices', { small: true, kind: 'ghost', title: 'Models, languages, time and cost: Settings › Listening models for Story', onClick: () => US.tools.open('settings', { section: 'delivery' }) })) : null,
         s.on ? offersEl(() => { draw(); render(); }) : null
