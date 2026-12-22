@@ -126,6 +126,8 @@
     return { sounds, tone: clip(r && r.tone, 80) };
   }
   /** The built-in listener's events as record sounds. */
+  /** Sounds or pieces moved along: the editor's app may render only the part between a clip's In and Out, and `offset` is where that starts in the file. */
+  const moved = (list, by) => (by ? list.map(x => Object.assign({}, x, { start: Math.round((x.start + by) * 100) / 100, end: Math.round((x.end + by) * 100) / 100 })) : list);
   const builtinSounds = ev => (ev.events || []).map(e => ({ type: e.type, start: e.start, end: e.end, text: '', conf: e.conf, by: 'built-in' }));
   /** Sounds from two listeners together: a model's word for a stretch replaces the built-in one for the same stretch. */
   function mergeSounds(builtin, model) {
@@ -347,6 +349,7 @@
   /* =================== records: per media file, and a copy with the project =================== */
   const keyOf = p => US.fsx.mediaKey(p) + '-v' + VERSION;
   const mem = new Map();
+  const macLater = new Set();   // clips this Mac's own hearing failed on, this session
   /** The file that travels with the project: "<project> – Footage.json" in its JMG Ultra Studio folder. */
   function sharedFile() {
     const p = curProject();
@@ -402,7 +405,7 @@
       listenModel: !!P.listenModel && !(lm && lm.done),
       quick: !!P.quick && !(q && (q.done || (q.cant && q.by === P.quick.id))) && !(l && l.noTrack)
     };
-    if (P.mac) n.mac = !(m && (m.done || (m.cant && m.by === P.mac.id))) && !(l && l.noTrack);
+    if (P.mac) n.mac = !(m && (m.done || m.waiting || (m.cant && m.by === P.mac.id))) && !(rec && rec.path && macLater.has(keyOf(rec.path))) && !(l && l.noTrack);
     return n;
   }
   /** What was done by another model than the one chosen now: {vision, listenModel} – for “Look again”. */
@@ -489,7 +492,7 @@
       job && job.set && job.set({ who: 'computer', msg: `Listening to ${item.name}` });
       try {
         const a = await getAudio(), ev = await US.dsp.soundEvents(a.data, a.sr, { check: job && job.check ? () => job.check() : null });
-        rec.sounds = layered(builtinSounds(ev).concat((rec.sounds || []).filter(s => s.by !== 'built-in')));
+        rec.sounds = layered(moved(builtinSounds(ev), a.offset).concat((rec.sounds || []).filter(s => s.by !== 'built-in')));
         rec.sound = Object.assign({}, ev.quality, { speech: ev.speech });
         if (!rec.duration) rec.duration = a.duration;
         rec.listening = { done: true, by: 'builtin', how: a.how, at: Date.now() };
@@ -514,7 +517,7 @@
     if (need.mac && rec.listening && rec.listening.done && !rec.listening.noTrack && (!only || only.includes('listening') || only.includes('mac'))) {
       // the first piece straight after the built-in listener (the sound is at hand); a long clip carries on in later slices
       let a = null;
-      try { a = await getAudio(); } catch (e) { if (e && e.code === 'CANCELLED') throw e; rec.mac = { by: P.mac.id, cant: true, why: 'no sound could be read', at: Date.now() }; save(item, rec); }
+      try { a = await getAudio(); } catch (e) { if (e && e.code === 'CANCELLED') throw e; rec.mac = heavy ? { by: P.mac.id, cant: true, why: 'no sound could be read', at: Date.now() } : { by: P.mac.id, waiting: 'render', at: Date.now() }; save(item, rec); }
       if (a && !(did.mac = await macListen(P, item, rec, a, { job, keepGoing }))) out.more = true;
     }
 
@@ -575,7 +578,7 @@
             job && job.set && job.set({ who: L.kind === 'cloud' ? 'ai' : 'computer', msg: `${L.label} is listening to ${item.name} · ${fmtT(c.start)}` });
             const wav = US.audio.wavBytes(a.data.subarray(Math.floor(c.start * a.sr), Math.floor(c.end * a.sr)), a.sr);
             const t = tidyListen(await routes.listen(P, listenRequest(item, c, wav.toString('base64'), wav.length), { job, onUsage }), c, L.label);
-            found.push(...t.sounds); if (t.tone) tones.push(t.tone);
+            found.push(...moved(t.sounds, a.offset)); if (t.tone) tones.push(t.tone);
           }
           if (!out.more) {
             rec.sounds = layered((rec.sounds || []).filter(s => s.by === 'built-in' || s.quick || s.mac).concat(found));
@@ -594,7 +597,8 @@
 
   /**
    * This Mac's own hearing (js/core/mac-senses.js) on a clip's sound, joined with what is known already; kept piece by
-   * piece. When it doesn't work the record stays as it was, and it isn't tried again on this macOS. -> true when done
+   * piece. On a macOS where it doesn't work the record stays as it was, for good; after a failure the
+   * clip is left alone until the panel is opened again, or Run now. -> true when done
    */
   async function macListen(P, item, rec, a, { job = null, keepGoing = () => true } = {}) {
     const S = US.macSenses, pieces = S.pieces(a.duration), had = rec.mac && rec.mac.by === P.mac.id && rec.mac.next ? rec.mac : null;
@@ -605,8 +609,9 @@
       job && job.check && job.check();
       let got = null;
       try { got = await S.hear(a.data, a.sr, pieces[i], { job }); } catch (e) { if (e && e.code === 'STOPPED') return true; throw e; }   // switched off meanwhile: nothing is noted, so it can still be done later
-      if (!got) { found = []; keep({ by: P.mac.id, cant: true, at: Date.now() }); return true; }
-      found = S.join(found.concat(got.map(s => Object.assign({ text: '', by: P.mac.label, mac: true }, s))));
+      if (!got && !S.ear()) { found = []; keep({ by: P.mac.id, cant: true, at: Date.now() }); return true; }   // the check says no on this macOS
+      if (!got) { macLater.add(keyOf(item.path)); keep({ by: P.mac.id, next: i, total: pieces.length }); return true; }   // it went wrong this time: what is there stays, and it carries on another day
+      found = S.join(found.concat(moved(got, a.offset).map(s => Object.assign({ text: '', by: P.mac.label, mac: true }, s))));
     }
     // the built-in listener takes a dog, an engine or a knock for music (29 of 60 everyday sounds, 22 Dec 2026; this Mac: 1):
     // music it found where the Mac, which has now heard the whole clip, hears none is dropped
@@ -632,7 +637,7 @@
         { keep({ by: P.quick.id, next: i, total: pieces.length }); return false; }
       job && job.check && job.check();
       if (i % 12 === 0) job && job.set && job.set({ who: 'computer', msg: `${P.quick.label} is listening to ${item.name} · ${fmtT(pieces[i].start)}` });
-      const s = await quickPiece(P, a.data.subarray(Math.floor(pieces[i].start * a.sr), Math.floor(pieces[i].end * a.sr)), a.sr, pieces[i], { job, as });
+      const s = await quickPiece(P, a.data.subarray(Math.floor(pieces[i].start * a.sr), Math.floor(pieces[i].end * a.sr)), a.sr, moved([pieces[i]], a.offset)[0], { job, as });
       if (s) found.push(s);
     }
     keep({ by: P.quick.id, label: P.quick.label, done: true, pieces: pieces.length, partial: pieces.length * HEAR.step < a.duration - 1, at: Date.now() });
@@ -848,8 +853,9 @@
     if (P.route === 'off') throw new US.UserError('NOTHING_FOUND', { title: 'Seeing and hearing is off for this project.', action: 'Switch it on in Settings › Vision & listening models.' });
     if (!items) { if (!Q.listed || Q.project !== curProject()) await listProject(); items = Q.items; }
     if (!items.length) throw new US.UserError('NOTHING_FOUND', { title: 'There’s no footage in this project yet.' });
+    macLater.clear();
     // again (“Look again”): only the clips another model looked at, and only the looking
-    const todo = again ? items.filter(it => byOther(peek(it.path), P).vision) : force ? items.slice() : items.filter(it => { const r = peek(it.path), n = needs(r, P); if (heavy && r && r.listening && r.listening.waiting) n.listening = true; return anyNeed(n) || n.mac; });
+    const todo = again ? items.filter(it => byOther(peek(it.path), P).vision) : force ? items.slice() : items.filter(it => { const r = peek(it.path), n = needs(r, P); if (heavy && r && r.listening && r.listening.waiting) n.listening = true; return anyNeed(n) || n.mac || (heavy && !!P.mac && !!(r && r.mac && r.mac.waiting)); });
     const out = { done: 0, failed: 0, skipped: 0, usd: 0, paidUsd: 0, already: items.length - todo.length, stopped: '' };
     const limit = limitUsd != null && isFinite(+limitUsd) ? Math.max(0, +limitUsd) : null;
     let firstError = null, most = 0;   // the most one clip has cost so far
@@ -869,7 +875,7 @@
         job.progress(k / (passes.length * todo.length), `${i + 1} of ${todo.length}: ${todo[i].name}`);
         Q.last = todo[i].name;
         try {
-          if (heavy && !pass) { const r = peek(todo[i].path); if (r && r.listening && r.listening.waiting) { const c = Object.assign({}, r); delete c.listening; mem.set(keyOf(todo[i].path), c); try { US.cache.set('understand', keyOf(todo[i].path), c); } catch (e) { /* memory */ } } }
+          if (heavy && !pass) { const r = peek(todo[i].path); if (r && ((r.listening && r.listening.waiting) || (r.mac && r.mac.waiting))) { const c = Object.assign({}, r); if (c.listening && c.listening.waiting) delete c.listening; if (c.mac && c.mac.waiting) delete c.mac; mem.set(keyOf(todo[i].path), c); try { US.cache.set('understand', keyOf(todo[i].path), c); } catch (e) { /* memory */ } } }
           const r = await analyse(todo[i], { job, heavy, force: force && !pass, again, only: passes[pass] });
           out.usd += r.usd; out.paidUsd += r.paidUsd; most = Math.max(most, (r.usd || 0) + (r.paidUsd || 0)); if (r.skipped) partly.add(i); if (last) { out.done++; if (partly.has(i)) out.skipped++; }
         } catch (e) {
@@ -1039,7 +1045,7 @@
           sounds: (r.sounds || []).map(s => `${s.type} ${fmtT(s.start)}–${fmtT(s.end)}`), quality: r.sound ? r.sound.label : '' }; });
     },
     /** Forget what's kept in memory (tests; after models change). */
-    reset() { mem.clear(); letGo(); if (US.find) US.find.reset(); shared = null; sharedFor = ''; Q.items = []; Q.listed = false; Q.project = ''; Q.failed = 0; },
+    reset() { mem.clear(); macLater.clear(); letGo(); if (US.find) US.find.reset(); shared = null; sharedFor = ''; Q.items = []; Q.listed = false; Q.project = ''; Q.failed = 0; },
     _pure: { quickPiece, visionTimes, listenChunks, visionRequest, tidyVision, mergeShots, listenRequest, tidyListen, builtinSounds, mergeSounds, HEAR, HEAR_Q, quickSound, joinSame, quickCheck, layered, passesOf, summarise, rowsOf, digestOf, VSCHEMA, ASCHEMA, keyOf, sharedFile, travelKey, HEAVY_SECS }
   };
 

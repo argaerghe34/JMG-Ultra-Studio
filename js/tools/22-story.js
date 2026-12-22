@@ -1779,7 +1779,7 @@
   /** Have the interviews in scope been listened to by something that hears laughter? -> {of, done, off, canHear} */
   function heardState() {
     const U = US.understand, P = U ? U.plan() : { route: 'off' }, keys = new Set(scopeTranscripts().map(t => t.key));
-    return Object.assign(MO().listened(state.transcripts.filter(t => keys.has(t.key)), heardRecord), { off: P.route === 'off', canHear: !!(P.quick || P.listenModel) });
+    return Object.assign(MO().listened(state.transcripts.filter(t => keys.has(t.key)), heardRecord), { off: P.route === 'off', canHear: !!(P.mac || P.quick || P.listenModel) });
   }
   /** The candidates found from the words and timing (worked out again only when the transcripts or names change), and from what was heard. */
   const lineShots = new Map();   // shots offered and chosen for a narrative's lines (shotsBox)

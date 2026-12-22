@@ -145,7 +145,23 @@ test('hearing comes with the built-in listening; a clip listened to before is to
     await withMac({ heard: { music: 0.9 } }, async () => { put(); await U.analyse(item, { only: ['mac'] }); assert.ok(U.peek(file).sounds.some(x => x.type === 'music')); });
     await withMac({ fail: new Error('no') }, async calls => {
       U.forget(file); await U.analyse(item, { only: ['listening'] }); const r = U.peek(file);
-      assert.ok(r.listening.done && r.mac.cant && !r.sounds.some(s => s.mac), 'the built-in result stands'); assert.strictEqual(U.needs(r).mac, false, 'and it isn’t tried over and over');
+      assert.ok(r.listening.done && !r.mac.done && !r.mac.cant && !r.sounds.some(s => s.mac), 'the built-in result stands'); assert.strictEqual(U.needs(r).mac, false, 'and it isn’t tried over and over');
+    });
+    // one failure after the check: nothing is written off; left alone this session, done with Run now or another day
+    let broken = true;
+    await withMac({ heard: { laughter: 0.9 } }, async () => {
+      const real = S.routes.osascript; let n = 0; S.routes.osascript = async o => { if (/SoundAnalysis/.test(o.script) && ++n > 2 && broken) throw new Error('timed out'); return real(o); };
+      U.forget(file); await U.analyse(item, { only: ['listening'] }); let r = U.peek(file);
+      assert.ok(!r.mac.cant && !r.mac.done && !U.needs(r).mac, 'left alone for now');
+      broken = false; P.reset(); U.reset(); assert.ok(U.needs(U.peek(file)).mac, 'and there again when the panel is opened again');
+      await U.analyse(item, { only: ['mac'] }); assert.ok(U.peek(file).mac.done && U.peek(file).sounds.some(s => s.type === 'laughter'));
+      // sound that only a render gives: it waits for Overnight prep; a rendered part of a clip has its sounds at the right time
+      const r0 = Object.assign({}, U.peek(file), { sounds: [] }); delete r0.mac; U.reset(); US.cache.set('understand', U._pure.keyOf(file), r0);
+      const snd = U.routes.sound; U.routes.sound = async (i, o) => { if (!o.heavy) throw new Error('needs a render'); return { data: noise(12), sr: SR, duration: 12, how: 'render', offset: 30 }; };
+      await U.analyse(item, { only: ['mac'] }); assert.ok(U.peek(file).mac.waiting === 'render' && !U.needs(U.peek(file)).mac);
+      const job = { set() { return job; }, progress() { return job; }, busy() { return job; }, range() { return job; }, check() {}, log() {} };
+      await U.runAll(job, { heavy: true, items: [item] }); r = U.peek(file); assert.ok(r.mac.done); assert.deepStrictEqual(r.sounds.filter(s => s.mac).map(s => [s.start, s.end]), [[30, 42]]);
+      U.routes.sound = snd;
     });
     // a long clip: a slice does at least a piece and carries on later
     U.routes.sound = async () => ({ data: noise(1300), sr: SR, duration: 1300, how: 'ffmpeg' });

@@ -198,8 +198,8 @@
   }
   const NO_TRACK = /matches no streams|does not contain any stream|no audio stream|no sound track/i;
   const quiet = d => { let s = 0; for (let i = 0; i < d.length; i++) s += d[i] * d[i]; return s / Math.max(1, d.length) < 1e-6; };   // under -60 dB: silence is like nothing
-  const speed = () => Object.assign({ still: 0.25, piece: 0.15 }, US.settings.get('understand.findSpeed', {}));
-  function noteSpeed(k, secs) { const s = US.settings.get('understand.findSpeed', {}); US.settings.set('understand.findSpeed', Object.assign({}, s, { [k]: Math.round((s[k] ? s[k] * 0.7 + secs * 0.3 : secs) * 1000) / 1000 })); }
+  const speed = () => Object.assign({ still: 0.25, piece: 0.15 }, US.settings.get('understand.findSpeed') || {});
+  function noteSpeed(k, secs) { const s = US.settings.get('understand.findSpeed') || {}; US.settings.set('understand.findSpeed', Object.assign({}, s, { [k]: Math.round((s[k] ? s[k] * 0.7 + secs * 0.3 : secs) * 1000) / 1000 })); }
   /**
    * Work out a clip's rows, or carry on with them: keepGoing() false stops between batches and the rest is picked up
    * next time. -> {did: rows made, more: stopped early}

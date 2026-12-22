@@ -131,7 +131,7 @@
   }
   /** Which interviews have been listened to by something that knows laughter from talk: {of, done}. recOf(transcript) -> its record or null */
   function listened(transcripts, recOf) {
-    const done = transcripts.filter(t => { const r = recOf(t); return !!r && !!((r.quick && r.quick.done) || (r.listenModel && r.listenModel.done) || (r.listening && r.listening.noTrack)); });
+    const done = transcripts.filter(t => { const r = recOf(t); return !!r && !!((r.mac && r.mac.done) || (r.quick && r.quick.done) || (r.listenModel && r.listenModel.done) || (r.listening && r.listening.noTrack)); });
     return { of: transcripts.length, done: done.length };
   }
 
