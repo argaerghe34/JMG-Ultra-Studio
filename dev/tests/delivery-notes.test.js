@@ -176,7 +176,7 @@ test('old records still read: a score made on this computer is left out, its wor
   const F = film(usual(8).concat({ db: -34 }));
   const heard = [{ said: 'nu', tr: '', lang: 'Yiddish', meaning: 'well', had: 'new', kind: 'word', conf: 'sure' }];
   const old = (by, where) => ({ v: 2, by, label: where === 'cloud' ? 'Gemini 3.8 Flash' : 'Gemma', where, langs: 'hebrew,yiddish', sig: P.sigOf(F.iv.lines), next: 1, total: 1, done: true, missed: [],
-    lines: { l8: { t: P.lineSig(F.iv.lines[8]), start: F.iv.lines[8].start, end: F.iv.lines[8].end, score: 4, notes: ['clear', 'warm'], energy: 'medium', in: false, out: true, conf: 'sure', heard } } });
+    lines: Object.fromEntries(F.iv.lines.map((l, i) => [l.id, i === 8 ? { t: P.lineSig(l), start: l.start, end: l.end, score: 4, notes: ['clear', 'warm'], energy: 'medium', in: false, out: true, conf: 'sure', heard } : { t: P.lineSig(l), start: l.start, end: l.end, score: 3, notes: [], energy: '', in: true, out: true, conf: 'sure', heard: [] }])) });
   const put = r => { US.cache.set('delivery', P.keyOf(F.iv.path), r); D.reset(); };
   try {
     put(old('gemma@1', 'local'));
@@ -194,5 +194,119 @@ test('old records still read: a score made on this computer is left out, its wor
     const small = { on: true, where: 'local', kind: 'helper', id: 'gemma@1', label: 'Gemma', langs: P.langsOf(null), chunkSec: 30, model: { id: 'gemma' } };
     assert.strictEqual(D.needs(F.iv, small), false, 'a small model here doesn’t replace what Gemini heard');
     assert.strictEqual(P.entryOf({ where: 'local', lines: {} }, F.iv.lines[0]), null);
+  } finally { F.undo(); }
+});
+
+/* ---------- several listeners in one record; the speakers; sound that starts part-way in ---------- */
+const CLOUD = { on: true, where: 'cloud', kind: 'cloud', id: 'cloud:gemini-3.8-flash', label: 'Gemini 3.8 Flash', cloudModel: 'gemini-3.8-flash', langs: P.langsOf(null), chunkSec: 30 };
+const HERE = { on: true, where: 'local', kind: 'helper', id: 'gemma@1', label: 'Gemma', langs: P.langsOf(null), chunkSec: 30, model: { id: 'gemma' } };
+const idsIn = req => Array.from(req.user[0].matchAll(/^(\S+)\t[\d.]+–[\d.]+\t/gm)).map(m => m[1]);
+/** Stand-in listeners: Gemini scores 4, the small model 5; what each was asked about is kept. */
+function listeners(F) {
+  const asked = { cloud: [], here: [], times: [] };
+  D.routes.hearing = async () => ({ ok: true, at: 1, label: 'Gemma', detail: '' });
+  D.routes.listen = async (Pl, req) => {
+    if (req.schema === P.HEAR_SCHEMA) return { speech: true, text: S.state().transcripts[0].lines.map(l => l.text).join(' ') };
+    const ids = idsIn(req), cloud = Pl.kind === 'cloud'; asked[cloud ? 'cloud' : 'here'].push(...ids); asked.times.push(...Array.from(req.user[0].matchAll(/^\S+\t([\d.]+–[\d.]+)\t/gm)).map(m => m[1]));
+    return { lines: ids.map(id => ({ id, audible: 'yes', score: cloud ? 4 : 5, notes: ['warm'], energy: 'medium', cleanStart: true, cleanEnd: true, confidence: 'sure', heard: [] })), missed: [{ afterLine: ids[0], said: 'the bakery on the corner', transliteration: '', language: 'English', meaning: '', confidence: 'sure' }] };
+  };
+  return asked;
+}
+const scores = () => S.state().transcripts[0].lines.map(l => (D.forLine(l) || {}).score || 0).join('');
+
+test('Gemini’s scores are never lost to a listener on this computer: a line changed, one added, other languages, a run stopped at its limit – only what is new or changed is listened to here', async () => {
+  const F = film(usual(20)), st = S.state(), iv = () => D.interviews()[0];
+  try {
+    const asked = listeners(F);
+    // stopped at its limit after the first piece
+    let left = 1, part = await D.analyse(iv(), { job, plan: CLOUD, limit: { left: () => left, spend: () => { left = 0; } } });
+    assert.deepStrictEqual([part.stopped, part.rec.done, asked.cloud.length > 3 && asked.cloud.length < 20], ['limit', false, true]);
+    const paid = asked.cloud.slice();
+    await D.analyse(iv(), { job, plan: HERE });
+    assert.deepStrictEqual(asked.here, F.lines.map(l => l.id).filter(id => !paid.includes(id)), 'here only the lines Gemini hadn’t reached');
+    assert.strictEqual(scores(), F.lines.map(l => (paid.includes(l.id) ? 4 : 0)).join(''), 'its scores are all there; the small model’s are nowhere');
+    assert.deepStrictEqual([D.needs(iv(), HERE), D.scoredBy(), D.heardBy()], [false, ['Gemini 3.8 Flash'], ['Gemini 3.8 Flash', 'Gemma']]);
+    // back to the cloud: it carries on with the rest – nothing is paid for twice
+    asked.cloud.length = 0;
+    assert.strictEqual(D.totals([iv()], 120, CLOUD).lines, 20 - paid.length, 'and the estimate counts only those');
+    await D.analyse(iv(), { job, plan: CLOUD });
+    assert.deepStrictEqual(asked.cloud, F.lines.map(l => l.id).filter(id => !paid.includes(id)));
+    assert.strictEqual(scores(), '4'.repeat(20));
+    // one line reworded and one added, back on this computer
+    asked.here.length = 0; const ls = st.transcripts[0].lines;
+    ls[3].text = 'We opened the shop instead of the old bakery.'; ls.push(Object.assign({}, ls[19], { id: 'new', start: ls[19].end + 0.1, end: ls[19].end + 0.45, text: 'So there you are.' })); S.reindex();
+    await D.analyse(iv(), { job, plan: HERE });
+    assert.deepStrictEqual([asked.here, scores()], [['l3', 'new'], '444' + '0' + '4'.repeat(16) + '0']);
+    // other languages, and even “listen again”: what was paid for stays
+    asked.here.length = 0;
+    const other = Object.assign({}, HERE, { langs: P.langsOf({ arabic: true }) });
+    await D.analyse(iv(), { job, plan: other }); await D.analyse(iv(), { job, plan: HERE, force: true });
+    assert.deepStrictEqual([asked.here, scores()], [['l3', 'new', 'l3', 'new'], '444' + '0' + '4'.repeat(16) + '0']);
+    // a piece never runs over a line that is known already, and what was missed isn't noted twice
+    assert.deepStrictEqual(P.pieces([{ id: 'a', start: 1, end: 3 }, { id: 'b', start: 4, end: 6 }, { id: 'c', start: 7, end: 9 }], 20, { skip: new Set(['b']) }).map(p => [p.start, p.end, p.lines.map(l => l.id).join('')]), [[0.5, 4, 'a'], [6.5, 9.5, 'c']]);
+    const after = D.peek(iv().path).missed.map(m => m.after); assert.strictEqual(new Set(after).size, after.length);
+  } finally { F.undo(); }
+});
+
+test('an answer that can’t be read isn’t asked for again and again; two small models: the newer one’s words replace the older’s', async () => {
+  const F = film(usual(20)), iv = () => D.interviews()[0];
+  try {
+    const asked = listeners(F), ok = D.routes.listen; let n = 0;
+    D.routes.listen = async (Pl, req) => { if (req.schema !== P.HEAR_SCHEMA && n++ === 1) throw new US.UserError('AI_FAILED', { title: 'The AI’s answer didn’t make sense.' }); return ok(Pl, req); };
+    const r = await D.analyse(iv(), { job, plan: HERE });
+    assert.deepStrictEqual([r.rec.done, r.rec.failed, D.needs(iv(), HERE)], [true, 1, false]);
+    asked.here.length = 0; await D.analyse(iv(), { job, plan: Object.assign({}, HERE, { id: 'big@1', label: 'Big' }) });
+    assert.deepStrictEqual([asked.here.length, D.heardBy()], [20, ['Big']]);
+  } finally { F.undo(); }
+});
+
+test('telling the voices apart, joining or changing speakers: measured again against the right person – and nothing else is done again', async () => {
+  const F = film(usual(8).concat(Array.from({ length: 8 }, () => ({ db: -36, hz: 210 }))).map(s => Object.assign({ who: 'Speaker 1' }, s))), iv = () => D.interviews()[0], ls = S.state().transcripts[0].lines;
+  try {
+    const asked = listeners(F), quick = []; D.routes.quick = async (p, q, wav) => { quick.push(wav); return { noul: 0.1, probabilities: { talk: 1 } }; };
+    const Pl = Object.assign({}, HERE, { quick: QUICK });
+    // two people under one name: lines stand out that shouldn't
+    ls.slice(8).forEach((l, i) => { if (i < 5) l.speaker = 'Someone'; }); S.reindex();
+    await D.analyse(iv(), { job, plan: Pl });
+    assert.ok(D.note('l15').includes('quieter than usual'), D.note('l15'));
+    const n = [asked.here.length, quick.length];
+    ls.slice(8).forEach(l => { l.speaker = 'Voice 2'; }); S.reindex();
+    assert.deepStrictEqual(P.left(D.peek(iv().path), iv(), Pl), { words: false, facts: true, quick: false });
+    D.reset(); assert.ok(!/usual/.test(D.note('l15')), 'until then nothing is said about “usual”: ' + D.note('l15'));
+    await D.analyse(iv(), { job, plan: Pl });
+    assert.deepStrictEqual([asked.here.length, quick.length], n, 'no model was asked again');
+    assert.ok(!/usual/.test(D.note('l15')) && !D.needs(iv(), Pl), D.note('l15'));
+  } finally { F.undo(); }
+});
+
+test('sound rendered between a clip’s In and Out: lines are heard at the right moment, keep the recording’s times, and those outside it aren’t judged', async () => {
+  const F = film(usual(9).concat({ db: -36 }, {}, {})), iv = () => D.interviews()[0], off = F.lines[1].start - 0.4, end = F.lines[10].start + 1;
+  try {
+    const asked = listeners(F), part = F.data.subarray(Math.round(off * SR), Math.round(end * SR)), quick = [];
+    D.routes.sound = async () => ({ data: part, sr: SR, duration: part.length / SR, how: 'render', offset: off });
+    D.routes.quick = async (p, q, wav) => { quick.push(wav); return { noul: 0.1, probabilities: { talk: 1 } }; };
+    const r = (await D.analyse(iv(), { job, plan: Object.assign({}, HERE, { quick: QUICK }) })).rec;
+    const inside = F.lines.slice(1, 10).map(l => l.id);
+    assert.deepStrictEqual([Object.keys(r.facts.lines), asked.here, Object.keys(r.quick.lines)], [inside, inside, inside], 'the line before In, the one cut by Out and the one after it are left alone');
+    assert.strictEqual(D.note('l9'), ' [measured: quieter than usual]');
+    assert.ok(inside.every(id => r.facts.lines[id].say.length === (id === 'l9' ? 1 : 0)), JSON.stringify(r.facts.lines));
+    assert.strictEqual(asked.times[0], '0.4–3.4', 'its place in the piece that was heard');
+    assert.deepStrictEqual([r.lines.l1.start, r.lines.l1.end, r.missed[0].after, r.missed[0].at], [F.lines[1].start, F.lines[1].end, 'l1', F.lines[1].end], 'and the recording’s own times in what is kept');
+    assert.strictEqual(D.needs(iv(), HERE), false);
+  } finally { F.undo(); }
+});
+
+test('who scored is said from what was kept, not from what is chosen now: Best lines and the card', async () => {
+  const F = film(usual(20)), iv = () => D.interviews()[0];
+  try {
+    listeners(F); await D.analyse(iv(), { job, plan: CLOUD });
+    assert.strictEqual(D.settings().where, 'local', 'the project is on this computer now');
+    const u = US.storyBest.uses(iv().lines).delivery;
+    assert.deepStrictEqual([u.heard, u.where, u.label, D.forLine('l0').who], [20, 'cloud', 'Gemini 3.8 Flash', { where: 'cloud', label: 'Gemini 3.8 Flash' }]);
+    const t = US.storyDelivery.scoresText(); assert.ok(/are Gemini 3\.8 Flash’s \(in the cloud\): a model’s opinion/.test(t), t);
+    await D.runAll(job, {});
+    assert.ok(/^Listened to all 1 interview with Gemini 3\.8 Flash$/.test(D.status().text), D.status().text);
+    const src = fs.readFileSync(path.join(__dirname, '..', '..', 'js', 'tools', '22-story-delivery.js'), 'utf8');
+    assert.ok(/D\(\)\.hasScores\(\) \? scoresText\(\)[^:]*: 'There is no score\.'/.test(src), '“There is no score” only when there is none');
   } finally { F.undo(); }
 });

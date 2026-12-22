@@ -62,7 +62,7 @@ try {
   info.built = { lines: r.list.length, withMedia: linked.length, clips: si.video[0].clips.length, seconds: +si.duration.toFixed(1) };
 
   // 4. with delivery heard (stood in): the box says yes, by whom and how many; delivery counts – and can be switched off
-  const lines = S.scopeLines(), heard = new Map(lines.slice(0, 6).map((l, i) => [l.id, { score: i % 2 ? 5 : 2, notes: [i % 2 ? 'warm' : 'flat'], energy: '', in: true, out: true }]));
+  const lines = S.scopeLines(), heard = new Map(lines.slice(0, 6).map((l, i) => [l.id, { score: i % 2 ? 5 : 2, notes: [i % 2 ? 'warm' : 'flat'], energy: '', in: true, out: true, who: { where: 'cloud', label: 'Gemini 3.8 Flash' } }]));
   D.settings = () => ({ on: true, where: 'cloud', localModel: '', cloudModel: 'gemini-3.8-flash', langs: {} });
   D.plan = () => ({ kind: 'cloud', label: 'Gemini 3.8 Flash', why: '' })   // only the cloud gives scores;
   D.forLine = l => heard.get(l && l.id) || null;

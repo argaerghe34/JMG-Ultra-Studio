@@ -253,6 +253,9 @@ acted sentences and the made-up test interview: no wrong guess on 300 lines with
   “/5” from a model on this computer; “quieter than usual”, “long pause” and the like in Pro View's Delivery column.
 - **By hand:** Story › 1 Interviews › Listen to delivery with no model at all, then with d1-Omni chosen under Quick checks;
   Settings › Listening models for Story reads well at a narrow width; Pro View's filter hides the score choices without Gemini.
+- **By hand, with a Gemini key:** listen in the cloud, go back to This computer, reword a line: every other score stays, and
+  the card says whose they are. Tell the voices apart: the measured notes are made again by themselves.
+- **By hand:** a clip with In and Out whose sound has to be rendered: the notes sit on the right lines.
 - **Real footage:** a real interview with two named speakers – do the measured notes agree with the ear? – and real
   hesitation and laughter within speech, for missed and wrong guesses.
 - **Windows:** all of it.

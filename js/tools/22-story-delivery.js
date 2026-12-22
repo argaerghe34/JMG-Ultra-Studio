@@ -15,7 +15,7 @@
   const money = r => (r[1] < 0.005 ? 'under 1¢' : US.ai.fmtUSD(r[0]) === US.ai.fmtUSD(r[1]) ? US.ai.fmtUSD(r[1]) : `${US.ai.fmtUSD(r[0])}–${US.ai.fmtUSD(r[1])}`);
   const dur = s => (s < 90 ? 'about a minute' : US.fmtDur(s));
   const durRange = r => (Math.abs(r[0] - r[1]) < 30 ? dur(r[1]) : `${dur(r[0])}–${dur(r[1])}`);
-  const HONEST = 'Honestly: none of this judges how good a line is – that is for your ear. On this computer there is no score: a small model gave nearly every line the same one. The guesses can be wrong and miss more than they find; the small models here are weaker at Hebrew and Yiddish than the cloud models, and none of this has been tested on real footage yet. Check corrected words by ear before they go in a caption.';
+  const HONEST = 'Honestly: none of this judges how good a line is – that is for your ear. No score is made on this computer: a small model gave nearly every line the same one. The guesses can be wrong and miss more than they find; the small models here are weaker at Hebrew and Yiddish than the cloud models, and none of this has been tested on real footage yet. Check corrected words by ear before they go in a caption.';
   // what a line's notes are, said the same way everywhere
   const MEASURED = 'Measured from the sound, with no model: louder or quieter, a higher or lower voice, faster or slower than that speaker usually is in that interview (it needs named speakers with a few lines each), a long pause, a late start – and where there is no gap to cut in before or after the line. Only what stands out is shown.';
   const GUESSED = 'A model’s guess, from the sound alone: hesitant, laughing. Shown as “perhaps …”: it can miss, and be wrong.';
@@ -31,7 +31,7 @@
     // “left” for the cloud is judged as the cloud model would see it, whether or not it has its yes yet
     const P = as === 'cloud' ? { kind: 'cloud', id: 'cloud:' + s.cloudModel, langs: s.langs } : D().plan();
     const list = left && P.kind !== 'none' ? all.filter(iv => iv.path && D().needs(iv, P)) : all.filter(iv => iv.path);
-    const tl = D().totals(list, chunk), tc = D().totals(list, 120);
+    const tl = D().totals(list, chunk, left && as !== 'cloud' && P.kind === 'helper' ? P : null), tc = D().totals(list, 120, left && P.kind === 'cloud' ? P : null);
     const quick = D().quickModel(), q = quick && !quick.deaf ? quick : null;
     const local = D().estimate(tl, { chunk, bench: D().bench(), localModel: lm && lm.installed ? lm.model : null, quick: q && q.model, here: true }).local;
     const cloud = s.cloudModel ? D().estimate(tc, { cloudModel: s.cloudModel, prices: US.ai.MEDIA_PRICES }).cloud : null;
@@ -148,6 +148,9 @@
     ], { open: true, hint: US.plural(list.length, 'word') + ' to check' });
   }
 
+  /** Whose the scores are – the model that gave them, as kept with the lines. */
+  const scoresText = () => `The scores from 1 to 5 and the words with them are ${(D().scoredBy().join(' and ') || 'Gemini') + '’s'} (in the cloud): a model’s opinion, not a measurement.`;
+
   /* ---------- Story › 1 Interviews ---------- */
   function card({ render }) {
     const box = h('div.card.dlv-card', { dataset: { card: 'delivery' } });
@@ -162,7 +165,7 @@
         s.on ? ui.field('Where', whereControl(() => { draw(); }), s.where === 'cloud'
           ? (P.kind === 'cloud' ? `Cloud is on for this project: ${P.label}. Sound is only sent when you press Listen now, or in Overnight prep within its limit.` : 'Cloud is chosen, but nothing is sent until you say yes on this computer.')
           : `Nothing leaves this computer. The sound is measured here${D().modelsOf(P) ? `, and ${D().modelsOf(P)} ${P.kind === 'helper' && P.quick ? 'listen' : 'listens'}` : ' – no model is needed for that'}, in the background when the computer is quiet.`) : null,
-        s.on ? h('div.field-hint', s.where === 'cloud' ? 'Gemini’s score from 1 to 5 and its notes are a model’s opinion, not a measurement.' : `${MEASURED} ${P.quick ? GUESSED : 'With a model for quick checks chosen in Settings › Vision & listening models there are also guesses: hesitant, laughing.'} There is no score.`) : null,
+        s.on ? h('div.field-hint', s.where === 'cloud' ? scoresText() : `${MEASURED} ${P.quick ? GUESSED : 'With a model for quick checks chosen in Settings › Vision & listening models there are also guesses: hesitant, laughing.'} ${D().hasScores() ? scoresText() + ' Going over to this computer keeps them; only lines that are new or changed are listened to here, and get no score.' : 'There is no score.'}`) : null,
         s.on ? chip({ after: render }) : null,
         s.on ? h('div.row', h('span.field-hint.grow', `Listening for ${D().langNames(s.langs).join(', ') || 'no other language in particular'}. ${HONEST}`), ui.button('All the choices', { small: true, kind: 'ghost', title: 'Models, languages, time and cost: Settings › Listening models for Story', onClick: () => US.tools.open('settings', { section: 'delivery' }) })) : null,
         s.on ? offersEl(() => { draw(); render(); }) : null
@@ -248,7 +251,7 @@
     return box;
   }
 
-  US.storyDelivery = { card, pill, heardEl, short, marks, titleOf, WHY_UNHEARD, scoreColor, chip, confirmCloud, listenNow, addToOvernight, numbers, estimateText, offers, addTerm, create, HONEST };
+  US.storyDelivery = { scoresText, card, pill, heardEl, short, marks, titleOf, WHY_UNHEARD, scoreColor, chip, confirmCloud, listenNow, addToOvernight, numbers, estimateText, offers, addTerm, create, HONEST };
   // one place for the models that listen for Story: Listen to delivery, and Story › English translation › By listening
   US.settingsSections.register({ id: 'delivery', title: 'Listening models for Story', order: 36, create });
 
