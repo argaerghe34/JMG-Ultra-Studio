@@ -113,15 +113,13 @@
   }
 
   /* =================== asking the model =================== */
-  const chosen = () => { const M = US.models, id = M && M.jobs ? M.jobs().find : ''; return id ? M.get(id) : null; };
-  // nothing is asked of the helper without a line in What was sent to AI: with that record switched off, this is off too
-  const recorded = () => !!(US.ai && US.ai.helper && US.ai.sent && US.ai.sent.on());
-  const on = () => (recorded() ? chosen() : null);
+  const on = () => { const M = US.models, id = M && M.jobs ? M.jobs().find : ''; return id ? M.get(id) : null; };
   const idOf = m => m.id + '@' + m.version;
-  /** One thing to the helper at url -> its row of numbers. Through US.ai.helper: only ever this computer, with its line in What was sent to AI (record). */
-  async function post(url, input, { record = null, job = null } = {}) {
+  /** One thing to the helper at url -> its row of numbers. Through US.ai.helper: only ever this computer, with its line in What was sent to AI (record; null when the editor keeps no such list). count(tokens): told how much it read. */
+  async function post(url, input, { record, job = null, count = null } = {}) {
     const r = await US.ai.helper({ url, path: '/v1/embeddings', body: { input: [input], encoding_format: 'float' }, record, job, timeoutMs: 300000 });
     if (r.status !== 200 || !r.json) throw bad(`${r.status}: ${r.text.slice(0, 300)}`);
+    if (count) count((r.json.usage && r.json.usage.prompt_tokens) || 0);
     return tidy(r.json.data && r.json.data[0] && r.json.data[0].embedding);
   }
   const asText = q => PREFIX + q;
@@ -141,7 +139,23 @@
   }
   // tests put a stand-in here
   const routes = { prove, embed: (url, input, o) => post(url, input, o), grab: (item, times) => US.understand.routes.grab(item, times), sound: (item, o) => US.understand.routes.sound(item, o) };
-  /** A line in “What was sent to AI” (it says: on this computer), given to fn to ask with. */
+  /* Building asks thousands of small things, and that list keeps 500 lines: so one line for a whole run of building – a
+     job's own, or for the background one per project while the panel is open – its totals brought up to date as it goes
+     (at most every two seconds, and at the end of each clip). */
+  const jobLines = new WeakMap(), quietLines = new Map();
+  function buildLine(m, job) {
+    const S = US.ai.sent, p = US.ctx && US.ctx.project, by = job && typeof job === 'object' ? (jobLines.get(job) || jobLines.set(job, new Map()).get(job)) : quietLines, key = `${idOf(m)}|${(p && (p.path || p.name)) || ''}`;
+    let L = by.get(key);
+    if (!S.on()) return { h: null, count() {}, write() {} };   // the editor keeps no list
+    if (!L || !L.h) {
+      L = { h: S.begin({ provider: 'local', model: m.id, feature: 'Finding shots', req: { user: 'Stills and sound of the footage, turned into numbers on this computer so its shots can be found. The pictures and the sound themselves aren’t kept here.' }, est: { usd: 0, inputTokens: 0 }, as: job && job.id ? job : undefined }), n: 0, tokens: 0, clips: new Set(), at: Date.now() };
+      L.write = error => { L.at = Date.now(); S.end(L.h, { ok: !error, error: error || '', model: m.id, usd: 0, requests: L.n, clips: L.clips.size, tokensIn: L.tokens, tokensOut: 0 }); };
+      L.count = tokens => { L.n++; L.tokens += tokens; if (Date.now() - L.at > 2000) L.write(); };
+      by.set(key, L);
+    }
+    return L;
+  }
+  /** A question's own line in “What was sent to AI” (it says: on this computer), given to fn to ask with. */
   async function logged(m, feature, what, fn) {
     const log = US.ai.sent, e = log.begin({ provider: 'local', model: m.id, feature, req: { user: what }, est: { usd: 0, inputTokens: 0 } });
     try { const r = await fn(e); log.end(e, { ok: true, usd: 0 }); return r; } catch (x) { log.end(e, { ok: false, error: String(x && (x.detail || x.title || x.message) || x) }); throw x; }
@@ -197,10 +211,11 @@
     const rowsOf = set => { const a = []; for (let i = 0; set && i < set.n; i++) a.push(set.q.subarray(i * DIM, (i + 1) * DIM)); return a; };
     const see = rec.see.q ? rowsOf(x.see) : [], hear = rec.hear.q ? rowsOf(x.hear) : [];
     const store = () => { rec.see.q = pack(see); rec.hear.q = pack(hear); rec.at = Date.now(); keep(item.path, key, rec); try { US.cache.set('find', key, rec); } catch (e) { /* disk full: kept in memory */ } };
-    const embed = (inputs, record) => US.models.use(m.id, { job }, async url => { await routes.prove(url, m, { record, job }); const a = []; for (const i of inputs) { if (job && job.check) job.check(); a.push(toBytes(await routes.embed(url, i, { record, job }))); } return a; });
+    const line = buildLine(m, job), o = { record: line.h, job, count: line.count };
+    const embed = inputs => US.models.use(m.id, { job }, async url => { await routes.prove(url, m, o); const a = []; for (const i of inputs) { if (job && job.check) job.check(); a.push(toBytes(await routes.embed(url, i, o))); } return a; });
     const say = (what, t) => job && job.set && job.set({ who: 'computer', msg: `${what} ${item.name} so its shots can be found · ${US.fmtDur(t)}` });
     try {
-      await logged(m, 'Finding shots', `Stills and sound of ${item.name || 'a clip'}, turned into numbers on this computer`, async record => {
+      await (async () => {
         const times = seeTimes(rec.dur || item.duration);
         while (!rec.see.cant && rec.see.next < times.length) {
           if (!keepGoing()) { out.more = true; return; }
@@ -208,7 +223,7 @@
           const want = times.slice(rec.see.next, rec.see.next + BATCH), t0 = Date.now(); say('Looking at', want[0]);
           const g = await routes.grab(item, want);
           if (!g.stills.length && !see.length) { rec.see.cant = g.why || 'can’t be read'; break; }
-          const got = await embed(g.stills.map(s => asPicture(s.data)), record);
+          const got = await embed(g.stills.map(s => asPicture(s.data)));
           got.forEach((r, i) => { see.push(r); rec.see.t.push(g.stills[i].t); }); out.did += got.length;
           rec.see.next += want.length; if (got.length) noteSpeed('still', (Date.now() - t0) / 1000 / got.length);
         }
@@ -225,15 +240,16 @@
             const t0 = Date.now(), some = [], at = []; say('Listening to', starts[rec.hear.next]);
             while (rec.hear.next < starts.length && some.length < BATCH) { const s = starts[rec.hear.next++], d = a.data.subarray(Math.floor(s * a.sr), Math.floor((s + HEAR_LEN) * a.sr)); if (!quiet(d)) { some.push(asSound(US.audio.wavBytes(d, a.sr))); at.push(s); } }
             const from = rec.hear.next; let got;
-            try { got = await embed(some, record); } catch (e) { rec.hear.next = at.length ? at[0] / HEAR_LEN : from; throw e; }
+            try { got = await embed(some); } catch (e) { rec.hear.next = at.length ? at[0] / HEAR_LEN : from; throw e; }
             got.forEach((r, i) => { hear.push(r); rec.hear.s.push(at[i]); }); out.did += got.length;
             if (got.length) noteSpeed('piece', (Date.now() - t0) / 1000 / got.length);
           }
           if (a) { rec.hear.done = true; if (!rec.dur) rec.dur = a.duration; }
         }
         rec.done = true; if (heavy) rec.heavy = true; dropSound();
-      });
-    } finally { store(); }   // also when stopped or failed: what is worked out is kept
+      })();
+      if (out.did) { line.clips && line.clips.add(item.path); line.write(); }
+    } catch (e) { line.write(e && e.code === 'CANCELLED' ? '' : String(e && (e.detail || e.title || e.message) || e)); throw e; } finally { store(); }   // also when stopped or failed: what is worked out is kept
     return out;
   }
   /** What is left in some clips: {todo: [items], done, secs: about how long here} */
@@ -260,7 +276,6 @@
   }
   /** Where building stands, in a sentence ('' when there is nothing to say). */
   function note(items) {
-    if (items.length && chosen() && !recorded()) return 'Finding shots by meaning is off while “Keep a copy of everything sent to AI” is off (Settings).';
     if (!on() || !items.length) return '';
     const B = backlog(items); if (!B.todo.length) return '';
     return `Finding shots by meaning works for ${B.done} of ${US.plural(items.length, 'clip')} so far${tooMuch(B) ? `; the rest (about ${US.fmtDur(B.secs)}) waits for Overnight prep or Run now` : ''}.`;

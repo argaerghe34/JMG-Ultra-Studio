@@ -29,7 +29,7 @@ function world({ chosen = true, stillOf = () => 'bus', soundOf = null, ask = nul
   F.routes.grab = async (item, times) => ({ stills: times.map(t => ({ t, data: 'still:' + stillOf(item, t) })) });
   F.routes.sound = async item => { if (!soundOf) throw new Error('Output file does not contain any stream'); const sr = 1000, a = new Float32Array(sr * item.duration); for (let i = 0; i < a.length; i++) a[i] = soundOf(item, i / sr) === 'silence' ? 0 : THINGS.indexOf(soundOf(item, i / sr)) * 0.1 + 0.1; return { data: a, sr, duration: item.duration }; };
   F.routes.embed = async (url, input, o) => {
-    assert.ok(o && o.record, 'every request has its line in What was sent to AI');
+    assert.ok(o && (o.record || (o.record === null && !US.ai.sent.on())), 'every request has its line in What was sent to AI'); if (o.count) o.count(100);
     if (typeof input === 'string') { const q = input.replace('task: search result | query: ', ''); assert.notStrictEqual(q, input, 'a question carries the model’s prefix'); calls.questions.push(q); if (ask) await ask(q); return P.tidy(row(THINGS.find(t => q.includes(t)), 0.9)); }
     const b = input.content[0];
     if (b.image_url) { calls.stills++; return P.tidy(row(b.image_url.url.split('still:')[1])); }
@@ -81,7 +81,7 @@ test('asking the helper: the shape it wants, only at 127.0.0.1, and a refusal or
   const s = await new Promise(res => { const x = http.createServer((q, rs) => { let b = ''; q.on('data', c => { b += c; }); q.on('end', () => { seen.push([q.method, q.url, JSON.parse(b)]); rs.writeHead(answer.status); rs.end(answer.body); }); }); x.listen(0, '127.0.0.1', () => res(x)); });
   const url = `http://127.0.0.1:${s.address().port}`;
   try {
-    const v = await P.post(url, 'x', rec); assert.ok(v.length === P.DIM && v[1] === 1);
+    const v = await P.post(url, 'x', rec); assert.ok(v.length === P.DIM && v[1] === 1); let read = null; await P.post(url, 'x', { record: null, count: t => { read = t; } }); assert.strictEqual(read, 0, 'with the list switched off it still asks');
     assert.deepStrictEqual(seen[0], ['POST', '/v1/embeddings', { input: ['x'], encoding_format: 'float' }]);
     answer = { status: 400, body: '{"error":"no"}' }; await assert.rejects(() => P.post(url, 'x', rec), e => /can’t be used/.test(e.title) && /400/.test(e.detail));
     answer = { status: 200, body: '{"data":[{"embedding":[1,2,3]}]}' }; await assert.rejects(() => P.post(url, 'x', rec), e => /expected 768/.test(e.detail));
@@ -109,12 +109,32 @@ test('building: per media file, in slices that carry on, once; again when the fi
     fs.writeFileSync(item.path, 'another picture altogether'); assert.ok(F.needs(item.path) && !P.read(item.path));
     // damaged on disk: built again, not trusted
     await F.build(item); const k = P.keyOf(item.path), broken = US.cache.get('find', k); broken.see.q = broken.see.q.slice(0, 40); US.cache.set('find', k, broken); F.reset(); assert.ok(F.needs(item.path));
-    // the record of what was sent switched off: nothing may be asked, so this is off too, and says so
-    US.settings.set('ai.sentLog', false); try { assert.ok(!F.on() && !(await F.slice([item], () => true)) && /is off while/.test(F.note([item]))); } finally { US.settings.set('ai.sentLog', true); }
     // words only: nothing is asked of any model
     M.setJob('find', ''); const before = W.calls.start; assert.ok(!F.on() && !F.needs(item.path) && !(await F.slice([item], () => true)) && (await F.build(item)).did === 0); assert.strictEqual(W.calls.start, before);
     assert.strictEqual((await F.search('bus', { paths: [item.path] })).state, 'off');
   } finally { W.undo(); }
+});
+
+test('What was sent to AI: one line for a run of building – the background’s, or a job’s own – with its totals kept up to date; each question its own; with the list off it works and writes nothing', async () => {
+  const W = world({}), clip = n => ({ path: tmp(n), name: n, duration: 10 }), S = US.ai.sent;
+  US.ctx = { project: { name: 'Lines', path: '/p/Lines' + Math.random() + '.prproj' } };
+  try {
+    const A = clip('A.mp4'), items = [A, clip('B.mp4')];
+    await F.slice(items, () => true); await F.slice(items, () => true);
+    let l = S.list(); assert.deepStrictEqual(l.map(x => [x.feature, x.ok, x.requests, x.clips, x.tokensIn, x.job]), [['Finding shots', true, 10, 2, 1000, null]], 'two clips in the background: one line');
+    const one = Object.assign({}, job, { id: 'j1', title: 'Run now' });
+    await F.buildAll([clip('C.mp4'), clip('D.mp4'), clip('E.mp4')], one); await F.buildAll([clip('F.mp4')], Object.assign({}, job, { id: 'j2', title: 'Overnight' }));
+    l = S.list(); assert.deepStrictEqual(l.map(x => [x.job && x.job.id, x.requests, x.clips]), [['j2', 5, 1], ['j1', 15, 3], [null, 10, 2]]);
+    await F.search('a bus', { paths: [A.path] }); await F.search('a cat', { paths: [A.path] }); await F.search('a bus', { paths: [A.path] });
+    assert.strictEqual(S.list().length, 5, 'a question asked again isn’t asked of the model');
+    // a failure is said on the same line, and the next clip that works clears it
+    const embed = F.routes.embed, bad = clip('G.mp4'); F.routes.embed = async () => { throw new Error('broken'); };
+    await assert.rejects(() => F.build(bad)); assert.deepStrictEqual(S.list().filter(x => !x.job && x.requests).map(x => [x.ok, x.error]), [[false, 'broken']]);
+    F.routes.embed = embed; await F.build(bad); assert.deepStrictEqual(S.list().filter(x => !x.job && x.requests).map(x => [x.ok, x.error, x.clips]), [[true, '', 3]]);
+    // the list switched off by the editor
+    const n = S.list().length, h = clip('H.mp4'), raw = JSON.stringify(S.list()); US.settings.set('ai.sentLog', false);
+    await F.build(h); assert.ok(F.on() && !F.needs(h.path)); assert.strictEqual((await F.search('that bus', { paths: [h.path] })).state, 'found'); assert.deepStrictEqual([S.list().length, JSON.stringify(S.list())], [n, raw]);
+  } finally { US.settings.set('ai.sentLog', true); W.undo(); }
 });
 
 test('before its first clip here the model must tell a red picture from a green one – else it isn’t used', async () => {
