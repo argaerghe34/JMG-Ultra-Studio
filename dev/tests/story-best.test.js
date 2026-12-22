@@ -7,7 +7,7 @@ const assert = require('assert');
 const { load, test } = require('./harness');
 global.addEventListener = global.addEventListener || (() => {});
 global.ResizeObserver = global.ResizeObserver || function () { return { observe() {} }; };
-const US = load(['time', 'audio', 'dsp', 'vision', 'transcript', 'ai', 'understand-models', 'understand', 'delivery', 'ui', 'app',
+const US = load(['time', 'audio', 'dsp', 'vision', 'transcript', 'ai', 'understand-models', 'understand', 'delivery-notes', 'delivery', 'ui', 'app',
   'js/tools/14-footage.js', 'js/tools/22-story-board.js', 'js/tools/22-story-captions.js', 'js/tools/22-story-export.js', 'js/tools/22-story-timeline.js', 'js/tools/22-story-narrative.js', 'js/tools/22-story-moments.js', 'js/tools/22-story-ai.js',
   'js/tools/22-story-ask.js', 'js/tools/22-story-context.js', 'js/tools/22-story-glossary.js', 'js/tools/22-story-questions.js', 'js/tools/22-story-lines.js', 'js/tools/22-story.js', 'js/tools/22-story-delivery.js', 'js/tools/22-story-english.js', 'js/tools/22-story-best.js']);
 const B = US.storyBest, P = B._pure, S = US.story, D = US.delivery;

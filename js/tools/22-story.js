@@ -3219,7 +3219,7 @@
             ui.field('Longest line', ui.segmented({ options: [[15, '15 s'], [30, '30 s'], [60, '1 min']].map(([x, l]) => ({ value: x, label: l })), value: o.maxLen, onChange: x => { setO('maxLen', x); upd(); } }))),
           ui.toggle({ label: 'Mix the speakers', hint: 'At most 3 lines from any one interview.', value: o.per === 3, onChange: x => setO('per', x ? 3 : 0) }),
           aiOn ? ui.toggle({ label: `Let ${US.ai.label()} choose`, hint: 'It reads the strongest candidates as text and picks what would stand on its own in a highlight video.', value: o.useAI, onChange: x => { setO('useAI', x); render(); } })
-            : noAINote('Best lines scores each line on its own: a clear, complete soundbite, how much feeling it carries, and – when it has been listened to – how it is said. With AI, it also judges which lines would work best in a highlight video.'),
+            : noAINote('Best lines scores each line on its own: a clear, complete soundbite, how much feeling it carries, and – when Gemini has listened to it – how it is said. With AI, it also judges which lines would work best in a highlight video.'),
           aiOn && o.useAI ? costEl : null,
           ui.actionButton(saved ? 'Find the best lines again' : 'Find the best lines', () => US.jobs.run({ title: 'Finding the best lines', tool: 'story' }, async job => {
             const r = await B.find(job, { useAI: !!(aiOn && o.useAI), count: o.count, maxLen: o.maxLen, per: o.per });
@@ -4612,7 +4612,7 @@
   });
   US.actions.register({
     id: 'story.best', tool: 'story', title: 'Find the best lines for a highlight video', changes: false,
-    describe: 'Finds the most impactful, quotable lines in the interviews – for a simple highlight video of an event, no themes needed. Judged on the words, and on how each line is said only when Listen to delivery is on and has heard it (the result says which).',
+    describe: 'Finds the most impactful, quotable lines in the interviews – for a simple highlight video of an event, no themes needed. Judged on the words, and on how each line is said only when Gemini has listened to it (Listen to delivery, Cloud); the result says which.',
     params: { count: { type: 'number', default: 20, desc: 'How many lines' }, useAI: { type: 'boolean', default: false, desc: 'Let the AI choose from the strongest candidates (only the text is sent)' } },
     examples: ['find the best lines', 'the most impactful soundbites', 'best quotes for a highlight video', 'strongest lines from the event'],
     match(t) {

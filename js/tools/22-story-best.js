@@ -2,12 +2,13 @@
    (an event, a conference, a celebration) when themes would be too much.
 
    - Without AI: each line is scored on its own – a complete, clear soundbite of a good length (Story's soundbite
-     strength), how much feeling it carries (Moments' “heart”), and, when Listen to delivery has heard it, how well it
-     is said. Interviewer lines and questions are left out.
+     strength), how much feeling it carries (Moments' “heart”), and, when Gemini has listened to it, how well it
+     is said. What is measured or guessed on this computer never moves a line: it doesn't say how good one is. Interviewer lines and questions are left out.
    - With AI: the best candidates (as many as one request holds) are read as text and the AI picks the lines that
      would stand on their own in a highlight video, best first, with a few words why.
    - How it is judged is always said: the words (the transcripts) – and, only when Listen to delivery is switched on
-     for the project and has heard the lines, how each one is said (tone, energy, clean starts and ends). That can be
+     for the project and has heard the lines, how each one is said (Gemini's score; or, for the AI to read only, the
+     notes made on this computer). That can be
      switched off here for one run (“Use how lines are said”), and then nothing about delivery is used or sent.
    - What it found is kept with the project (state.best) until it is found again.
 
@@ -67,6 +68,7 @@
   }
   const SYSTEM = 'You help an editor make a short highlight video of an event from what people said on camera – not a documentary with themes, just the best moments. From these lines, pick the ones with the most impact: lines that stand on their own without the question, are clear and quotable, carry feeling, humour, a strong opinion or a vivid picture, and would make a viewer stop scrolling. Leave out lines that need context, trail off, are mostly “um”, or are the interviewer. Give each a score from 0 to 1 and a few words why. Only use ids from the list.';
   const DELIVERY_HINT = ' Some lines end with a note on how they are SAID (from listening to the recording): prefer lines that are said well – sure, warm, lively, cleanly started and ended – over the same words said flatly or stumbling.';
+  const NOTES_HINT = ' Some lines end with a note made on the editor’s computer: “measured” compares the sound with the speaker’s own usual, “a guess” is a small model’s and may be wrong, “says” gives words the transcript got wrong. None of it says how well a line is said: use it only to understand the line, never as a reason to pick or drop one.';
   /** The rows the AI reads: id<TAB>speaker<TAB>text, and the delivery note only when withDelivery. */
   function row(l, withDelivery) {
     const base = `${l.id}\t${l.speaker || '-'}\t${String(l.text).replace(/\s+/g, ' ').slice(0, 400)}`;
@@ -78,25 +80,26 @@
     const batches = SAI().split(cands, l => row(l, withDelivery));
     return batches.map((b, k) => {
       const listing = 'Interview lines (id<TAB>speaker<TAB>text):\n' + T().inOrder(b, all).map(l => row(l, withDelivery)).join('\n');
-      const task = `Pick up to ${Math.min(60, count * 2)} of the lines above for the highlight video, best first.${brief ? ` The video: ${brief}.` : ''}${batches.length > 1 ? ` (This is part ${k + 1} of ${batches.length} of the lines; pick the best of this part.)` : ''}${withDelivery && /\[(delivery \d\/5|says |may say )/.test(listing) ? DELIVERY_HINT : ''}`;
+      const task = `Pick up to ${Math.min(60, count * 2)} of the lines above for the highlight video, best first.${brief ? ` The video: ${brief}.` : ''}${batches.length > 1 ? ` (This is part ${k + 1} of ${batches.length} of the lines; pick the best of this part.)` : ''}${withDelivery && /\[delivery \d\/5/.test(listing) ? DELIVERY_HINT : ''}${withDelivery && !/\[delivery \d\/5/.test(listing) && /[[ ](measured|a guess): |\[(says |may say )/.test(listing) ? NOTES_HINT : ''}`;
       return { lines: b, req: { system: SYSTEM, user: [{ text: listing, cache: true }, task], schema: SAI().PICK_SCHEMA, maxTokens: 8000, effort: 'low', feature: 'Best lines' } };
     });
   }
 
   /* =================== what it judges =================== */
   /**
-   * What Best lines would use right now: {words: true, delivery: {on, where, label, heard, of, why}, use (the switch here)}.
-   * heard: lines in `lines` that have been listened to (with a delivery score).
+   * What Best lines would use right now: {words: true, delivery: {on, where, label, heard, noted, of, why}, use (the switch here)}.
+   * heard: lines in `lines` with a delivery score (from the cloud); noted: those with only notes made on this computer.
    */
   function uses(lines) {
-    const out = { words: true, delivery: { on: false, where: '', label: '', heard: 0, of: lines.length, why: 'off' }, use: useDelivery() };
+    const out = { words: true, delivery: { on: false, where: '', label: '', heard: 0, noted: 0, of: lines.length, why: 'off' }, use: useDelivery() };
     const d = D();
     if (!d) { out.delivery.why = 'none'; return out; }
     const s = d.settings(), P = d.plan();
-    out.delivery.on = s.on; out.delivery.where = s.where; out.delivery.label = P.label || (s.where === 'cloud' ? 'Gemini' : '');
+    out.delivery.on = s.on; out.delivery.where = s.where; out.delivery.label = (d.modelsOf ? d.modelsOf(P) : P.label) || (s.where === 'cloud' ? 'Gemini' : '');
     if (!s.on) return out;
     out.delivery.heard = lines.filter(l => { const e = d.forLine(l); return e && e.score; }).length;
-    out.delivery.why = out.delivery.heard ? '' : 'none-heard';
+    out.delivery.noted = lines.filter(l => { const e = d.forLine(l); return e && !e.score && (d.measuredOf(e).length || d.guessesOf(e).length || (e.heard || []).length); }).length;
+    out.delivery.why = out.delivery.heard || out.delivery.noted ? '' : 'none-heard';
     return out;
   }
   const useDelivery = () => US.settings.get('story.bestDelivery', true) !== false;
@@ -106,14 +109,15 @@
     const tick = ok => h('span.best-tick' + (ok ? '.on' : ''), ok ? '✓' : '–');
     const where = d.where === 'cloud' ? `${d.label || 'Gemini'} in the cloud` : `${d.label || 'a listening model'} on this computer`;
     const how = !d.on ? 'Off for this project – only the words are judged. Switch on Listen to delivery in Story › 1 Interviews to also judge the tone, energy and delivery of each line.'
-      : !d.heard ? 'Listen to delivery is on, but none of these lines has been listened to yet – so only the words are judged. Press Listen now in Story › 1 Interviews.'
+      : !d.heard && d.noted ? `Only the words are judged. ${US.plural(d.noted, 'line has', 'lines have')} notes made on this computer (quieter than usual, a long pause, perhaps a laugh) – they don’t say how good a line is, so they never move one${u.use ? '; with AI they are sent along with the text' : ''}.`
+      : !d.heard ? 'Listen to delivery is on, but there is nothing about these lines yet – so only the words are judged. Press Listen now in Story › 1 Interviews.'
         : !u.use ? `Switched off for Best lines: only the words are judged (${US.plural(d.heard, 'line')} have been listened to by ${where}).`
           : `Yes – ${where} has listened to ${d.heard} of ${US.plural(d.of, 'line')}: their delivery scores and notes count${d.heard < d.of ? `. The other ${d.of - d.heard} are judged by their words only` : ''}.`;
     return h('div.best-uses', { dataset: { listening: on ? 'yes' : 'no' } },
       h('div.best-uses-title', 'What Best lines judges'),
       h('div.best-use', tick(true), h('span', h('b', 'The words'), ' – the transcripts: how clear, complete and quotable each line is, and how much feeling it carries.')),
       h('div.best-use', tick(on), h('span', h('b', 'How each line is said'), ' – listening to the recording: ', how)),
-      d.on && d.heard ? ui.toggle({ label: 'Use how lines are said', hint: 'Off: Best lines judges the words alone, and nothing about delivery is sent with the AI request.', value: u.use, onChange: x => { US.settings.set('story.bestDelivery', x); render(); } })
+      d.on && (d.heard || d.noted) ? ui.toggle({ label: 'Use how lines are said', hint: 'Off: Best lines judges the words alone, and nothing about delivery is sent with the AI request.', value: u.use, onChange: x => { US.settings.set('story.bestDelivery', x); render(); } })
         : h('div.row', ui.button(d.on ? 'Listen to delivery' : 'Switch on Listen to delivery', { small: true, kind: 'ghost', title: 'Story › 1 Interviews › Listen to delivery', onClick: () => { try { S().open('transcripts'); setTimeout(() => { const c = document.querySelector('[data-card="delivery"]'); if (c && c.scrollIntoView) c.scrollIntoView({ block: 'start' }); }, 80); } catch (e) { /* the tab */ } } })));
   }
 
@@ -126,6 +130,7 @@
     const st = S();
     const lines = await st.linesInScope(job), all = st.scopeLines();
     const u = uses(lines), withDelivery = u.use && u.delivery.on && u.delivery.heard > 0;
+    const withNotes = withDelivery || (u.use && u.delivery.on && u.delivery.noted > 0);   // for the AI to read; only scores move a line
     const deliveryOf = withDelivery ? (l => D().forLine(l)) : () => null;
     const isOut = l => st.isInterviewer(l) || /\?\s*$/.test(String(l.text || '').trim());
     const ranked = basic(lines, { quality: T().quality, heart: MO().heart, deliveryOf, isOut, maxLen });
@@ -134,7 +139,7 @@
     let list, by = 'basic', label = 'basic – no AI', missing = [];
     if (useAI) {
       const cands = ranked.slice(0, 1500).map(r => r.line);
-      const batches = requests(cands, { all, count, withDelivery, brief });
+      const batches = requests(cands, { all, count, withDelivery: withNotes, brief });
       job && job.set && job.set({ who: 'ai', msg: `${US.ai.label()} is reading ${US.plural(cands.length, 'line')} for the best ones` });
       const r = await SAI().runPicks(batches, { limit: Math.max(count * 3, 60), job, label: 'choosing the best lines' });
       const basicOf = new Map(ranked.map(x => [x.line.id, x]));
@@ -150,7 +155,7 @@
   /** What one AI run would read and cost (before it is sent). */
   function costLine(lines, { count = 20, maxLen = 30 } = {}) {
     if (!(US.ai && US.ai.available())) return '';
-    const st = S(), u = uses(lines), withDelivery = u.use && u.delivery.on && u.delivery.heard > 0;
+    const st = S(), u = uses(lines), withDelivery = u.use && u.delivery.on && (u.delivery.heard > 0 || u.delivery.noted > 0);
     const ranked = basic(lines, { quality: T().quality, heart: MO().heart, isOut: l => st.isInterviewer(l), maxLen }).slice(0, 1500).map(r => r.line);
     if (!ranked.length) return '';
     const reqs = requests(ranked, { all: st.scopeLines(), count, withDelivery }).map(b => b.req);
@@ -158,5 +163,5 @@
   }
 
   US.storyBest = { find, uses, usesBox, costLine, useDelivery, SYSTEM,
-    _pure: { lengthFit, lineScore, basic, spread, requests, row, DELIVERY_HINT } };
+    _pure: { lengthFit, lineScore, basic, spread, requests, row, DELIVERY_HINT, NOTES_HINT } };
 })();
