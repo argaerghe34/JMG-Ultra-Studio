@@ -352,7 +352,9 @@
       '--reasoning', 'off', '--reasoning-budget', '0',
       // one question at a time, and no store of old ones: the last question's shared beginning is still reused, but the
       // helper would otherwise keep up to 8 GB of earlier ones in memory
-      '--parallel', '1', '--cache-ram', '0');
+      '--parallel', '1', '--cache-ram', '0',
+      // should the panel ever be cut off so hard that it can't stop the helper: after ten idle minutes it lets its memory go by itself
+      '--sleep-idle-seconds', '600');
     for (const [k, flag] of [['ubatch', '--ubatch-size'], ['ubatch', '--batch-size'], ['repeatPenalty', '--repeat-penalty'], ['topK', '--top-k'], ['minP', '--min-p'], ['imageMaxTokens', '--image-max-tokens']]) if (s[k] != null) a.push(flag, String(s[k]));
     return a;
   }
