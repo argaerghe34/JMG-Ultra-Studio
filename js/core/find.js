@@ -7,15 +7,14 @@
    project's own folder. A search then only turns the question into numbers and compares – plain JavaScript, a few
    thousandths of a second for ten hours of footage.
 
-   Everything runs in Ultra Studio's own helper on 127.0.0.1 (US.models.use); any other address is refused, so nothing
-   leaves the computer. Building is asked for by US.understand: small slices of its quiet background queue, and Overnight
+   Everything runs in Ultra Studio's own helper (US.models.use) and is asked through US.ai.helper, which refuses any
+   address but this computer's own, so nothing leaves it. Building is asked for by US.understand: small slices of its quiet background queue, and Overnight
    prep's “Look at and listen to all the footage”. Nothing is built or asked unless the model is here and chosen.
 
    Pure pieces first (unit-tested), then asking the model, the kept rows, building, searching. */
 (function () {
   'use strict';
   const US = window.US;
-  const http = require('http');
   const VERSION = 1;       // bump when what is kept for a clip changes (it is built again)
   const FULL = 768;        // how many numbers the model gives
   const DIM = 256;         // how many are kept, a byte each: on 40 photos no English search changed place, 1 of 37 Hebrew ones did (128 is clearly worse)
@@ -114,29 +113,16 @@
   }
 
   /* =================== asking the model =================== */
-  const on = () => { const M = US.models, id = M && M.jobs ? M.jobs().find : ''; return id ? M.get(id) : null; };
+  const chosen = () => { const M = US.models, id = M && M.jobs ? M.jobs().find : ''; return id ? M.get(id) : null; };
+  // nothing is asked of the helper without a line in What was sent to AI: with that record switched off, this is off too
+  const recorded = () => !!(US.ai && US.ai.helper && US.ai.sent && US.ai.sent.on());
+  const on = () => (recorded() ? chosen() : null);
   const idOf = m => m.id + '@' + m.version;
-  const live = new Set();
-  US.bus.on('hard-stop', () => { for (const r of live) { try { r.destroy(new US.UserError('CANCELLED')); } catch (e) { /* gone */ } } live.clear(); });
-  /** One thing to the helper at url -> its row of numbers. Only ever this computer. */
-  function post(url, input, timeoutMs = 300000) {
-    return new Promise((resolve, reject) => {
-      let u; try { u = new URL(url); } catch (e) { return reject(bad('address ' + url)); }
-      if (u.protocol !== 'http:' || u.hostname !== '127.0.0.1') return reject(bad('refused: not this computer – ' + u.hostname));
-      const data = Buffer.from(JSON.stringify({ input: [input], encoding_format: 'float' }));
-      const req = http.request({ hostname: '127.0.0.1', port: u.port, path: '/v1/embeddings', method: 'POST', headers: { 'content-type': 'application/json', 'content-length': data.length }, timeout: timeoutMs }, res => {
-        const c = []; res.on('data', x => c.push(x)); res.on('error', reject);
-        res.on('end', () => {
-          const text = Buffer.concat(c).toString('utf8'); let j = null; try { j = JSON.parse(text); } catch (e) { /* below */ }
-          if (res.statusCode !== 200 || !j) return reject(bad(`${res.statusCode}: ${text.slice(0, 300)}`));
-          try { resolve(tidy(j.data && j.data[0] && j.data[0].embedding)); } catch (e) { reject(e); }
-        });
-      });
-      live.add(req); req.on('close', () => live.delete(req));
-      req.on('timeout', () => req.destroy(new Error('no answer in time')));
-      req.on('error', e => reject(e && e.code === 'CANCELLED' ? e : new US.UserError('AI_FAILED', { title: 'The model that finds shots didn’t answer.', action: 'Try again. Search by words still works.', detail: String(e && e.message || e) })));
-      req.end(data);
-    });
+  /** One thing to the helper at url -> its row of numbers. Through US.ai.helper: only ever this computer, with its line in What was sent to AI (record). */
+  async function post(url, input, { record = null, job = null } = {}) {
+    const r = await US.ai.helper({ url, path: '/v1/embeddings', body: { input: [input], encoding_format: 'float' }, record, job, timeoutMs: 300000 });
+    if (r.status !== 200 || !r.json) throw bad(`${r.status}: ${r.text.slice(0, 300)}`);
+    return tidy(r.json.data && r.json.data[0] && r.json.data[0].embedding);
   }
   const asText = q => PREFIX + q;
   const asPicture = b64 => ({ content: [{ type: 'image_url', image_url: { url: 'data:image/jpeg;base64,' + b64 } }] });
@@ -146,19 +132,19 @@
      (Measured on the Mac: 0.80 against 0.68, and 0.78 against 0.70.) */
   const RED = '/9j/4AAQSkZJRgABAgAAAQABAAD//gAPTGF2YzYzLjEuMTAyAP/bAEMACBAQExATFhYWFhYWGhgaGxsbGhoaGhsbGx0dHSIiIh0dHRsbHR0gICIiJSYlIyMiIyYmKCgoMDAuLjg4OkVFU//EAE0AAQEAAAAAAAAAAAAAAAAAAAAGAQEBAQAAAAAAAAAAAAAAAAAABgcQAQAAAAAAAAAAAAAAAAAAAAARAQAAAAAAAAAAAAAAAAAAAAD/wAARCABAAEADASIAAhEAAxEA/9oADAMBAAIRAxEAPwCLASbfwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAH/2Q==';
   const GREEN = '/9j/4AAQSkZJRgABAgAAAQABAAD//gAPTGF2YzYzLjEuMTAyAP/bAEMACBAQExATFhYWFhYWGhgaGxsbGhoaGhsbGx0dHSIiIh0dHRsbHR0gICIiJSYlIyMiIyYmKCgoMDAuLjg4OkVFU//EAEwAAQEAAAAAAAAAAAAAAAAAAAAGAQEBAAAAAAAAAAAAAAAAAAAABhABAAAAAAAAAAAAAAAAAAAAABEBAAAAAAAAAAAAAAAAAAAAAP/AABEIAEAAQAMBIgACEQADEQD/2gAMAwEAAhEDEQA/AIsBKIkAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB//Z';
-  async function prove(url, m) {
+  async function prove(url, m, o) {
     const key = idOf(m) + '|' + US.models.runtime.info().version; if (US.settings.get('understand.findProved', '') === key) return;
-    const at = async x => routes.embed(url, x), dot = (a, b) => a.reduce((s, x, i) => s + x * b[i], 0);
+    const at = async x => routes.embed(url, x, o), dot = (a, b) => a.reduce((s, x, i) => s + x * b[i], 0);
     const red = await at(asPicture(RED)), green = await at(asPicture(GREEN)), r = await at(asText('a plain red picture')), g = await at(asText('a plain green picture'));
     if (!(dot(red, r) > dot(red, g) + 0.02 && dot(green, g) > dot(green, r) + 0.02)) throw new US.UserError('AI_FAILED', { title: `${m.name} doesn’t work properly on this computer, so it isn’t used.`, action: 'Search by words still works. Settings › Vision & listening models › Finding shots: choose “Words only”.', detail: `red ${dot(red, r).toFixed(3)}/${dot(red, g).toFixed(3)}, green ${dot(green, g).toFixed(3)}/${dot(green, r).toFixed(3)}` });
     US.settings.set('understand.findProved', key);
   }
   // tests put a stand-in here
-  const routes = { prove, embed: (url, input) => post(url, input), grab: (item, times) => US.understand.routes.grab(item, times), sound: (item, o) => US.understand.routes.sound(item, o) };
-  /** A line in “What was sent to AI” (it says: on this computer). */
+  const routes = { prove, embed: (url, input, o) => post(url, input, o), grab: (item, times) => US.understand.routes.grab(item, times), sound: (item, o) => US.understand.routes.sound(item, o) };
+  /** A line in “What was sent to AI” (it says: on this computer), given to fn to ask with. */
   async function logged(m, feature, what, fn) {
-    const log = US.ai && US.ai.sent, e = log ? log.begin({ provider: 'local', model: m.id, feature, req: { user: what }, est: { usd: 0, inputTokens: 0 } }) : null;
-    try { const r = await fn(); if (log) log.end(e, { ok: true, usd: 0 }); return r; } catch (x) { if (log) log.end(e, { ok: false, error: String(x && (x.detail || x.title || x.message) || x) }); throw x; }
+    const log = US.ai.sent, e = log.begin({ provider: 'local', model: m.id, feature, req: { user: what }, est: { usd: 0, inputTokens: 0 } });
+    try { const r = await fn(e); log.end(e, { ok: true, usd: 0 }); return r; } catch (x) { log.end(e, { ok: false, error: String(x && (x.detail || x.title || x.message) || x) }); throw x; }
   }
 
   /* =================== the kept rows =================== */
@@ -211,10 +197,10 @@
     const rowsOf = set => { const a = []; for (let i = 0; set && i < set.n; i++) a.push(set.q.subarray(i * DIM, (i + 1) * DIM)); return a; };
     const see = rec.see.q ? rowsOf(x.see) : [], hear = rec.hear.q ? rowsOf(x.hear) : [];
     const store = () => { rec.see.q = pack(see); rec.hear.q = pack(hear); rec.at = Date.now(); keep(item.path, key, rec); try { US.cache.set('find', key, rec); } catch (e) { /* disk full: kept in memory */ } };
-    const embed = inputs => US.models.use(m.id, { job }, async url => { await routes.prove(url, m); const a = []; for (const i of inputs) { if (job && job.check) job.check(); a.push(toBytes(await routes.embed(url, i))); } return a; });
+    const embed = (inputs, record) => US.models.use(m.id, { job }, async url => { await routes.prove(url, m, { record, job }); const a = []; for (const i of inputs) { if (job && job.check) job.check(); a.push(toBytes(await routes.embed(url, i, { record, job }))); } return a; });
     const say = (what, t) => job && job.set && job.set({ who: 'computer', msg: `${what} ${item.name} so its shots can be found · ${US.fmtDur(t)}` });
     try {
-      await logged(m, 'Finding shots', `Stills and sound of ${item.name || 'a clip'}, turned into numbers on this computer`, async () => {
+      await logged(m, 'Finding shots', `Stills and sound of ${item.name || 'a clip'}, turned into numbers on this computer`, async record => {
         const times = seeTimes(rec.dur || item.duration);
         while (!rec.see.cant && rec.see.next < times.length) {
           if (!keepGoing()) { out.more = true; return; }
@@ -222,7 +208,7 @@
           const want = times.slice(rec.see.next, rec.see.next + BATCH), t0 = Date.now(); say('Looking at', want[0]);
           const g = await routes.grab(item, want);
           if (!g.stills.length && !see.length) { rec.see.cant = g.why || 'can’t be read'; break; }
-          const got = await embed(g.stills.map(s => asPicture(s.data)));
+          const got = await embed(g.stills.map(s => asPicture(s.data)), record);
           got.forEach((r, i) => { see.push(r); rec.see.t.push(g.stills[i].t); }); out.did += got.length;
           rec.see.next += want.length; if (got.length) noteSpeed('still', (Date.now() - t0) / 1000 / got.length);
         }
@@ -239,7 +225,7 @@
             const t0 = Date.now(), some = [], at = []; say('Listening to', starts[rec.hear.next]);
             while (rec.hear.next < starts.length && some.length < BATCH) { const s = starts[rec.hear.next++], d = a.data.subarray(Math.floor(s * a.sr), Math.floor((s + HEAR_LEN) * a.sr)); if (!quiet(d)) { some.push(asSound(US.audio.wavBytes(d, a.sr))); at.push(s); } }
             const from = rec.hear.next; let got;
-            try { got = await embed(some); } catch (e) { rec.hear.next = at.length ? at[0] / HEAR_LEN : from; throw e; }
+            try { got = await embed(some, record); } catch (e) { rec.hear.next = at.length ? at[0] / HEAR_LEN : from; throw e; }
             got.forEach((r, i) => { hear.push(r); rec.hear.s.push(at[i]); }); out.did += got.length;
             if (got.length) noteSpeed('piece', (Date.now() - t0) / 1000 / got.length);
           }
@@ -274,6 +260,7 @@
   }
   /** Where building stands, in a sentence ('' when there is nothing to say). */
   function note(items) {
+    if (items.length && chosen() && !recorded()) return 'Finding shots by meaning is off while “Keep a copy of everything sent to AI” is off (Settings).';
     if (!on() || !items.length) return '';
     const B = backlog(items); if (!B.todo.length) return '';
     return `Finding shots by meaning works for ${B.done} of ${US.plural(items.length, 'clip')} so far${tooMuch(B) ? `; the rest (about ${US.fmtDur(B.secs)}) waits for Overnight prep or Run now` : ''}.`;
@@ -291,7 +278,7 @@
     const q = plain(query), Q = questions(m), had = Q.get(q);
     if (had) { Q.delete(q); Q.set(q, had); const b = Buffer.from(had, 'base64'); return new Float32Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)); }
     if (asking.has(q)) return asking.get(q);
-    const p = logged(m, 'Finding shots', q, () => US.models.use(m.id, { job }, url => routes.embed(url, asText(q)))).then(v => {
+    const p = logged(m, 'Finding shots', q, record => US.models.use(m.id, { job }, url => routes.embed(url, asText(q), { record, job }))).then(v => {
       Q.set(q, Buffer.from(v.buffer, v.byteOffset, v.byteLength).toString('base64')); while (Q.size > KEEP_Q) Q.delete(Q.keys().next().value);
       try { US.cache.set('find', 'questions-' + US.fsx.hash(idOf(m)), Array.from(Q)); } catch (e) { /* asked again next time */ }
       return v;
