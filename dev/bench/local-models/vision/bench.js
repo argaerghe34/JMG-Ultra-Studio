@@ -81,7 +81,7 @@ async function videoSuite(s, out, answers) {
 
 (async () => {
   const out = { label: A.label, date: new Date().toISOString(), computer: { cpu: os.cpus()[0].model, cores: os.cpus().length, memoryGB: r(os.totalmem() / 2 ** 30), platform: `${os.platform()} ${os.release()} ${os.arch()}` },
-    model: path.basename(A.model), modelMB: r(fs.statSync(A.model).size / 1e6), mmproj: path.basename(A.mmproj), mmprojMB: r(fs.statSync(A.mmproj).size / 1e6), flags: A.flags, sampling: A.sampling || 'as the app (temperature 0.2)', runs: A.runs, clips: clips.map(c => c.id), starts: [], cases: [], video: [] };
+    model: path.basename(A.model), modelMB: r(fs.statSync(A.model).size / 1e6), mmproj: path.basename(A.mmproj), mmprojMB: r(fs.statSync(A.mmproj).size / 1e6), flags: A.flags.replace(/\S*[\/\\]/g, ''), sampling: A.sampling || 'as the app (temperature 0.2)', runs: A.runs, clips: clips.map(c => c.id), starts: [], cases: [], video: [] };
   try { out.helper = execFileSync('/bin/sh', ['-c', '"$0" --version 2>&1 | grep -m1 version', A.server], { encoding: 'utf8', env: ENV }).trim(); } catch (e) { out.helper = ''; }
   const answers = {}, save = () => { if (A.out) { fs.mkdirSync(path.dirname(path.resolve(A.out)), { recursive: true }); fs.writeFileSync(A.out, JSON.stringify(out, null, 1) + '\n'); } if (A.answers) fs.writeFileSync(A.answers, JSON.stringify(answers, null, 1)); };
   const groups = new Map();

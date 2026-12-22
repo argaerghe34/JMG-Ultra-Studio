@@ -1,0 +1,110 @@
+{
+ "label": "lfm3-vl-2b-b13368-cpu",
+ "date": "2026-12-22T16:21:45.084Z",
+ "computer": {
+  "cpu": "Apple M4 Pro",
+  "cores": 14,
+  "memoryGB": 24,
+  "platform": "darwin 27.3.0 arm64"
+ },
+ "model": "LFM3-VL-2B-QAD-Q4_0.gguf",
+ "modelMB": 1050,
+ "mmproj": "mmproj-LFM3-VL-2B-Q8_0.gguf",
+ "mmprojMB": 203,
+ "flags": "",
+ "sampling": "{\"temperature\":0.1,\"top_k\":50,\"top_p\":1,\"min_p\":0,\"repeat_penalty\":1.1}",
+ "runs": 8,
+ "clips": [
+  "C007_reveal_pullback",
+  "C010_mixed",
+  "I001_interview",
+  "J001_spoken_interview",
+  "P1003525",
+  "S04_walkthrough",
+  "S06_face_interview",
+  "S07_face_walkthrough",
+  "S10_tilt_up"
+ ],
+ "starts": [
+  {
+   "flags": "8192|--device none -ngl 0 --no-mmproj-offload",
+   "loadMs": 1155,
+   "firstAskMs": 5398,
+   "firstAskPromptMs": 2664,
+   "load1": 4.5,
+   "peakRssMB": 2846,
+   "footprintMB": 1933,
+   "load1End": 7.2
+  }
+ ],
+ "cases": [
+  {
+   "id": "cpu-strict",
+   "suite": "cpu",
+   "change": {
+    "width": 512,
+    "stills": 4,
+    "answer": "app",
+    "oneLine": false,
+    "ctx": 8192,
+    "parallel": 1,
+    "flags": "--device none -ngl 0 --no-mmproj-offload"
+   },
+   "asks": 5,
+   "failed": 0,
+   "secPerStill": 1.281,
+   "secPerStillMean": 1.295,
+   "secPerAsk": 5.12,
+   "minutesPerHour": 7.68,
+   "encodeMsPerStill": 234,
+   "promptMs": 2042,
+   "answerMs": 3087,
+   "promptTokensNew": 648,
+   "promptTokensCached": 462,
+   "cachedRange": [
+    462,
+    462
+   ],
+   "answerTokens": 406,
+   "promptTps": 317,
+   "answerTps": 133,
+   "badJson": 0,
+   "cutOff": 0
+  },
+  {
+   "id": "cpu-strict-short",
+   "suite": "cpu",
+   "change": {
+    "width": 512,
+    "stills": 4,
+    "answer": "short",
+    "oneLine": true,
+    "ctx": 8192,
+    "parallel": 1,
+    "flags": "--device none -ngl 0 --no-mmproj-offload"
+   },
+   "asks": 5,
+   "failed": 0,
+   "secPerStill": 0.785,
+   "secPerStillMean": 0.772,
+   "secPerAsk": 3.14,
+   "minutesPerHour": 4.71,
+   "encodeMsPerStill": 230,
+   "promptMs": 1985,
+   "answerMs": 1143,
+   "promptTokensNew": 648,
+   "promptTokensCached": 293,
+   "cachedRange": [
+    293,
+    293
+   ],
+   "answerTokens": 156,
+   "promptTps": 326,
+   "answerTps": 135.7,
+   "badJson": 0,
+   "cutOff": 0
+  }
+ ],
+ "video": [],
+ "helper": "version: 1.2.0-dev (build 13368, commit 7b923e60a)"
+}

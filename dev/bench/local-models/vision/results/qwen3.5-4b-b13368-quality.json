@@ -1,0 +1,115 @@
+{
+ "label": "qwen3.5-4b-b13368",
+ "date": "2026-12-22T16:24:08.013Z",
+ "model": "Qwen3.5-4B-Q4_K_M.gguf",
+ "flags": "",
+ "sampling": "{\"temperature\":0.7,\"top_p\":0.8,\"top_k\":20,\"min_p\":0,\"presence_penalty\":1.5}",
+ "thinking": false,
+ "width": 512,
+ "describe": [
+  {
+   "id": "app",
+   "photos": 20,
+   "named": 45,
+   "of": 45,
+   "percent": 100,
+   "allNamed": 20,
+   "secPerPhoto": 2.83,
+   "promptTokensNew": 274.5,
+   "answerTokens": 126,
+   "badJson": 0,
+   "empty": 0,
+   "failed": 0,
+   "missed": []
+  },
+  {
+   "id": "short-one-line",
+   "photos": 20,
+   "named": 42,
+   "of": 45,
+   "percent": 93.3,
+   "allNamed": 18,
+   "secPerPhoto": 1.06,
+   "promptTokensNew": 274.5,
+   "answerTokens": 30,
+   "badJson": 0,
+   "empty": 0,
+   "failed": 0,
+   "missed": [
+    "139: tv|television|screen, table|chairs",
+    "1268: river|water|canal"
+   ]
+  },
+  {
+   "id": "text",
+   "photos": 20,
+   "named": 40,
+   "of": 45,
+   "percent": 88.9,
+   "allNamed": 16,
+   "secPerPhoto": 1.46,
+   "promptTokensNew": 274.5,
+   "answerTokens": 48,
+   "badJson": 0,
+   "empty": 0,
+   "failed": 0,
+   "missed": [
+    "139: tv|television|screen, table|chairs",
+    "872: player|men|man",
+    "1490: man|person|paddler|surfer",
+    "1503: keyboard"
+   ]
+  }
+ ],
+ "usable": {
+  "secPerFrame": 1.89,
+  "kinds": [
+   {
+    "kind": "good",
+    "frames": 4,
+    "yes": 3,
+    "maybe": 1,
+    "no": 0,
+    "meanScore": 3.5,
+    "rightReason": null
+   },
+   {
+    "kind": "blurred",
+    "frames": 4,
+    "yes": 0,
+    "maybe": 0,
+    "no": 4,
+    "meanScore": 1,
+    "rightReason": 4
+   },
+   {
+    "kind": "dark",
+    "frames": 4,
+    "yes": 0,
+    "maybe": 2,
+    "no": 2,
+    "meanScore": 1.5,
+    "rightReason": 4
+   },
+   {
+    "kind": "blown out",
+    "frames": 4,
+    "yes": 0,
+    "maybe": 1,
+    "no": 3,
+    "meanScore": 1.5,
+    "rightReason": 4
+   },
+   {
+    "kind": "shake",
+    "frames": 4,
+    "yes": 0,
+    "maybe": 0,
+    "no": 4,
+    "meanScore": 1,
+    "rightReason": 4
+   }
+  ]
+ },
+ "footprintMB": 8906
+}

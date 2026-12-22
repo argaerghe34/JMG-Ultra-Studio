@@ -1,0 +1,110 @@
+{
+ "label": "gemma-4-e2b-b12359-video",
+ "date": "2026-12-22T16:31:45.434Z",
+ "computer": {
+  "cpu": "Apple M4 Pro",
+  "cores": 14,
+  "memoryGB": 24,
+  "platform": "darwin 27.3.0 arm64"
+ },
+ "model": "gemma-4-E2B-it-Q4_0.gguf",
+ "modelMB": 2841,
+ "mmproj": "mmproj-gemma-4-E2B-it-Q8_0.gguf",
+ "mmprojMB": 557,
+ "flags": "--video-fps 1",
+ "sampling": "as the app (temperature 0.2)",
+ "runs": 5,
+ "clips": [
+  "C007_reveal_pullback",
+  "C010_mixed",
+  "I001_interview",
+  "J001_spoken_interview",
+  "P1003525",
+  "S04_walkthrough",
+  "S06_face_interview",
+  "S07_face_walkthrough",
+  "S10_tilt_up"
+ ],
+ "starts": [
+  {
+   "flags": "8192|",
+   "loadMs": 836,
+   "firstAskMs": 5503,
+   "firstAskPromptMs": 1056,
+   "load1": 3,
+   "peakRssMB": 3838,
+   "footprintMB": 1145,
+   "load1End": 3.9
+  },
+  {
+   "flags": "video",
+   "loadMs": 784,
+   "firstAskMs": null,
+   "firstAskPromptMs": null,
+   "load1": 3.9,
+   "peakRssMB": 4197,
+   "footprintMB": 1485,
+   "load1End": 3.6
+  }
+ ],
+ "cases": [
+  {
+   "id": "base",
+   "suite": "base",
+   "change": {
+    "width": 512,
+    "stills": 4,
+    "answer": "app",
+    "oneLine": false,
+    "ctx": 8192,
+    "parallel": 1,
+    "flags": ""
+   },
+   "asks": 5,
+   "failed": 0,
+   "secPerStill": 1.267,
+   "secPerStillMean": 1.17,
+   "secPerAsk": 5.07,
+   "minutesPerHour": 7.6,
+   "encodeMsPerStill": 71,
+   "promptMs": 666,
+   "answerMs": 4386,
+   "promptTokensNew": 413,
+   "promptTokensCached": 467,
+   "cachedRange": [
+    467,
+    467
+   ],
+   "answerTokens": 435,
+   "promptTps": 619,
+   "answerTps": 99.6,
+   "badJson": 0,
+   "cutOff": 0
+  }
+ ],
+ "video": [
+  {
+   "id": "video-text",
+   "asks": 5,
+   "error": null,
+   "wallMs": 2238,
+   "promptTokensNew": 983,
+   "promptMs": 1556,
+   "encodeMs": 633,
+   "answerTokens": 59,
+   "answerMs": 587
+  },
+  {
+   "id": "video-app",
+   "asks": 5,
+   "error": null,
+   "wallMs": 4543,
+   "promptTokensNew": 902,
+   "promptMs": 1528,
+   "encodeMs": 639,
+   "answerTokens": 287,
+   "answerMs": 2916
+  }
+ ],
+ "helper": "version: 1.0.0-dev (build 12359, commit b1b770d90)"
+}

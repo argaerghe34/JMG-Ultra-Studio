@@ -19,7 +19,7 @@ const num = p => String(+p.id.replace(/\D/g, ''));
 const SPOIL = { good: 'null', blurred: 'gblur=sigma=14', dark: 'lutrgb=r=val*0.10:g=val*0.10:b=val*0.10', 'blown out': "lutrgb=r='min(255,120+val*2.6)':g='min(255,120+val*2.6)':b='min(255,120+val*2.6)'", shake: 'avgblur=sizeX=26:sizeY=2' };
 const RIGHT = { blurred: /blurry/, dark: /dark/, 'blown out': /bright|glare/, shake: /blurry|shaky/ };
 (async () => {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'us-quality-')), out = { label: A.label, date: new Date().toISOString(), model: path.basename(A.model), flags: A.flags, sampling: A.sampling || 'as the app (temperature 0.2)', thinking: !!A.thinking, width, describe: [], usable: null }, answers = {};
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'us-quality-')), out = { label: A.label, date: new Date().toISOString(), model: path.basename(A.model), flags: A.flags.replace(/\S*[\/\\]/g, ''), sampling: A.sampling || 'as the app (temperature 0.2)', thinking: !!A.thinking, width, describe: [], usable: null }, answers = {};
   const spoilt = [];
   if (what.includes('usable')) for (const p of photos.filter((_, i) => i % 5 === 2)) for (const [k, vf] of Object.entries(SPOIL)) {
     const f = path.join(tmp, `${num(p)}-${k.replace(' ', '-')}.png`);

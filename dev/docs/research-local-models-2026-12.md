@@ -39,12 +39,13 @@
 | **LFM3-VL 2B** (helper b12359) | **87** | **0.8** | 7 | **32** |
 | LFM3-Omni 2B | 86 | 1.1 | 8 | 32 |
 | Qwen 3.5 2B | 85 | 1.4 | 6 | 29 |
+| Qwen 3.5 4B | 87 | 2.8 | 8 | 32 |
+| Qwen 3.5 0.8B | 77 | 0.9 | 8 | 32 |
 | MiniCPM-V 4.7 1B | 75 | 0.8 | 8 | 32 |
 | Gemma 4 E2B (now) | 71 | 1.6 | 7 | 17 |
 
-Still running: Qwen 3.5 0.8B and 4B, and speed without a graphics chip. They will be added here.
-
-- Judged by eye, 15 of Gemma's 40 descriptions said something wrong, and 1 of LFM3-VL's.
+- Judged by eye, at least 15 of Gemma's 40 descriptions said something wrong, and 1 of LFM3-VL's. Qwen 3.5 0.8B is the quickest but invents things: at least 14 of 40 wrong.
+- MiniCPM says "maybe" to spoilt and good frames alike, so its last two columns look better than they are.
 - "Things named" is a word count; differences of two or three mean nothing.
 - LFM3-VL sometimes fills in "reaction: none". The app now drops those.
 - Its maker's best published scores need a slow "thinking" mode (average 71.4, or 62.1 without). It was tested here without.
@@ -52,8 +53,11 @@ Still running: Qwen 3.5 0.8B and 4B, and speed without a graphics chip. They wil
 **Getting the most from it**
 - **The answer takes the time, not the picture.** For Gemma, writing was 4.5 of 5.3 seconds. Asked for its answer on one line, it went from 1.33 to 0.70 seconds a still on video clips. LFM3-VL gained nothing from this.
 - Smaller stills save nothing: 256, 384 and 512 pixels cost Gemma the same. Keep 512.
-- Four stills in one request is a good number. The fixed instructions are already reused between requests.
-- Native video input isn't worth it yet: it needs ffmpeg, and frames keep their full size.
+- **Show LFM3-VL one still at a time.** Four at once is hardly quicker (0.65 against 0.69 seconds a still) and the words get poor: "same as previous shot". For Gemma, four at once is right.
+- **No example answers in the instructions.** Small models copy them: one saw "two women in aprons" in a photo of a bear.
+- **Without a graphics chip** (this Mac's processor alone): LFM3-VL 1.3 seconds a still, Gemma 2.1. An ordinary Windows laptop will be slower; not measured.
+- **For later:** a newer helper and a 59 MB extra file make Gemma quicker still (0.48 seconds) with the same answers.
+- Native video input isn't worth it for everything: it needs ffmpeg and costs about three times one still per 10 seconds. It described a camera move well, so it may suit chosen moments.
 
 ## 3. Quick decisions: measured
 d1 models choose from answers instead of writing. On 512-pixel stills:
@@ -67,7 +71,7 @@ d1 models choose from answers instead of writing. On 512-pixel stills:
 | Time for one question | about 0.2 s |
 | Five questions together | 0.9 s on b12359, 0.3 s on b13604 |
 
-It also calls most dark frames, and all blown-out ones, blurred. Number and box questions need helper b13377 or newer.
+It also calls nearly all dark and blown-out frames blurred. In the app it is asked for the one main fault instead. Number and box questions need helper b13377 or newer.
 
 ## 4. Hearing: measured
 One short question per clip. Figures are balanced percentages, so guessing scores the "chance" column.
@@ -122,7 +126,7 @@ Apple's text reading does not list Hebrew.
 | [Cohere Transcribe 2.0 nano](https://huggingface.co/ggml-org/cohere-transcribe-2.0-nano-GGUF) | cohere-transcribe-2.0-nano-Q8_0.gguf (89,564,544); mmproj (383,457,888). Needs a helper newer than b12359 | Apache-2.0 |
 | [Qwen 3.5 2B](https://huggingface.co/unsloth/Qwen3.5-2B-GGUF) | Qwen3.5-2B-Q4_K_M.gguf (1,280,835,840); mmproj-F16.gguf (668,227,264) | Apache-2.0 |
 
-Checksums of the models being added are in `models-2.json`.
+Checksums of the models being added are in `models-2.json` (it comes with the model list, step 2 below).
 
 - **LFM Open License v1.0** (read in full): commercial use is not licensed at US$10 million of yearly revenue or more. It binds each person using the model, so the app says so before Download. **Qwen 3.5 2B is the alternative without that limit.**
 - **Apple silicon:** everything above ran. **Windows without a graphics card:** ready-made programs exist; not tested. **Intel Mac:** llama.cpp stopped publishing builds on [11 December 2026](https://github.com/ggml-org/llama.cpp/pull/34402), so those Macs stay on b12359.
@@ -145,8 +149,8 @@ Checksums of the models being added are in `models-2.json`.
 |---|---|---|
 | 1. Helper faults: long answers cut off, stray programs, unsafe updates | S–M | [done, waiting to be merged](https://github.com/argaerghe34/JMG-Ultra-Studio/pull/47); tested in Premiere and Resolve |
 | 2. One model list instead of two, with LFM3-VL | M | [draft](https://github.com/argaerghe34/JMG-Ultra-Studio/pull/48); tested in Premiere and Resolve |
-| 3. d1-Omni for Selects and sounds | M | being built |
-| 4. Search by meaning | L | being built |
+| 3. d1-Omni for Selects and sounds | M | [draft](https://github.com/argaerghe34/JMG-Ultra-Studio/pull/50); works outside the editors |
+| 4. Search by meaning | L | the same draft |
 | 5. Delivery notes instead of scores | M | next; needs real interviews to check |
 | 6. Speaker labels | M | after that; adds a second helper program |
 | 7. Newer helper, and a graphics build for Windows | M | later; needs the PC |

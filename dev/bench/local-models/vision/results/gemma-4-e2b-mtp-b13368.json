@@ -1,0 +1,176 @@
+{
+ "label": "gemma-4-e2b-mtp-b13368",
+ "date": "2026-12-22T16:36:11.811Z",
+ "computer": {
+  "cpu": "Apple M4 Pro",
+  "cores": 14,
+  "memoryGB": 24,
+  "platform": "darwin 27.3.0 arm64"
+ },
+ "model": "gemma-4-E2B-it-Q4_0.gguf",
+ "modelMB": 2841,
+ "mmproj": "mmproj-gemma-4-E2B-it-Q8_0.gguf",
+ "mmprojMB": 557,
+ "flags": "-md mtp-gemma-4-E2B-it-Q4_0.gguf --spec-type draft-mtp",
+ "sampling": "as the app (temperature 0.2)",
+ "runs": 8,
+ "clips": [
+  "C007_reveal_pullback",
+  "C010_mixed",
+  "I001_interview",
+  "J001_spoken_interview",
+  "P1003525",
+  "S04_walkthrough",
+  "S06_face_interview",
+  "S07_face_walkthrough",
+  "S10_tilt_up"
+ ],
+ "starts": [
+  {
+   "flags": "8192|",
+   "loadMs": 1543,
+   "firstAskMs": 3036,
+   "firstAskPromptMs": 619,
+   "load1": 3.9,
+   "peakRssMB": 4670,
+   "footprintMB": 1908,
+   "load1End": 4.2
+  }
+ ],
+ "cases": [
+  {
+   "id": "base",
+   "suite": "base",
+   "change": {
+    "width": 512,
+    "stills": 4,
+    "answer": "app",
+    "oneLine": false,
+    "ctx": 8192,
+    "parallel": 1,
+    "flags": ""
+   },
+   "asks": 8,
+   "failed": 0,
+   "secPerStill": 0.707,
+   "secPerStillMean": 0.685,
+   "secPerAsk": 2.83,
+   "minutesPerHour": 4.24,
+   "encodeMsPerStill": 77,
+   "promptMs": 464,
+   "answerMs": 2355,
+   "promptTokensNew": 413,
+   "promptTokensCached": 467,
+   "cachedRange": [
+    467,
+    467
+   ],
+   "answerTokens": 438,
+   "promptTps": 887,
+   "answerTps": 187.1,
+   "badJson": 0,
+   "cutOff": 0
+  },
+  {
+   "id": "stills-1",
+   "suite": "stills",
+   "change": {
+    "width": 512,
+    "stills": 1,
+    "answer": "app",
+    "oneLine": false,
+    "ctx": 8192,
+    "parallel": 1,
+    "flags": ""
+   },
+   "asks": 8,
+   "failed": 0,
+   "secPerStill": 1.074,
+   "secPerStillMean": 1.107,
+   "secPerAsk": 1.07,
+   "minutesPerHour": 6.44,
+   "encodeMsPerStill": 81,
+   "promptMs": 136,
+   "answerMs": 933,
+   "promptTokensNew": 128,
+   "promptTokensCached": 467,
+   "cachedRange": [
+    467,
+    467
+   ],
+   "answerTokens": 165,
+   "promptTps": 945,
+   "answerTps": 170.6,
+   "badJson": 0,
+   "cutOff": 0
+  },
+  {
+   "id": "answer-app-one-line",
+   "suite": "answer",
+   "change": {
+    "width": 512,
+    "stills": 4,
+    "answer": "app",
+    "oneLine": true,
+    "ctx": 8192,
+    "parallel": 1,
+    "flags": ""
+   },
+   "asks": 8,
+   "failed": 0,
+   "secPerStill": 0.479,
+   "secPerStillMean": 0.471,
+   "secPerAsk": 1.91,
+   "minutesPerHour": 2.87,
+   "encodeMsPerStill": 76,
+   "promptMs": 475,
+   "answerMs": 1431,
+   "promptTokensNew": 413,
+   "promptTokensCached": 486,
+   "cachedRange": [
+    486,
+    486
+   ],
+   "answerTokens": 198,
+   "promptTps": 869,
+   "answerTps": 139.3,
+   "badJson": 0,
+   "cutOff": 0
+  },
+  {
+   "id": "answer-short-one-line",
+   "suite": "answer",
+   "change": {
+    "width": 512,
+    "stills": 4,
+    "answer": "short",
+    "oneLine": true,
+    "ctx": 8192,
+    "parallel": 1,
+    "flags": ""
+   },
+   "asks": 8,
+   "failed": 0,
+   "secPerStill": 0.334,
+   "secPerStillMean": 0.338,
+   "secPerAsk": 1.34,
+   "minutesPerHour": 2.01,
+   "encodeMsPerStill": 76,
+   "promptMs": 475,
+   "answerMs": 851,
+   "promptTokensNew": 413,
+   "promptTokensCached": 298,
+   "cachedRange": [
+    298,
+    298
+   ],
+   "answerTokens": 117,
+   "promptTps": 868,
+   "answerTps": 142.8,
+   "badJson": 0,
+   "cutOff": 0
+  }
+ ],
+ "video": [],
+ "helper": "version: 1.2.0-dev (build 13368, commit 7b923e60a)"
+}
