@@ -4,9 +4,9 @@ Everything in JMG Ultra Studio works without AI. A key makes Story's themes (you
 
 **From 1.3.5: read once.** With Claude, Story's AI features and Ask all start from the same copy of the transcripts you're working on, kept by Claude for an hour. The first request of the hour pays to store it (about twice the normal price for that part); every request after reads it at a twentieth. For example 50,000 tokens of transcript on Opus 5.5: about 40¢ the first time, then about 1¢ a request, plus each answer. The table below was measured before 1.3.5, when each feature sent its own selection of lines.
 
-**Measured on your FJL Summer 2026 project** (54 interviews, about 14 hours, 7,237 lines). These are estimates from the exact text Ultra Studio would send; answers are usually shorter than allowed for, so real costs tend to be a little lower.
+**Measured on your FJL Summer 2026 project** (54 interviews, about 14 hours, 7,237 lines). These are estimates from the exact text Ultra Studio would send; answers are usually shorter than allowed for, so real costs tend to be a little lower. Worked out for the 5.5 models; Opus 5.6 and Sonnet 5.6 have the same prices per token.
 
-| What you do | Opus 5.5 (best) | Asked again soon after | Sonnet 5.5 | Haiku 5.5 |
+| What you do | Opus 5.6 or 5.5 (best) | Asked again soon after | Sonnet 5.6 or 5.5 | Haiku 5.5 |
 |---|---|---|---|---|
 | Find themes (all interviews) | about 32¢ | about 6¢ | 16¢ | under 1¢ |
 | Your own theme / Find more on a topic | about 14¢ | about 9¢ | 7¢ | under 1¢ |
@@ -32,8 +32,8 @@ Moments on *Everything useful* checks every candidate: about $1.77 on BollagKrem
 ### A typical project
 
 For an FJL-sized documentary – two theme runs, ten own themes / Find more searches, six narrative drafts, one Moments pass and about fifty Assistant requests:
-- **Claude Opus 5.5: about $5**
-- Claude Sonnet 5.5: about $2.50
+- **Claude Opus 5.6 or 5.5: about $5**
+- Claude Sonnet 5.6 or 5.5: about $2.50
 - Claude Haiku 5.5: about 15¢ (much weaker at judging story)
 
 Using *Everything* for every search on a project that size comes to roughly $20–25 with Opus. Most of the benefit comes from one *Everything* pass of Find themes near the start; keep everyday searches at the default.

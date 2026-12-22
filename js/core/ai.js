@@ -23,9 +23,12 @@
 
   /* ---------- models and prices (US dollars per million tokens; Anthropic bills in USD) ---------- */
   const MODELS = {
-    'claude-opus-5-5': { name: 'Claude Opus 5.5', short: 'Opus – best', in: 4, out: 20, cacheRead: 0.20, cacheWrite: 5, fallbacks: true },
-    'claude-sonnet-5-5': { name: 'Claude Sonnet 5.5', short: 'Sonnet – about half', in: 2, out: 10, cacheRead: 0.20, cacheWrite: 2.5, fallbacks: true },
-    'claude-haiku-5-5': { name: 'Claude Haiku 5.5', short: 'Haiku – cheapest', in: 0.10, out: 0.50, cacheRead: 0.01, cacheWrite: 0.125, fallbacks: false }
+    // prices read on 22 Dec 2026 (platform.claude.com › Pricing); the menus list them in this order
+    'claude-opus-5-6': { name: 'Claude Opus 5.6', short: 'newest, best for story work', in: 4, out: 20, cacheRead: 0.20, cacheWrite: 5, fallbacks: true },
+    'claude-sonnet-5-6': { name: 'Claude Sonnet 5.6', short: 'newest, about half the price', in: 2, out: 10, cacheRead: 0.10, cacheWrite: 2.5, fallbacks: true },
+    'claude-haiku-5-5': { name: 'Claude Haiku 5.5', short: 'cheapest', in: 0.10, out: 0.50, cacheRead: 0.01, cacheWrite: 0.125, fallbacks: false },
+    'claude-opus-5-5': { name: 'Claude Opus 5.5', short: 'previous Opus, same price', in: 4, out: 20, cacheRead: 0.20, cacheWrite: 5, fallbacks: true },
+    'claude-sonnet-5-5': { name: 'Claude Sonnet 5.5', short: 'previous Sonnet, same price', in: 2, out: 10, cacheRead: 0.10, cacheWrite: 2.5, fallbacks: true }
   };
   const CLAUDE_MODEL = 'claude-opus-5-5';
   function claudeModel() { const m = US.settings.get('claudeModel', CLAUDE_MODEL); return MODELS[m] ? m : CLAUDE_MODEL; }
@@ -378,6 +381,7 @@
     if (r.status === 401 || r.status === 403) return new US.UserError('AI_KEY', { title: `Your ${provider} key was turned down.`, action: 'Check the key in Settings (copy it again from the provider’s website).', detail });
     if (r.status === 429) return new US.UserError('AI_FAILED', { title: `${provider} says you’ve hit your usage limit for now.`, action: 'Wait a minute and try again, or use the built-in commands.', detail });
     if (r.status === 404) return new US.UserError('AI_FAILED', { title: `That ${provider} model isn’t available to your key.`, action: 'Pick another model in Settings, or switch to the other AI.', detail });
+    if (r.status === 400 && /data retention/i.test(said)) return new US.UserError('AI_FAILED', { title: 'That Claude model isn’t available to an account set to keep no data.', action: 'Pick another Claude model (Sonnet 5.6 or Opus 5.5) in Settings › AI › Models, or for this chat.', detail });
     if (r.status === 400) return new US.UserError('AI_FAILED', { title: `${provider} didn’t accept the request.`, action: 'Try again; if it keeps happening, send the details to support.', detail });
     if (r.status >= 500) return new US.UserError('AI_FAILED', { title: `${provider} is having problems right now.`, action: 'Try again in a few minutes.', detail });
     return new US.UserError('AI_FAILED', { detail });
@@ -429,6 +433,7 @@
     sentLog.end(logged, { ok: true, model: usedModel, usd: msg.usage ? costOf(usedModel, msg.usage) : 0, tokensIn: msg.usage ? msg.usage.input_tokens + (msg.usage.cache_read_input_tokens || 0) + (msg.usage.cache_creation_input_tokens || 0) : 0, cacheRead: msg.usage ? msg.usage.cache_read_input_tokens || 0 : 0, tokensOut: msg.usage ? msg.usage.output_tokens : 0 });
     if (msg.usage && (msg.usage.cache_read_input_tokens || msg.usage.cache_creation_input_tokens)) noteWarm([].concat(Array.isArray(user) ? user : [], Array.isArray(system) ? system : []), usedModel, startedAt);
     if (msg.stop_reason === 'refusal') throw new US.UserError('AI_REFUSED', { detail: JSON.stringify(msg.stop_details || {}) });
+    if (msg.stop_reason === 'schema_enforcement_failed') throw new US.UserError('AI_FAILED', { title: 'The AI’s answer didn’t come back in the form Ultra Studio needs.', action: 'Try again; if it keeps happening, pick another model.', detail: 'stop_reason schema_enforcement_failed' });
     if (msg.stop_reason === 'max_tokens') throw new US.UserError('AI_FAILED', { title: 'The AI’s answer was too long and got cut off.', action: 'Try a smaller request (fewer clips or interviews at once).', detail: 'stop_reason max_tokens' });
     const text = red.restore((msg.content || []).filter(b => b.type === 'text').map(b => b.text).join(''));
     return { text, usage: msg.usage };

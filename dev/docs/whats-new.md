@@ -1,3 +1,11 @@
+## What's new in 1.3.49
+
+**Claude Opus 5.6 and Claude Sonnet 5.6.** Choose either in Settings › AI › Models, or for one chat in Ask's “Which AI” menu. They cost the same per token as Opus 5.5 and Sonnet 5.5, which stay in the list with Haiku 5.5. The model you use now is not changed for you. The Claude model setting is now a menu with the full names.
+
+**Good to know about Opus 5.6:** Anthropic only offers it to accounts that keep requests for 30 days, which is the normal setting. If your Anthropic account is set to keep no data, Ultra Studio says so and suggests Sonnet 5.6 or Opus 5.5.
+
+**Sonnet 5.5's cost was slightly overstated:** text Claude re-reads from its cache is counted at 10¢ per million tokens, not 20¢, matching Anthropic's price list.
+
 ## What's new in 1.3.48.2
 
 **Punch-ins and slow zooms no longer stretch the picture in Premiere.** Since 1.3.48 they go on a Transform effect, which Premiere adds with separate Scale Height and Scale Width; only the height was being set. Both now move together, for Punch in, Punch in every other, your own punch-in buttons, Slow zoom in / out, Back to 100%, the mVFX camera moves (Push in, Pans, Tilts, Punch) and Silence Cut's punch-ins.

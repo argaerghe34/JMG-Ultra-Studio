@@ -120,7 +120,7 @@
 
       /* Claude model + cost controls */
       const M = US.ai.MODELS;
-      const modelSel = ui.segmented({ options: Object.keys(M).map(k => ({ value: k, label: M[k].short, title: `${M[k].name}: $${M[k].in} per million tokens in, $${M[k].out} out` })), value: US.ai.claudeModel(), onChange: v => { US.settings.set('claudeModel', v); status(); } });
+      const modelSel = ui.select({ options: Object.keys(M).map(k => ({ value: k, label: `${M[k].name.replace('Claude ', '')} – ${M[k].short}` })), value: US.ai.claudeModel(), onChange: v => { US.settings.set('claudeModel', v); status(); } });
       const askSel = ui.select({ options: [{ value: '0.10', label: 'over 10¢' }, { value: '0.25', label: 'over 25¢' }, { value: '0.50', label: 'over 50¢' }, { value: '1', label: 'over $1' }, { value: '0', label: 'never ask' }], value: String(US.settings.get('aiConfirmAbove', 0.25)), onChange: v => US.settings.set('aiConfirmAbove', +v) });
       const capInput = ui.input({ type: 'number', value: US.settings.get('aiMonthlyCap', 0) || '', placeholder: 'No limit', onInput: v => US.settings.set('aiMonthlyCap', Math.max(0, +v || 0)) });
       const spendBox = h('div');
@@ -180,7 +180,7 @@
           keyField('geminiKey', 'Google Gemini API key', 'From aistudio.google.com › Get API key. Has a free daily allowance.', 'gemini')
         ], { open: !hasKey, hint: hasKey ? 'saved on this computer' : 'none yet' }),
         sec('ai-models', 'Models', [
-          ui.field('Claude model', modelSel, 'Opus gives the best story judgement. Sonnet costs about half; Haiku a fortieth but is noticeably weaker at story work.'),
+          ui.field('Claude model', modelSel, 'Opus gives the best story judgement. Sonnet costs about half; Haiku a fortieth but is noticeably weaker at story work. 5.6 costs the same as 5.5. Ask can use a different model for each chat.'),
           ui.field('Gemini model', h('div.row', h('div.grow', gemSel), gemCheck), h('span', gemHint, ' Free tier: Google may use what you send to improve its products, and people there may read it – so not for interviews you’ve promised to keep private. Its daily limits are low (check aistudio.google.com › Rate limits). With billing switched on in Google AI Studio, Google doesn’t use it, and 3.8 Flash costs $0.75 / $3.75 per million tokens in / out until 31 Dec 2026, then $1.50 / $7.50.')),
           ui.toggle({ label: 'Read the interviews once and share them (Claude)', hint: 'Every Story AI feature and Ask start from the same copy of your transcripts, which Claude keeps for an hour – after the first request each reads them at a twentieth of the price. Off: each feature sends its own selection of lines (the “How much the AI reads” sliders).', value: US.settings.get('ai.shareTranscripts', true) !== false, onChange: x => US.settings.set('ai.shareTranscripts', x) })
         ], { hint: 'Claude, Gemini, shared transcripts' }),

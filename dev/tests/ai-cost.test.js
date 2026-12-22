@@ -104,3 +104,29 @@ test('a job with a budget is charged what each request really cost, not its caut
   });
   assert.strictEqual(left, 1);
 });
+
+test('Opus 5.6 and Sonnet 5.6: offered beside the 5.5 models, priced as published, and sent under their own names', async () => {
+  const https = require('https'), EE = require('events'), real = https.request;
+  const had = { p: US.settings.get('aiProvider'), m: US.settings.get('claudeModel'), k: US.secrets.get('anthropicKey') };
+  const use = { input_tokens: 1e6, output_tokens: 1e6, cache_read_input_tokens: 1e6 };
+  assert.ok(Math.abs(US.ai.costOf('claude-opus-5-6', use) - 24.2) < 1e-9 && Math.abs(US.ai.costOf('claude-sonnet-5-6', use) - 12.1) < 1e-9);
+  const fs = require('fs'), ledger = require('path').join(US.fsx.dataDir, 'ai-usage.json'), before = fs.existsSync(ledger) ? fs.readFileSync(ledger) : null;
+  const sent = [];
+  https.request = (o, cb) => { const req = new EE(); req.destroy = () => {}; req.write = d => sent.push({ body: JSON.parse(d), headers: o.headers });
+    req.end = () => setImmediate(() => { const res = new EE(); res.statusCode = 200; cb(res); res.emit('data', Buffer.from(JSON.stringify({ model: sent[sent.length - 1].body.model, content: [{ type: 'thinking', thinking: '' }, { type: 'text', text: '{"ok":true}' }], usage: { input_tokens: 5, output_tokens: 5 }, stop_reason: 'end_turn' }))); res.emit('end'); });
+    return req; };
+  US.settings.set('aiProvider', 'claude'); US.secrets.set('anthropicKey', 'test-only');
+  try {
+    assert.deepStrictEqual(US.ai.choices().filter(c => c.provider === 'claude').map(c => c.model), ['claude-opus-5-6', 'claude-sonnet-5-6', 'claude-haiku-5-5', 'claude-opus-5-5', 'claude-sonnet-5-5']);
+    US.settings.set('claudeModel', 'claude-opus-5-6'); assert.strictEqual(US.ai.label(), 'Claude Opus 5.6');
+    const names = [];
+    const ask = use => US.ai.json({ system: 's', user: 'u', schema: { type: 'object' }, use, onUsage: u => names.push(u.name) });
+    assert.deepStrictEqual(await ask(), { ok: true });                      // Settings' choice
+    assert.deepStrictEqual(await ask('claude:claude-sonnet-5-6'), { ok: true });   // one chat's own choice
+    assert.deepStrictEqual(sent.map(x => x.body.model), ['claude-opus-5-6', 'claude-sonnet-5-6']);
+    assert.deepStrictEqual(names, ['Claude Opus 5.6', 'Claude Sonnet 5.6']);
+    assert.ok(sent.every(x => !('thinking' in x.body) && !('temperature' in x.body) && !('tool_choice' in x.body)), 'nothing these models turn down');
+    const kept = US.ai._errors.httpError('Claude', { status: 400, text: '', json: { error: { message: 'In order to access this model, your organization or workspace must have data retention enabled.' } } });
+    assert.ok(/keep no data/.test(kept.title) && /Sonnet 5\.6/.test(kept.action), 'Opus 5.6 on a no-retention account says what to do');
+  } finally { https.request = real; US.settings.set('aiProvider', had.p); US.settings.set('claudeModel', had.m); US.secrets.set('anthropicKey', had.k); if (before) fs.writeFileSync(ledger, before); else fs.rmSync(ledger, { force: true }); }
+});

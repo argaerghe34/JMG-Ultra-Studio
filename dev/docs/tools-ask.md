@@ -16,7 +16,7 @@ One chat box for everything. Type what you want in your own words: *“cut the s
 
 **Several chats at once:** press **+** for another chat while one is working. They think side by side and take turns in Premiere (one step at a time, so nothing collides). A dot on a chat’s tab shows it is working, waiting its turn, or waiting for you; a toast says when one in the background has finished. Chats are kept with the project (**Earlier…**).
 
-**Which AI** (the second menu): Automatic (Settings’ choice), or pick Claude Opus / Sonnet / Haiku, Gemini or the local model for this chat – a quick cheap one for simple jobs, the best for a rough cut. **Stop** stops this chat only.
+**Which AI** (the second menu): Automatic (Settings’ choice), or pick a Claude model (Opus 5.6 or 5.5, Sonnet 5.6 or 5.5, Haiku 5.5), Gemini or the local model for this chat – a quick cheap one for simple jobs, the best for a rough cut. **Stop** stops this chat only.
 
 **What it spends** (the third menu, and the line under the chat box): choose how much one request may spend on AI before it stops to ask – 50¢, $2, $5, $10 – or **No spending limit**. At the limit it doesn’t give up: a **Spending check** card says what the request has used and you choose **Carry on** (as much again), **No limit for this chat**, or **Stop here** (what’s made so far is kept). After 25 steps it asks the same way. Under the chat box you always see what this chat has cost and the month’s total; each report says what that request cost and which AI did it. Your monthly AI limit in Settings always holds, whatever you choose here. Gemini’s free allowance and a local model cost nothing.
 

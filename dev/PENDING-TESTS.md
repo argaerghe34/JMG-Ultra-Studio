@@ -153,3 +153,8 @@ Released with unit tests only (22 Dec 2026). To run in Premiere (Mac, then Windo
 (now fails if height and width differ after a punch-in, Back to 100% or a slow zoom), `54-mvfx` (Push in: both keyed) and
 `54c-mvfx-film` (Pan left: now reads the Transform's Position, was Motion's). Then Silence Cut's punch-ins once by hand.
 Resolve: nothing changed.
+
+## 1.3.49 – Claude Opus 5.6 and Sonnet 5.6
+Unit tests and the browser preview only (22 Dec 2026): no request has been sent to either model yet. To do with a real
+key, in Premiere or Resolve: Settings › AI › Models › Opus 5.6, one Ask request and one Find themes; the same with
+Sonnet 5.6. Check the answer arrives, and that Settings › What was sent to AI names the model and its cost.
