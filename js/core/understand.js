@@ -56,8 +56,9 @@
       events: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['at', 'kind', 'what'], properties: { at: { type: 'number' }, kind: { type: 'string', enum: EVENT_KINDS }, what: { type: 'string' } } } }
     }
   };
+  // no example answers: a small model gives them back as what it saw (“two women in aprons” for a bear, 22 Dec 2026)
   const VSYSTEM = 'You log footage for a documentary and charity-film editor from small stills of ONE clip, given in time order, each after a line with its time in seconds. Say only what the stills show – never guess names, places or events that aren’t visible. ' +
-    '"shots": what the clip shows over time. Stills that show the same thing belong to one entry; a new entry when the picture changes. "from"/"to": seconds. "description": one plain sentence an editor could search for. "shot": the kind of shot. "setting": where, in a few words, or "". "people": who is seen, in a few words (“two women in aprons”, “no one”). "tags": 3–8 short lower-case search words. ' +
+    '"shots": what the clip shows over time. Stills that show the same thing belong to one entry; a new entry when the picture changes. "from"/"to": seconds. "description": one plain sentence an editor could search for. "shot": the kind of shot. "setting": where, in a few words, or "". "people": who is seen, in a few words of your own, or “no one”. "tags": 3–8 short lower-case search words. ' +
     '"events": things an editor would want that a transcript never has – a reaction (a smile, a laugh, tears, surprise), a gesture (a nod, a wave, a handshake, pointing), a look (to camera, away, between two people), an action, or writing readable in the picture ("text") – each with "at" (the still’s time) and "what" in a few words. An empty list when there are none. British English.';
   /** The request for some stills of a clip: a line of text saying what follows, then each still after its time. */
   function visionRequest(item, stills) {
