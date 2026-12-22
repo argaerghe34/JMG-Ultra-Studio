@@ -195,7 +195,7 @@ try {
     log.push(`REAL quick checks with ${Pq.quick.label} (${qh.ok ? 'passed its check' : 'FAILED its check: ' + qh.detail}): no guesses on the clip with no speech, ${((Date.now() - t4) / 1000).toFixed(1)} s, ${rq.rec.quick ? Object.keys(rq.rec.quick.lines).length : 0} of ${L.length} lines had a voice to ask about`);
   } else log.push('no model for quick checks on this computer, so real guesses were not run');
   if (P0.kind === 'helper' || P0.noWords === 'deaf') {
-    D.forget(iv.path); D.forgetHearing(); D.reset();
+    D.reset(); D.forget(iv.path); D.forgetHearing();   // reset first: it drops the copy beside the project before forget's delayed save, and the record comes back
     const P1 = D.plan({ force: true }), t1 = Date.now();
     const check = await D.ensureHearing(P1, US.jobs.testJob('story'));
     log.push(`REAL hearing check of ${P1.label}: ${check.ok ? 'passed – it scored neither a silent clip nor a tone' : 'FAILED – ' + check.detail} (${((Date.now() - t1) / 1000).toFixed(1)} s)`);
