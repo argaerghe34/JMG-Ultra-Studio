@@ -1761,14 +1761,25 @@
     for (const t of state.transcripts) t.lines.forEach((l, i) => m.set(l.id, { prev: t.lines[i - 1] || null, next: t.lines[i + 1] || null }));
     return id => m.get(id) || {};
   }
-  /** The candidates found from the words and timing (worked out again only when the transcripts or names change). */
+  /** What is kept about an interview's sound (US.understand), or null: not listened to, or seeing and hearing is off. */
+  function heardRecord(t) {
+    const U = US.understand;
+    if (!U || !U.peek || !t || !t.path) return null;
+    try { return U.route() === 'off' ? null : U.peek(t.path); } catch (e) { return null; }
+  }
+  /** Have the interviews in scope been listened to by something that hears laughter? -> {of, done, off, canHear} */
+  function heardState() {
+    const U = US.understand, P = U ? U.plan() : { route: 'off' }, keys = new Set(scopeTranscripts().map(t => t.key));
+    return Object.assign(MO().listened(state.transcripts.filter(t => keys.has(t.key)), heardRecord), { off: P.route === 'off', canHear: !!(P.quick || P.listenModel) });
+  }
+  /** The candidates found from the words and timing (worked out again only when the transcripts or names change), and from what was heard. */
   let linesStamp = 0, candMemo = null, planMemo = null;
   /** Moments in the lines chosen to work on (found with each whole interview around them, for the timing cues). */
   function momentCandidates() {
-    const sc = scopeOf(), key = linesStamp + '|' + state.transcripts.length + '|' + JSON.stringify(state.speakers) + '|' + sc.kind + (sc.keys || []).join(',');
+    const sc = scopeOf(), key = linesStamp + '|' + state.transcripts.length + '|' + JSON.stringify(state.speakers) + '|' + sc.kind + (sc.keys || []).join(',') + '|' + state.transcripts.map(t => (heardRecord(t) || {}).at || 0).join();
     if (!candMemo || candMemo.key !== key) {
       const ids = sc.kind === 'all' ? null : new Set(scopeLines().map(l => l.id));
-      candMemo = { key, list: MO().detect(state.transcripts, { speakerName }).filter(m => !ids || ids.has(m.lineId)) };
+      candMemo = { key, list: MO().detect(state.transcripts, { speakerName, heardOf: t => (heardRecord(t) || {}).sounds || null }).filter(m => !ids || ids.has(m.lineId)) };
     }
     return candMemo.list;
   }
@@ -1777,7 +1788,7 @@
    * the best 240, Only the best the best 120. -> {found, checked, cap, every, calls, usd, free, name}
    */
   function momentsPlan({ opts = pickyFor(null) } = {}) {
-    const found = momentCandidates(), cap = MO().capFor(opts.s), ai = US.ai && US.ai.available();
+    const found = MO().sendable(momentCandidates()), cap = MO().capFor(opts.s), ai = US.ai && US.ai.available();
     const key = [candMemo.key, cap, ai ? US.ai.label() : 'none', ctxOn(), Math.floor(Date.now() / 60000)].join('|');
     if (planMemo && planMemo.key === key) return planMemo.plan;
     const plan = { found: found.length, checked: Math.min(found.length, cap), cap, every: cap === Infinity, calls: 0, usd: 0, free: false, name: ai ? US.ai.label() : '' };
@@ -3239,11 +3250,23 @@
         box.appendChild(lst);
         return box;
       }
+      /** What was heard in the interviews: used, or what listening to them first would add. */
+      function heardLine() {
+        const H = heardState(), box = t => h('div.field-hint.story-moments-heard', t);
+        if (!H.of) return null;
+        if (H.done === H.of) return box(`${H.of === 1 ? 'This interview has' : `All ${H.of} interviews have`} been listened to: what was heard is used.`);
+        const some = H.done ? `${H.done} of ${H.of} interviews ${H.done === 1 ? 'has' : 'have'} been listened to. Listening to the rest` : `${H.of === 1 ? 'This interview hasn’t' : 'These interviews haven’t'} been listened to, so moments come from the words and timing alone. Listening first`;
+        const why = H.off ? 'Seeing and hearing is off for this project.' : !H.canHear ? 'It needs a model that hears more than words.' : 'It’s done in quiet moments, or in Overnight prep; then press Find moments again.';
+        return h('div.row.story-moments-heard', h('span.field-hint.grow', `${some} would add laughter, applause and crying heard beside a line. ${why}`),
+          H.off || !H.canHear ? ui.button('Open its settings', { small: true, kind: 'ghost', onClick: () => US.tools.open('settings', { section: 'understand' }) })
+            : US.understandUI && US.understandUI.addToOvernight ? ui.button('Do it in Overnight prep', { small: true, kind: 'ghost', onClick: () => US.understandUI.addToOvernight() }) : null);
+      }
       function momentsView() {
         const aiOn = US.ai && US.ai.available(), M = MO(), saved = state.moments;
         const box = h('div', h('div.card', { dataset: { section: 'moments' } },
           h('div.card-title', 'Moments', saved ? h('span.right', saved.by === 'ai' ? `checked by ${aiOn ? US.ai.label() : 'AI'}` : 'basic – no AI') : null),
-          h('div.muted', 'Bloopers, funny bits, off-camera voices and poignant moments – found from what’s said and how it’s timed: restarts and retakes, “are we rolling?”, laughter, swearing, a second voice, the interviewer reacting, long pauses mid-thought and emotional words.'),
+          h('div.muted', 'Bloopers, funny bits, off-camera voices and poignant moments – found from what’s said and how it’s timed: restarts and retakes, “are we rolling?”, laughter, swearing, a second voice, the interviewer reacting, long pauses mid-thought and emotional words. Laughter, applause, cheering and crying heard beside a line count too, once the interviews have been listened to.'),
+          heardLine(),
           aiOn ? ui.toggle({ label: `Let ${US.ai.label()} check each moment`, hint: 'Sends the text of each moment with a line either side – nothing else.', value: momentsAI, onChange: x => { momentsAI = x; US.settings.set('story.momentsAI', x); render(); } })
             : noAINote('Moments are found from the words and timing alone. With AI each one is checked and described.'),
           aiOn && momentsAI ? momentsCostLine() : null,
@@ -4589,7 +4612,7 @@
   });
   US.actions.register({
     id: 'story.moments', tool: 'story', title: 'Find moments: bloopers, funny, off camera, poignant', changes: false,
-    describe: 'Finds bloopers (restarts, stumbles, crew chatter, swearing), funny moments (laughter), off-camera voices (a second voice, the interviewer reacting) and poignant moments (emotional words, long pauses) in the interviews.',
+    describe: 'Finds bloopers (restarts, stumbles, crew chatter, swearing), funny moments (laughter, in the words or heard in the sound), off-camera voices (a second voice, the interviewer reacting) and poignant moments (emotional words, long pauses) in the interviews.',
     params: { type: { type: 'enum', options: ['all', 'funny', 'blooper', 'off-camera', 'poignant'], default: 'all', desc: 'Which kind to show' }, useAI: { type: 'boolean', default: false, desc: 'Let the AI check each moment (only the text around it is sent)' } },
     examples: ['find the bloopers', 'show me the funny moments', 'any off-camera voices?', 'find poignant moments'],
     match(t) {
@@ -4809,7 +4832,7 @@
     selectionMap, highlightStringOut, removeHighlights, guessStringOut, narrativeAlternates: (...a) => narrativeAlternates(...a),
     narrativePool, makeNarrative, narrativeColumn, narrativeGroups, buildNarrative, makePromo, latestNarrative: id => latestNarrative(id), trimOf,
     readsFor, setReads, readsPlan, rankCandidates,
-    findMoments, momentsPlan, pickMoments, addMomentsToBoard, momentsTheme, buildMoments, themeGroups, BOARD, markMoments, removeMomentMarkers,
+    findMoments, momentsPlan, heardState: () => heardState(), pickMoments, addMomentsToBoard, momentsTheme, buildMoments, themeGroups, BOARD, markMoments, removeMomentMarkers,
     askInterviews, askCut, askLeaveOut, askSpans, askGroups, buildAsk, markAsk, removeAskMarkers, askThemes, askText, askCard: (...a) => askCard(...a), asks: () => (loadState(), state.asks || []),
     findAnswers, buildAnswers, answerSpans, scopeTranscripts: (...a) => scopeTranscripts(...a), contextInfo: () => contextInfo(), contextLine: () => contextLine(),
     /** for Pro View (22-story-lines.js): Find’s own search, placing and its options */

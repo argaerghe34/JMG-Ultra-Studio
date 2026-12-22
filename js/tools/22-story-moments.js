@@ -1,7 +1,8 @@
 /* JMG Ultra Studio – Story › Moments (S5). Pure logic (unit-tested); the screen is in 22-story.js.
    Finds bloopers, funny bits, off-camera voices and poignant moments from what the transcripts say and how they're timed:
    restarts and retakes, stumbles, crew chatter (“are we rolling?”), laughter, swearing, a second voice in a clip, the
-   interviewer reacting, long pauses mid-thought and emotional language. With AI, each candidate (with a line either side)
+   interviewer reacting, long pauses mid-thought and emotional language – and, once the interview has been listened to
+   (US.understand's record), laughter, applause, cheering and crying heard beside a line. With AI, each candidate (with a line either side)
    is checked and classified – text only. */
 (function () {
   'use strict';
@@ -87,6 +88,53 @@
     return { main: main ? main[0] : null, interviewer };
   }
 
+  /* ---------- what was heard beside a line ---------- */
+  // least: how sure the listener must be; type null = a warm moment, whatever the words make it (moving when they say nothing)
+  const HEARD = { laughter: { word: 'Laughter', type: 'funny', least: 0.4 }, applause: { word: 'Applause', type: null, least: 0.35 }, cheering: { word: 'Cheering', type: null, least: 0.5 }, crying: { word: 'Crying', type: 'poignant', least: 0.45 } };
+  const BESIDE = 1.5;   // seconds between a line and a sound that still belong together
+  /** Where a sound is, seen from a line. The quick listener hears five seconds at a time, so what straddles a line's edge there is only “around” it. */
+  function whereOf(l, s) {
+    if (s.start >= l.end - (s.quick ? 0.5 : 1) && s.end > l.end) return 'just after';
+    if (s.end <= l.start + 0.5) return 'just before';
+    return s.quick && (s.start < l.start - 0.5 || s.end > l.end + 0.5) ? 'around this line' : 'during this line';
+  }
+  /**
+   * The sounds that belong to lines: Map line id -> [{type, where, conf, builtin}]. Only sounds overlapping a line or
+   * within BESIDE seconds of it, heard surely enough. A laugh, applause or a cheer goes to one line, the one it answers:
+   * the one being said when it starts, or that has just ended (heard in five-second pieces: the one with most of it).
+   * Crying goes to every line that is half in it.
+   */
+  function heardNear(lines, sounds) {
+    const out = new Map(), give = (l, s) => {
+      const had = out.get(l.id) || [], x = { type: s.type, where: whereOf(l, s), conf: s.conf == null ? 0.5 : s.conf, builtin: s.by === 'built-in' }, same = had.find(y => y.type === x.type);
+      if (!same) out.set(l.id, had.concat(x)); else if (x.conf > same.conf) Object.assign(same, x);
+    };
+    for (const s of sounds || []) {
+      const H = Object.prototype.hasOwnProperty.call(HEARD, s.type) ? HEARD[s.type] : null;
+      if (!H || !(s.end > s.start) || (s.conf != null && s.conf < H.least)) continue;
+      const near = lines.map(l => ({ l, over: Math.min(l.end, s.end) - Math.max(l.start, s.start) })).filter(x => x.over > -BESIDE);
+      if (!near.length) continue;
+      if (s.type === 'crying') { const half = near.filter(x => x.over >= 0.5 * Math.min(x.l.end - x.l.start, s.end - s.start)); if (half.length) { half.forEach(x => give(x.l, s)); continue; } }
+      const answered = s.quick ? null : near.filter(x => x.l.start < s.start && x.l.end > s.start - BESIDE).sort((a, b) => b.l.start - a.l.start)[0];
+      give((answered || near.sort((a, b) => b.over - a.over || a.l.start - b.l.start)[0]).l, s);
+    }
+    return out;
+  }
+  /** Those sounds as cues, beside the ones the words gave. A sound the words say nothing of says so itself. */
+  function heardCues(heard, wordCues) {
+    const has = t => wordCues.some(c => c.type === t);
+    return (heard || []).map(x => {
+      const H = HEARD[x.type], type = H.type || (has('funny') ? 'funny' : 'poignant');
+      // the built-in listener only knows noise from talk: its applause can back the words up, never make a moment
+      return { kind: `${x.type}-heard-${x.where.replace(/ this line/, '').replace(/ /g, '-')}`, type, w: x.builtin ? 0.2 : 0.2 + 0.4 * Math.min(1, x.conf), heard: true, why: `${H.word} heard ${x.where}${has(type) ? '' : ' – from the sound, not the words'}` };
+    });
+  }
+  /** Which interviews have been listened to by something that knows laughter from talk: {of, done}. recOf(transcript) -> its record or null */
+  function listened(transcripts, recOf) {
+    const done = transcripts.filter(t => { const r = recOf(t); return !!r && !!((r.quick && r.quick.done) || (r.listenModel && r.listenModel.done) || (r.listening && r.listening.noTrack)); });
+    return { of: transcripts.length, done: done.length };
+  }
+
   /**
    * Cues on one line. ctx: {prev, next, main, interviewer:Set, speakerName, strength}. -> [{kind, type, w, why}]
    */
@@ -135,19 +183,24 @@
   }
 
   /**
-   * All moments in these transcripts, best first. transcripts: [{key, name, lines}].
-   * -> [{lineId, key, type, score, reasons, cues, by:'basic'}]
+   * All moments in these transcripts, best first. transcripts: [{key, name, lines}]. heardOf(transcript) -> the sounds
+   * kept about its clip ([{type, start, end, conf, by, quick}]) or null: with none, everything is as the words have it.
+   * -> [{lineId, key, type, score, reasons, cues, by:'basic', heard?: [what the sound says], heardOnly?: true when the
+   * words alone make no moment of it}]
    */
-  function detect(transcripts, { speakerName, strengthOf = l => T().quality(l).score, min = 0.25 } = {}) {
+  function detect(transcripts, { speakerName, strengthOf = l => T().quality(l).score, min = 0.25, heardOf = null } = {}) {
     const out = [];
     for (const t of transcripts) {
-      const lines = t.lines, v = voices(lines);
+      const lines = t.lines, v = voices(lines), sounds = heardOf ? heardOf(t) : null, near = sounds && sounds.length ? heardNear(lines, sounds) : null;
       lines.forEach((l, i) => {
-        const cs = cues(l, { prev: lines[i - 1] || null, next: lines[i + 1] || null, main: v.main, interviewer: v.interviewer, speakerName, strength: strengthOf(l) });
+        const said = cues(l, { prev: lines[i - 1] || null, next: lines[i + 1] || null, main: v.main, interviewer: v.interviewer, speakerName, strength: strengthOf(l) });
+        const hs = near && near.has(l.id) ? heardCues(near.get(l.id), said) : [], cs = said.concat(hs);
         if (!cs.length) return;
         const best = typeOf(cs);
         if (!best || best.score < min) return;
-        out.push({ lineId: l.id, key: t.key, type: best.type, score: Math.round(best.score * 1000) / 1000, reasons: Array.from(new Set(cs.map(c => c.why))), cues: cs.map(c => c.kind), by: 'basic' });
+        const m = { lineId: l.id, key: t.key, type: best.type, score: Math.round(best.score * 1000) / 1000, reasons: Array.from(new Set(cs.map(c => c.why))), cues: cs.map(c => c.kind), by: 'basic' };
+        if (hs.length) { m.heard = hs.map(c => c.why); const w = typeOf(said); if (!w || w.score < min) m.heardOnly = true; }
+        out.push(m);
       });
     }
     return out.sort((a, b) => b.score - a.score);
@@ -166,6 +219,8 @@
    * With AI: classify each candidate as funny / blooper / off-camera / poignant / none, with a reason and a score (0..1).
    * Candidates the AI doesn't answer keep their basic classification. Text only.
    */
+  /** The ones an AI is asked about. A moment only the sound makes isn't: it costs nothing more, and its words say nothing of it. */
+  const sendable = cands => cands.filter(m => !m.heardOnly);
   /** How many candidates the AI checks at a How picky setting: Everything useful = all, Balanced = 240, Only the best = 120. */
   function capFor(s) { return s < 0.275 ? Infinity : s < 0.65 ? 240 : 120; }
   /**
@@ -174,7 +229,7 @@
    */
   const MOMENT_TASK = 'Find moments: for each candidate line listed below, decide what it is – funny (a joke, laughter, a funny story), blooper (a restart, stumble, swearing, crew chatter, a mistake), off-camera (someone other than the interviewee speaks or reacts), poignant (a moving, emotional moment), or none (nothing special). Read the lines around it in the transcripts above for context. Give a short reason (a few words) and a score from 0 to 1 for how good a moment it is. Answer for every candidate.';
   function requests(cands, { lineOf, ctxOf, speakerName = s => s, chunk = 60, max = 240, transcripts = null } = {}) {
-    const list = cands.slice(0, max), out = [];
+    const list = sendable(cands).slice(0, max), out = [];
     // the shared transcript (cached an hour): the AI already has the context, so it only needs the ids and the cues
     if (transcripts && US.storyContext) {
       const C = US.storyContext, big = Math.max(chunk, 120);
@@ -200,7 +255,7 @@
   }
   async function classifyAI(cands, { lineOf, ctxOf, speakerName = s => s, job, chunk = 60, max = 240, transcripts = null } = {}) {
     if (!US.ai || !US.ai.available()) throw new US.UserError('AI_KEY');
-    const batches = requests(cands, { lineOf, ctxOf, speakerName, chunk, max, transcripts }), n = Math.min(max, cands.length), out = [];
+    const batches = requests(cands, { lineOf, ctxOf, speakerName, chunk, max, transcripts }), sent = sendable(cands), n = Math.min(max, sent.length), out = [];
     let at = 0; batches.forEach(b => { b.from = at; at += b.part.length; });
     for (const b of batches) {
       job && job.check && job.check();
@@ -210,7 +265,7 @@
       if (r && r.groups) r = { moments: US.storyContext.items(r, new Set(b.part.map(m => m.lineId))).map(x => ({ lineId: x.from, type: x.group.key, reason: x.note, score: x.score })) };
       out.push(...merge(b.part, r));
     }
-    return out.concat(cands.slice(max)).sort((a, b) => b.score - a.score);
+    return out.concat(sent.slice(max), cands.filter(m => m.heardOnly)).sort((a, b) => b.score - a.score);
   }
   /** Apply the AI's answer to a batch: known ids only; 'none' drops the candidate; unanswered ones stay as they were. */
   function merge(part, r) {
@@ -222,7 +277,7 @@
       if (!x) { out.push(m); continue; }
       if (x.type === 'none' || !TYPES[x.type]) continue;
       const score = Math.max(0, Math.min(1, Number(x.score) || 0));
-      out.push(Object.assign({}, m, { type: x.type, score, reasons: [String(x.reason || '').slice(0, 140)].filter(Boolean).concat(m.reasons.slice(0, 1)), by: 'ai' }));
+      out.push(Object.assign({}, m, { type: x.type, score, reasons: [String(x.reason || '').slice(0, 140)].filter(Boolean).concat(Array.from(new Set(m.reasons.slice(0, 1).concat(m.heard || [])))), by: 'ai' }));
     }
     return out;
   }
@@ -238,5 +293,5 @@
     return out.sort((a, b) => a.start - b.start);
   }
 
-  US.storyMoments = { TYPES, ORDER, heart, stumbles, voices, cues, typeOf, detect, capFor, requests, classifyAI, merge, counts, markers, AI_SCHEMA };
+  US.storyMoments = { TYPES, ORDER, HEARD, heart, stumbles, voices, heardNear, heardCues, listened, sendable, cues, typeOf, detect, capFor, requests, classifyAI, merge, counts, markers, AI_SCHEMA };
 })();
