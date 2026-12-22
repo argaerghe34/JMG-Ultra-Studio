@@ -171,6 +171,7 @@ Unit tests and the browser preview only (22 Dec 2026), apart from the user playi
   work again in Premiere after Back to work (`registerKeyEventsInterest`, Mac key codes; Windows has its own list, untried).
 - **Windows and Resolve:** the top bar's two menus open and read well; the games draw.
 
+<<<<<<< HEAD
 ## Local model helper fixes and the one model catalogue (branches claude/local-helper-fixes and claude/local-model-catalogue) – no version yet
 Passed on the Mac in Premiere 27.0.1, 22 Dec 2026 (catalogue branch, which holds both): `58-understand`, `61-delivery`,
 `10c-selects-fast-look`. In the panel by script: LFM3-VL 2B and the helper downloaded into an empty folder (19 s), four
@@ -182,5 +183,14 @@ with it. Unit tests also pass on Node 17.7.1 (three quickstart ones fail there o
   locked before it could be done.)
 - **By hand, either editor:** Settings › Vision & listening models: Download LFM3-VL (the licence question first), the
   row for a retired model, and Look again after choosing another vision model.
+=======
+## Local model helper fixes (branch claude/local-helper-fixes, 22 Dec 2026) – no version yet
+Passed on the Mac: every unit test, and a trial outside the editors with the real helper (b12359) and Gemma 4 E2B: a
+helper update to b13604 taken while the model was answering, then an answer from the new one, and no `llama-server` left
+after Stop or after quitting. Still to run:
+- **Premiere and Resolve (Mac):** `node dev/e2e/run.js 58-understand`, `61-delivery` and `10c-selects-fast-look` (the same
+  with `--resolve`). Then by hand: Listen to delivery on something over 3 minutes long, start Describe footage meanwhile
+  (it should say it is waiting), and quit: no `llama-server` in Activity Monitor.
+>>>>>>> claude/local-helper-fixes
 - **Windows:** the same by hand with Task Manager; Download a model from nothing (the helper is now unpacked in
   `helper-<version>.new\out` and tried with `--version` before it is used).

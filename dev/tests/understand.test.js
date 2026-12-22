@@ -302,6 +302,7 @@ test('a helper that is slow to go: the next model waits for it; one that won’t
   } finally { global.setTimeout = keepST; T.undo(); }
 });
 
+<<<<<<< HEAD
 test('one place asks Ultra Studio’s models: the entry’s own settings, JSON on one line, and how the helper is started for it', async () => {
   const T = tinyCatalogue(), keepS = M.start, keepA = US.ai.localAt, seen = [];
   try {
@@ -342,6 +343,21 @@ test('choosing another vision model doesn’t start the project again; “Look a
 test('a small model’s “nothing” isn’t an event', () => {
   const ev = ['none', 'Reaction: none', 'no gesture visible', 'No visible reaction.', 'nothing', 'N/A', 'she nods', 'no one looks up'].map(what => ({ at: 1, kind: 'reaction', what }));
   assert.deepStrictEqual(P.tidyVision({ shots: [], events: ev }, [1], 10, 10).events.map(e => e.text), ['she nods', 'no one looks up']);
+=======
+test('a panel that is cut off: the helper is stopped all the same; and the watcher ends when the helper does', async () => {
+  const cp = require('child_process'), idle = () => cp.spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });
+  const gone = (p, ms) => new Promise(r => { if (p.exitCode !== null || p.signalCode) return r(true); const t = setTimeout(() => r(false), ms); p.on('exit', () => { clearTimeout(t); r(true); }); });
+  const panel = idle(), helper = idle(), w = M.watch(helper.pid, panel.pid);
+  try {
+    assert.ok(w && !(await gone(helper, 2500)), 'nothing happens while the panel is there');
+    panel.kill('SIGKILL');
+    assert.ok(await gone(helper, 9000), 'the panel went without a word: the helper is stopped');
+    const panel2 = idle(), helper2 = idle(), w2 = M.watch(helper2.pid, panel2.pid);
+    await soon(300); helper2.kill();
+    assert.ok(await gone(w2, 9000), 'no watcher left behind'); panel2.kill();
+    assert.strictEqual(M.watch(0), null);
+  } finally { for (const p of [panel, helper]) { try { p.kill('SIGKILL'); } catch (e) { /* gone */ } } }
+>>>>>>> claude/local-helper-fixes
 });
 
 test('Describe footage: with no Claude or Gemini key, Ultra Studio’s own model on this computer is found', () => {
