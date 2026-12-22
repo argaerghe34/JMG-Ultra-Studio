@@ -204,3 +204,15 @@ Passed in Premiere 27.0.1 and Resolve Studio 21.2, 22 Dec 2026: `71-local-models
 - **By hand:** Settings › Vision & listening models: the five pickers; type “a red bus” in Selects' search and in Ask.
 - **Real footage:** a real interview and a real wedding or event, for laughter, applause and false finds.
 - **Windows:** all of it.
+
+## Heard moments and shots from the project's own footage (branch claude/local-heard-moments, 22 Dec 2026) – no version yet
+Unit and jsdom tests pass. Matching was tried outside the editors with the real EmbeddingGemma 2, through the panel's own
+code, on 22 test clips and 40 photos together: of 38 made-up interview lines with a fitting photo 33 were offered one and
+5 nothing (3 of the 41 pictures offered didn't fit); of 60 lines with none, 1 wrongly got something (“standing on stage and
+the crowd was cheering”: test clips with the words STAGE and CROWD on them). Nothing has run in an editor yet:
+- **Premiere and Resolve, Mac, then Windows:** `node dev/e2e/run.js 72-heard-own-shots` (and `--resolve`), then
+  `22f-story-moments`, `22h-story-promo` and `59-brollfinder` again.
+- **By hand:** B-roll finder: “From your own footage” above the web results, its three buttons on a row; Story › Build ›
+  Make it a promo › Look for shots: tick one, Make the promo: the shot is over its line.
+- **Real footage:** how often a line is wrongly offered a shot; laughter, applause and crying in a real interview (the
+  quick listener hears five seconds at a time, so a laugh can land on the line beside the right one).

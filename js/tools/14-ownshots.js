@@ -58,7 +58,8 @@
   /* How far under the best match another shot may be and still be offered. Measured 22 Dec 2026 with EmbeddingGemma 2 and
      US.find's own limit (0.70) on 98 made-up interview lines and 40 photos: of 38 lines with a fitting photo 33 got one,
      5 got nothing; of 60 with none (40 about something else, 20 only thoughts) none was given a photo. Of the photos
-     offered 8 of 46 didn't fit; within 0.04 of the best, 3 of 41. Photos, not hours of real footage: expect more there. */
+     offered 8 of 46 didn't fit; within 0.04 of the best, 3 of 41. With the 22 test clips in as well: 33, 5, and 1 of 60
+     (a line about a stage and a crowd, on clips with those words in the picture). Not hours of real footage: expect more there. */
   const NEAR = 0.04;
   const PAD = 5;        // seconds around a shot already used that count as the same shot
   /**
