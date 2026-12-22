@@ -30,7 +30,7 @@
     'claude-opus-5-5': { name: 'Claude Opus 5.5', short: 'previous Opus, same price', in: 4, out: 20, cacheRead: 0.20, cacheWrite: 5, fallbacks: true },
     'claude-sonnet-5-5': { name: 'Claude Sonnet 5.5', short: 'previous Sonnet, same price', in: 2, out: 10, cacheRead: 0.10, cacheWrite: 2.5, fallbacks: true }
   };
-  const CLAUDE_MODEL = 'claude-opus-5-5';
+  const CLAUDE_MODEL = 'claude-opus-5-6';   // the user's choice, 22 Dec 2026; a model picked in Settings stays
   function claudeModel() { const m = US.settings.get('claudeModel', CLAUDE_MODEL); return MODELS[m] ? m : CLAUDE_MODEL; }
 
   /* ---------- spending ledger: every request's real token usage, per month ---------- */

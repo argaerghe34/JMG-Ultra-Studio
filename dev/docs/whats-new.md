@@ -1,3 +1,7 @@
+## What's new in 1.3.49.1
+
+**Claude Opus 5.6 is now the default Claude model**, at the same price as Opus 5.5. If you have picked a Claude model yourself in Settings › AI › Models, your choice stays; pick Opus 5.6 there to switch.
+
 ## What's new in 1.3.49
 
 **Claude Opus 5.6 and Claude Sonnet 5.6.** Choose either in Settings › AI › Models, or for one chat in Ask's “Which AI” menu. They cost the same per token as Opus 5.5 and Sonnet 5.5, which stay in the list with Haiku 5.5. The model you use now is not changed for you. The Claude model setting is now a menu with the full names.

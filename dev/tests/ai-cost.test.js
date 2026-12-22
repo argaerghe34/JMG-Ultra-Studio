@@ -118,6 +118,8 @@ test('Opus 5.6 and Sonnet 5.6: offered beside the 5.5 models, priced as publishe
   US.settings.set('aiProvider', 'claude'); US.secrets.set('anthropicKey', 'test-only');
   try {
     assert.deepStrictEqual(US.ai.choices().filter(c => c.provider === 'claude').map(c => c.model), ['claude-opus-5-6', 'claude-sonnet-5-6', 'claude-haiku-5-5', 'claude-opus-5-5', 'claude-sonnet-5-5']);
+    US.settings.set('claudeModel', undefined); assert.strictEqual(US.ai.claudeModel(), 'claude-opus-5-6', 'the default when none was picked');
+    US.settings.set('claudeModel', 'claude-opus-5-5'); assert.strictEqual(US.ai.claudeModel(), 'claude-opus-5-5', 'a picked model stays');
     US.settings.set('claudeModel', 'claude-opus-5-6'); assert.strictEqual(US.ai.label(), 'Claude Opus 5.6');
     const names = [];
     const ask = use => US.ai.json({ system: 's', user: 'u', schema: { type: 'object' }, use, onUsage: u => names.push(u.name) });
