@@ -26,6 +26,7 @@
        use        what it can do: 'vision', 'listening' (a word this version doesn't know: the entry isn't shown)
        needs      the oldest helper it runs in (a llama.cpp build number)
        ask        sent with each request: { temperature }
+       oneLine    ask it for its answer on one line (Gemma: twice as quick)
        serve      how the helper is started for it: { ctx, ubatch, repeatPenalty, topK, minP, imageMaxTokens }
        langs      the speech it understands; none = its makers don't say
        licenceNote  who may use it, when that isn't everyone: shown on its row and asked before Download
@@ -64,13 +65,13 @@
           { role: 'model', name: 'SmolVLM2-2.2B-Instruct-Q4_K_M.gguf', url: HF('ggml-org/SmolVLM2-2.2B-Instruct-GGUF', 'SmolVLM2-2.2B-Instruct-Q4_K_M.gguf'), bytes: 1112602656, sha256: '0cf76814555b8665149075b74ab6b5c1d428ea1d3d01c1918c12012e8d7c9f58' },
           { role: 'mmproj', name: 'mmproj-SmolVLM2-2.2B-Instruct-Q8_0.gguf', url: HF('ggml-org/SmolVLM2-2.2B-Instruct-GGUF', 'mmproj-SmolVLM2-2.2B-Instruct-Q8_0.gguf'), bytes: 592523200, sha256: 'ae07ea1facd07dd3230c4483b63e8cda96c6944ad2481f33d531f79e892dd024' }
         ] },
-      { id: 'gemma-4-e2b', name: 'Gemma 4 E2B', use: ['vision', 'listening'], version: '1', licence: 'Apache-2.0', source: 'https://huggingface.co/ggml-org/gemma-4-E2B-it-GGUF', memory: 'about 4.5 GB', stillsPerAsk: 4, chunkSec: 30, assume: [3, 15], best: ['listening'],
+      { id: 'gemma-4-e2b', name: 'Gemma 4 E2B', oneLine: true, use: ['vision', 'listening'], version: '1', licence: 'Apache-2.0', source: 'https://huggingface.co/ggml-org/gemma-4-E2B-it-GGUF', memory: 'about 4.5 GB', stillsPerAsk: 4, chunkSec: 30, assume: [3, 15], best: ['listening'],
         what: 'The recommended one: sees shots well (reads writing in the picture too) and can also listen, 30 seconds at a time. Listening with it is experimental – Google describes it for speech; how well it names laughter, applause or music is not proven.',
         files: [
           { role: 'model', name: 'gemma-4-E2B-it-Q4_0.gguf', url: HF('ggml-org/gemma-4-E2B-it-GGUF', 'gemma-4-E2B-it-Q4_0.gguf'), bytes: 2841481184, sha256: '8e30dff3ac4c8434c49a7036fa15564bdbb6044e42bf04550bf1a096ad7e6a52' },
           { role: 'mmproj', name: 'mmproj-gemma-4-E2B-it-Q8_0.gguf', url: HF('ggml-org/gemma-4-E2B-it-GGUF', 'mmproj-gemma-4-E2B-it-Q8_0.gguf'), bytes: 557368096, sha256: '042cc2561806cd3b5cb5efb25cab76911e3100c43cc09d854904f921924b1429' }
         ] },
-      { id: 'gemma-4-e4b', name: 'Gemma 4 E4B', use: ['vision', 'listening'], version: '1', licence: 'Apache-2.0', source: 'https://huggingface.co/ggml-org/gemma-4-E4B-it-GGUF', memory: 'about 6.5 GB (a computer with 16 GB or more)', stillsPerAsk: 4, chunkSec: 30, assume: [5, 25],
+      { id: 'gemma-4-e4b', name: 'Gemma 4 E4B', oneLine: true, use: ['vision', 'listening'], version: '1', licence: 'Apache-2.0', source: 'https://huggingface.co/ggml-org/gemma-4-E4B-it-GGUF', memory: 'about 6.5 GB (a computer with 16 GB or more)', stillsPerAsk: 4, chunkSec: 30, assume: [5, 25],
         what: 'The strongest here: more careful descriptions, slower. Listening is experimental, as with E2B.',
         files: [
           { role: 'model', name: 'gemma-4-E4B-it-Q4_0.gguf', url: HF('ggml-org/gemma-4-E4B-it-GGUF', 'gemma-4-E4B-it-Q4_0.gguf'), bytes: 4590807392, sha256: 'a555b900214b477d8880e7832e0b8925e139b0159640036b09fe472b6f2097f2' },
@@ -369,13 +370,13 @@
     const hold = {}, url = await US.models.start(id, { job, hold });
     try { return await ask(url); } finally { release(hold); }
   }
-  // Asked for in every request with a set shape: small models otherwise lay the answer out over many lines, and writing
-  // those takes half the time (measured 22 Dec 2026: 1.33 -> 0.70 s a still with Gemma 4 E2B, the same fields)
+  // For the models that lay a set answer out over many lines, and spend half their time writing those (`oneLine`; measured
+  // 22 Dec 2026: 1.33 -> 0.70 s a still with Gemma 4 E2B, the same fields; LFM3-VL gained nothing by it)
   const ONE_LINE = ' Write the JSON on ONE line, without line breaks or indents.';
   /** Ask one of Ultra Studio's own models: started if need be, with the settings it wants. req: as US.ai.localAt. */
   function ask(id, req, { job = null } = {}) {
     const m = get(id) || {}, full = Object.assign({}, m.ask, req, { model: id });
-    if (req.schema && typeof req.system === 'string') full.system = req.system + ONE_LINE;
+    if (m.oneLine && req.schema && typeof req.system === 'string') full.system = req.system + ONE_LINE;
     return use(id, { job }, url => US.ai.localAt(Object.assign(full, { url })));
   }
   function release(hold) { helper.holds.delete(hold); touch(); }

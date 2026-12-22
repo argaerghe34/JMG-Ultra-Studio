@@ -305,7 +305,7 @@ test('a helper that is slow to go: the next model waits for it; one that won’t
 test('one place asks Ultra Studio’s models: the entry’s own settings, JSON on one line, and how the helper is started for it', async () => {
   const T = tinyCatalogue(), keepS = M.start, keepA = US.ai.localAt, seen = [];
   try {
-    const man = JSON.parse(JSON.stringify(T.man)); Object.assign(man.models[0], { ask: { temperature: 0.1 }, serve: { topK: 50, repeatPenalty: 1.1, ctx: 4096, ubatch: 2048 }, needs: 1 });
+    const man = JSON.parse(JSON.stringify(T.man)); Object.assign(man.models[0], { oneLine: true, ask: { temperature: 0.1 }, serve: { topK: 50, repeatPenalty: 1.1, ctx: 4096, ubatch: 2048 }, needs: 1 });
     US.settings.set('understand.catalogue', man);
     M.start = async () => 'http://127.0.0.1:1'; US.ai.localAt = async r => { seen.push(r); return {}; };
     const req = { system: 'Log it.', user: 'x', schema: { type: 'object' } };

@@ -154,6 +154,7 @@
     {
       "id": "gemma-4-e2b",
       "name": "Gemma 4 E2B",
+      "oneLine": true,
       "use": [
         "vision",
         "listening"
@@ -192,6 +193,7 @@
     {
       "id": "gemma-4-e4b",
       "name": "Gemma 4 E4B",
+      "oneLine": true,
       "use": [
         "vision",
         "listening"
