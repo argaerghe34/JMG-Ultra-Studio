@@ -27,9 +27,49 @@ var UStudio = (function () {
     }
 
     /* ---------- basics ---------- */
-    function project() {
-        if (!app.project || !app.project.rootItem) throw err('NO_PROJECT');
+    /*
+     * Several projects open: app.project is “the active one”, and Premiere has no command to make another active. The
+     * project picked in the panel's top bar (chooseProject) is found again in app.projects each time and used by every
+     * command instead; '' follows Premiere. A picked project that has been closed is dropped, and the panel says so.
+     */
+    var chosen = '', chosenId = '';   // its file, and Premiere's id for it (a copied project can carry the same id, so the file comes first)
+    function projectKey(p) { try { return String(p.path || ''); } catch (e) { return ''; } }
+    function docId(p) { try { return String(p.documentID || ''); } catch (e) { return ''; } }
+    function openProjects() {
+        var out = [], n = 0; try { n = Number(app.projects.numProjects) || 0; } catch (e) { }
+        for (var i = 0; i < n; i++) { var p = null; try { p = app.projects[i]; if (p && p.rootItem && p.path) out.push(p); } catch (e2) { } }
+        return out;
+    }
+    function targetProject() {
+        if (chosen) {
+            if (app.project && projectKey(app.project) === chosen) return app.project;
+            var all = openProjects();
+            for (var i = 0; i < all.length; i++) if (projectKey(all[i]) === chosen) return all[i];
+            var same = [];   // saved under another name since: the only one with its id
+            for (var j = 0; chosenId && j < all.length; j++) if (docId(all[j]) === chosenId) same.push(all[j]);
+            if (same.length === 1) { chosen = projectKey(same[0]); return same[0]; }
+            chosen = ''; chosenId = '';
+        }
         return app.project;
+    }
+    function project() {
+        var p = targetProject();
+        if (!p || !p.rootItem) throw err('NO_PROJECT');
+        return p;
+    }
+    /** What's selected in the Project panel – with several projects open, only in this project's own (clip ids repeat between projects). */
+    function viewSelection() {
+        if (openProjects().length < 2) return app.getCurrentProjectViewSelection();
+        var ids = null, want = projectKey(project()); try { ids = app.getProjectViewIDs(); } catch (e) { }
+        for (var i = 0; ids && i < ids.length; i++) {
+            try {
+                var p = app.getProjectFromViewID(ids[i]);
+                if (!p || projectKey(p) !== want) continue;
+                var s = app.getProjectViewSelection(ids[i]);
+                if (s && s.length) return s;
+            } catch (e2) { }
+        }
+        return [];
     }
     function secToTicks(s) { return String(Math.round(s * TICKS)); }
     function ticksToSec(t) { return Number(t) / TICKS; }
@@ -164,7 +204,7 @@ var UStudio = (function () {
         return { items: out, skipped: skipped, skippedWhy: whyText.join(', ') };
     }
     function selectionRaw() {
-        var sel = app.getCurrentProjectViewSelection();
+        var sel = viewSelection();
         var out = [];
         if (!sel) return out;
         for (var i = 0; i < sel.length; i++) {
@@ -218,6 +258,19 @@ var UStudio = (function () {
         app.enableQE();
         var q = qe.project.getActiveSequence();
         if (!q) throw err('HOST_SCRIPT', 'Could not open the sequence for editing.');
+        // several projects open: what QE edits is whatever is in front, so make sure that is this sequence before touching it
+        var all = openProjects();
+        if (all.length > 1) {
+            var wrong = q.name !== undefined && String(q.name) !== String(seq.name), mine = projectKey(project());
+            if (!wrong && app.project && projectKey(app.project) !== mine) {   // the same name in the project in front (a copy of this one)?
+                for (var i = 0; i < all.length && !wrong; i++) {
+                    if (projectKey(all[i]) === mine) continue;
+                    var ss = all[i].sequences;
+                    for (var k = 0; k < ss.numSequences; k++) if (String(ss[k].name) === String(seq.name)) { wrong = true; break; }
+                }
+            }
+            if (wrong) throw err('HOST_SCRIPT', 'QE has “' + q.name + '” in front, not “' + seq.name + '”', 'Premiere still has another project in front, so nothing was changed.', 'Click this project’s timeline in Premiere, then try again.');
+        }
         return q;
     }
 
@@ -242,15 +295,42 @@ var UStudio = (function () {
 
     fn.context = function () {
         var o = { project: null, sequence: null, selection: 0, app: app.version };
-        if (!app.project || !app.project.rootItem || !app.project.path) return o;
-        o.project = { name: String(app.project.name).replace(/\.prproj$/i, ''), path: app.project.path };
-        var s = app.project.activeSequence;
+        var pr = targetProject();
+        if (!pr || !pr.rootItem || !pr.path) return o;
+        o.project = { name: String(pr.name).replace(/\.prproj$/i, ''), path: pr.path };
+        if (chosen) o.project.chosen = true;
+        var s = null; try { s = pr.activeSequence; } catch (e0) { }
         if (s) {
             o.sequence = { id: s.sequenceID, name: s.name, fps: seqFps(s), duration: ticksToSec(s.end), width: s.frameSizeHorizontal, height: s.frameSizeVertical };
             try { o.sequence.playhead = s.getPlayerPosition().seconds; } catch (e) { }
         }
-        try { var sel = app.getCurrentProjectViewSelection(); o.selection = sel ? sel.length : 0; } catch (e) { }
+        try { var sel = viewSelection(); o.selection = sel ? sel.length : 0; } catch (e) { }
         return o;
+    };
+
+    /** Every open project, for the top bar's menu: [{id, name, path, target (the tools work on it), chosen (picked, not followed)}] */
+    fn.listProjects = function () {
+        var all = openProjects(), t = targetProject(), key = t ? projectKey(t) : '', out = [];
+        if (!all.length && t && t.path) all = [t];
+        for (var i = 0; i < all.length; i++) { var k = projectKey(all[i]); out.push({ id: k, name: String(all[i].name).replace(/\.prproj$/i, ''), path: all[i].path, target: k === key, chosen: !!chosen && k === chosen }); }
+        return out;
+    };
+    /**
+     * Work on this open project from now on (id from listProjects; '' = follow Premiere again). Its timeline is brought
+     * to the front when it has one, so what you see is what the tools change. -> {name, front}
+     */
+    fn.chooseProject = function (a) {
+        if (!a.id) { chosen = ''; chosenId = ''; var f = targetProject(); return { name: f ? String(f.name).replace(/\.prproj$/i, '') : '', front: true }; }
+        var all = openProjects(), p = null, i;
+        for (i = 0; i < all.length; i++) if (projectKey(all[i]) === String(a.id)) p = all[i];
+        if (!p) throw err('NOT_FOUND', 'Project ' + a.id, 'That project isn’t open any more.', 'Open it in Premiere, then pick it again.');
+        chosen = projectKey(p); chosenId = docId(p);
+        var front = !!app.project && projectKey(app.project) === chosen;
+        if (!front) {
+            try { var s = p.activeSequence || (p.sequences.numSequences ? p.sequences[0] : null); if (s) p.openSequence(s.sequenceID); } catch (e) { }
+            front = !!app.project && projectKey(app.project) === chosen;
+        }
+        return { name: String(p.name).replace(/\.prproj$/i, ''), front: front };
     };
 
     fn.listBins = function () {
@@ -991,7 +1071,7 @@ var UStudio = (function () {
     fn.saveProject = function () { project().save(); return true; };
 
     return {
-        fn: fn, run: run, err: err, TICKS: TICKS, project: project, walk: walk, itemById: itemById, needItem: needItem, needSeq: needSeq,
+        fn: fn, run: run, err: err, TICKS: TICKS, project: project, projectKey: projectKey, walk: walk, itemById: itemById, needItem: needItem, needSeq: needSeq,
         seqById: seqById, seqFps: seqFps, itemInfo: itemInfo, ensureBin: ensureBin, binPath: binPath, secToTicks: secToTicks, ticksToSec: ticksToSec,
         timeObj: timeObj, framesToTC: framesToTC, tcToSec: tcToSec, secToFrames: secToFrames, openAndQE: openAndQE, findPreset: findPreset, contains: contains, columns: columns, ensureTracks: ensureTracks
     };

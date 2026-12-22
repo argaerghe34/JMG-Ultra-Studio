@@ -1,3 +1,13 @@
+## What's new in 1.3.50
+
+**Several projects open in Premiere? Pick the one Ultra Studio works on.** Click the project's name in the top bar and choose from the projects that are open. Story and every other tool then work on that one, and stay on it if you click another project in Premiere, so there is no need to close and reopen the panel. **Follow Premiere** goes back to whichever project is in front. You can't change project while a job or a chat is running, and an edit that needs the project in front stops without changing anything if another one is showing.
+
+**Change the AI from the top bar.** Click the AI button to pick another model for every tool, without opening Settings.
+
+**Pressing Enter in a text box no longer answers the dialog it opens.** The same key press could also press the dialog's main button.
+
+**And for the long exports:** fifty new jokes, and the hidden game has company. Click around.
+
 ## What's new in 1.3.49.1
 
 **Claude Opus 5.6 is now the default Claude model**, at the same price as Opus 5.5. If you have picked a Claude model yourself in Settings › AI › Models, your choice stays; pick Opus 5.6 there to switch.

@@ -140,16 +140,50 @@ function nullTexts(root) {
   w.eval(fs.readFileSync(path.join(ROOT, 'js', 'extra', 'game.js'), 'utf8'));   // jsdom doesn't fetch scripts: run it as the browser would
   if (tag && tag.onload) tag.onload();
   await tick();
-  out.game.opened = !!w.document.querySelector('.modal .game-canvas');
+  out.game.menu = $$('.modal .game-card').map(b => b.dataset.game);
+  const loaded = []; US.loadScript = async src => { loaded.push(src); w.eval(fs.readFileSync(path.join(ROOT, src), 'utf8')); };
+  const held = []; w.__adobe_cep__ = Object.assign(w.__adobe_cep__ || {}, { registerKeyEventsInterest: x => held.push(x) });
+  $$('.modal .game-card')[0].click(); await tick(); await tick();
+  out.game.opened = !!w.document.querySelector('.modal .game-canvas'); out.game.loaded = loaded.slice();
+  $$('.modal .btn').find(b => /All games/.test(b.textContent)).click(); await tick(); await tick();
+  out.game.back = $$('.modal .game-card').length;
+  out.game.keys = { asked: JSON.parse(held[0] || '[]').length, given: held[held.length - 1] === '', times: held.length };
+  // Back to work, then the code again: the same Enter must not press the menu's own button
+  $$('.modal .btn').forEach(b => b.click()); await tick();
+  code.value = 'game'; const enter = new w.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }); code.dispatchEvent(enter); await tick();
+  out.game.again = { cards: $$('.modal .game-card').length, enterEnds: enter.defaultPrevented };
   // the rules, without a screen: a fixed "dice" so it's the same every time
-  const G = US.game, dice = () => { let x = 7; return () => { x = (x * 16807) % 2147483647; return x / 2147483647; }; };
+  for (const id of US.game.MENU.map(m => m.id)) if (!US.game.defs[id]) await US.loadScript(`js/extra/games/${id}.js`);
+  const R = US.game.defs['rough-cut'], G = Object.assign({}, R, { rank: x => US.game.rank(R, x) }), dice = () => { let x = 7; return () => { x = (x * 16807) % 2147483647; return x / 2147483647; }; };
   const play = policy => { const s = G.fresh(dice()); for (let i = 0; i < 60 * 240 && !s.over; i++) { const c = s.clips.find(c => c.a <= s.x && s.x < c.b); G.step(s, 1 / 60, policy(c, s)); } return s; };
   const always = play(() => true), never = play(() => false), perfect = play(c => !!c && c.good);
-  out.game.always = { over: always.over, patience: always.patience };
+  out.game.always = { over: always.over, patience: always.lives };
   out.game.never = { over: never.over, score: Math.round(never.score) };
-  out.game.perfect = { over: perfect.over, score: Math.round(perfect.score), patience: perfect.patience, streak: perfect.streak, kept: perfect.kept.length };
+  out.game.perfect = { over: perfect.over, score: Math.round(perfect.score), patience: perfect.lives, streak: perfect.streak, kept: perfect.kept.length };
+  // one take, one fluff, coffee: the finer rules
+  const one = (clip, holdTo, set) => { const s = Object.assign(G.fresh(dice()), { next: 1e9 }, set); s.clips = [Object.assign({ a: 10, b: 210, good: true, kind: 'take', name: 'x', got: 0, bad: 0, hit: false }, clip)]; for (let i = 0; i < 180; i++) G.step(s, 1 / 60, s.x >= 8 && s.x < holdTo); return s; };
+  const gold = one({ kind: 'gold' }, 212), plain = one({}, 212), loose = one({}, 195), brush = one({ good: false, kind: 'fluff' }, 11), coffee = one({ kind: 'coffee' }, 212, { lives: 1 });
+  out.game.finer = { gold: gold.score, plain: plain.score, loose: loose.score, exact: [plain.exact, loose.exact], brush: brush.lives, coffee: coffee.lives, ranks: [0, 700, 1e6].map(x => G.rank(x)[1]) };
   out.game.bestKept = always.best === Math.round(always.score);
+  // every game: somebody asleep loses, somebody good does far better, and every state can be drawn
+  const pen = () => new Proxy({ measureText: t => ({ width: String(t).length * 7 }), createLinearGradient: () => ({ addColorStop() {} }) }, { get: (o, p) => (p in o ? o[p] : (...a) => { for (const x of a) if (typeof x === 'number' && !Number.isFinite(x)) throw new Error('not a number given to ' + String(p)); }), set: (o, p, v) => { o[p] = v; return true; } });
+  const BOTS = require('./game-bots');
+  out.game.all = {};
+  for (const m of US.game.MENU) {
+    const def = US.game.defs[m.id], kit = US.game.makeKit(pen(), { gold: '#fff' }, def.height, 2, false), run = bot => {
+      const s = def.fresh(dice()), input = { x: 280, y: 150, hold: false, mouse: false, taps: [], keys: {}, typed: '' };
+      for (let i = 0; i < 60 * 150 && !s.over; i++) { input.taps = []; input.typed = ''; if (bot) bot(s, input); def.step(s, 1 / 60, input); if (i % 45 === 0) US.game.paint(kit, def, s, input, false); }
+      US.game.paint(kit, def, s, input, true); US.game.paint(kit, def, Object.assign(s, { over: true }), input, false); return { score: Math.round(s.score), t: Math.round(s.t), lives: s.lives, tally: def.tally(s) };
+    };
+    out.game.all[m.id] = { idle: run(null), good: run(BOTS[m.id]), ranks: def.ranks.length, how: def.how.length, bytes: fs.statSync(path.join(ROOT, 'js', 'extra', 'games', m.id + '.js')).size };
+  }
   $$('.modal .btn').forEach(b => b.click());
+  /* ---- the clapperboard: five quick clicks on the mark ---- */
+  const mark = w.document.querySelector('.header .brand-mark'); const claps = [];
+  for (let i = 0; i < 4; i++) mark.click(); await tick(); claps.push($$('.clap').length);
+  mark.click(); await tick(); await tick(); claps.push($$('.clap').length);
+  for (let i = 0; i < 5; i++) mark.click(); await tick(); await tick();
+  out.clap = { claps, text: $$('.clap-back').pop().textContent, other: US.clapper.slate({ sequence: { id: 'b', name: 'B' } }, { key: 'a', take: 6 }, new Date()).take };
   // the cause of the “null” in Settings, shown plainly
   { const a = w.document.createElement('div'), b = w.document.createElement('div'); a.append(null); US.append(b, [null]); out.domAppendNull = a.textContent; out.usAppendNull = b.textContent; }
   out.errors = errors;

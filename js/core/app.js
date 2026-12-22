@@ -245,7 +245,10 @@
     try {
       const c = await US.host.call('context', {}, { timeout: 8000 });
       const s = JSON.stringify(c);
-      if (s !== lastCtx) { lastCtx = s; US.ctx = c; renderCtx(); if (!US.jobs.current && els.status && els.status.className === 'status') setIdleStatus(); US.bus.emit('context', c); }
+      if (s !== lastCtx) {
+        const was = US.ctx && US.ctx.project; lastCtx = s; US.ctx = c; renderCtx(); pickLost(was, c.project);
+        if (!US.jobs.current && els.status && els.status.className === 'status') setIdleStatus(); US.bus.emit('context', c);
+      }
     } catch (e) { /* shown in header when it matters */ }
   }
   US.refreshContext = () => pollContext(true);
@@ -287,26 +290,100 @@
     setTimeout(() => location.reload(), 150);   // the log line and saves get out first; Story saves on the way out
   }
 
+  /* ---------- the top bar's menus: which project the tools work on, and which AI ---------- */
+  let picking = false;   // a change made from the menu itself, not a project closing
+  function pickLost(was, now) {
+    if (picking || !was || !was.chosen || (now && now.chosen)) return;
+    US.ui.toast({ type: 'warn', title: `“${was.name}” isn’t open any more.`, text: now ? `Ultra Studio follows Premiere again – now working on “${now.name}”.` : 'Ultra Studio follows Premiere again.' });
+  }
+  /** A small menu under a top bar button. rows: {label, sub, on, run} | {note} | null */
+  function barMenu(anchor, title, rows) {
+    const again = anchor.getAttribute('aria-expanded') === 'true';
+    closeRailMenu(); if (again) return;
+    const r = anchor.getBoundingClientRect(), width = Math.min(300, window.innerWidth - 12);
+    const menu = h('div.rail-menu.bar-menu', { role: 'menu', 'aria-label': title, style: { left: Math.max(6, Math.min(r.left, window.innerWidth - width - 6)) + 'px', top: (r.bottom + 4) + 'px', width: width + 'px', maxHeight: Math.max(120, window.innerHeight - r.bottom - 14) + 'px' } },
+      h('div.bar-menu-title', title),
+      rows.filter(Boolean).map(x => x.note ? h('div.bar-menu-note', x.note)
+        : h('button.rail-menu-item' + (x.on ? '.on' : ''), { role: 'menuitemradio', 'aria-checked': x.on ? 'true' : 'false', title: x.title || '', onclick: () => { closeRailMenu(); x.run(); } },
+          h('span.bar-menu-tick', x.on ? '✓' : ''), h('span.bar-menu-text', h('span', x.label), x.sub ? h('small', x.sub) : null))));
+    menu.addEventListener('keydown', e => {
+      if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+      e.preventDefault(); const all = Array.from(menu.querySelectorAll('button')), i = all.indexOf(document.activeElement);
+      const to = all[(i + (e.key === 'ArrowDown' ? 1 : -1) + all.length) % all.length]; if (to) to.focus();
+    });
+    anchor.setAttribute('aria-expanded', 'true');
+    document.body.appendChild(menu);
+    const first = menu.querySelector('button.on') || menu.querySelector('button'); if (first) first.focus();
+    setTimeout(() => document.addEventListener('mousedown', railMenuOff, true), 0);
+    document.addEventListener('keydown', railMenuOff, true);
+  }
+  async function projectMenu() {
+    const b = els.ctxProject;
+    if (b.getAttribute('aria-expanded') === 'true') return closeRailMenu();
+    let list = [];
+    try { list = await US.host.call('listProjects', {}, { timeout: 8000 }); } catch (e) { US.ui.showError(e, { context: 'Listing the open projects' }); return; }
+    const picked = list.some(p => p.chosen), folder = p => { const q = String(p.path || '').split(/[\\/]/); return q.length > 1 ? q[q.length - 2] : ''; };
+    if (US.app.is('resolve')) return barMenu(b, 'Work on', list.map(p => ({ label: p.name, on: true, run() {} })).concat({ note: 'Resolve has one project open at a time. Open another in Resolve and Ultra Studio follows.' }));
+    if (!list.length) return barMenu(b, 'Work on', [{ note: 'No project is open. Open one in Premiere.' }]);
+    barMenu(b, 'Work on', list.map(p => ({ label: p.name, sub: folder(p), title: p.path, on: p.chosen || (!picked && p.target), run: () => pickProject(p) }))
+      .concat(list.length > 1 || picked ? { label: 'Follow Premiere', sub: picked ? 'Use whichever project Premiere has in front' : 'On – picking a project above keeps Ultra Studio on it', run: () => pickProject(null) } : { note: 'Open another project in Premiere to switch between them here.' }));
+  }
+  async function pickProject(p) {
+    if (US.jobs.current || (US.chatsBusy && US.chatsBusy())) { US.ui.toast({ type: 'warn', title: 'Something is still running.', text: 'Let it finish, or press Stop, then change project – so nothing lands in the wrong one.' }); return; }
+    picking = true;
+    try {
+      const r = await US.host.call('chooseProject', { id: p ? p.path : '' }, { timeout: 20000 });
+      await pollContext(true);
+      US.log('info', p ? `Working on “${r.name}”` : 'Following Premiere’s project', '', 'app');
+      US.ui.toast(p && !r.front ? { type: 'info', title: `Working on “${r.name}”.`, text: 'Premiere kept another project in front. Click this project’s timeline in Premiere to see it.' }
+        : { type: 'ok', title: p ? `Working on “${r.name}”.` : 'Following Premiere.', text: p ? 'Every tool uses it until you pick another.' : (r.name ? `Now on “${r.name}”.` : ''), timeout: 3000 });
+    } catch (e) { US.ui.showError(e, { context: 'Changing project' }); } finally { picking = false; }
+  }
+  /** The AI button: change the model right here (the same setting as Settings › AI). With no AI it opens Settings. */
+  function aiMenu() {
+    const list = US.ai ? US.ai.choices().filter(c => c.provider) : [], now = US.ai ? US.ai.provider() : 'none', settings = { label: 'AI settings…', run: () => open('settings', { section: 'ai' }) };
+    if (!US.ai || (now === 'none' && !US.ai.projectOffline())) return open('settings', { section: 'ai' });
+    if (US.ai.projectOffline()) return barMenu(els.aiChip, 'AI', [{ note: 'This project is set to “nothing leaves this computer”, so only a model on this computer is used.' }, settings]);
+    const seen = new Set(), gem = US.settings.get('geminiModel', US.ai.GEMINI_DEFAULT);
+    const rows = list.filter(c => (c.provider !== 'gemini' || c.model === gem) && !seen.has(c.id) && seen.add(c.id)).map(c => ({
+      label: c.label, sub: c.hint, on: c.provider === now && (now !== 'claude' || c.model === US.ai.claudeModel()),
+      run() {
+        if (c.provider === 'claude') US.settings.set('claudeModel', c.model);
+        if (US.ai.provider() !== c.provider) US.settings.set('aiProvider', c.provider);
+        drawAIChip(); US.ui.toast({ type: 'ok', title: `Now using ${c.label}.`, text: 'A chat in Ask with its own model keeps it.', timeout: 3000 });
+      }
+    }));
+    barMenu(els.aiChip, 'AI for every tool', rows.concat(settings));
+  }
+
   /** The top bar's AI chip: the model in use, or “No AI” (features then run their basic versions). */
   function drawAIChip() {
     const c = els.aiChip; if (!c) return;
     const on = !!(US.ai && US.ai.available()), name = on ? US.ai.label().replace(/^Claude /, '') : '';
     c.textContent = on ? `AI · ${name}` : 'No AI';
     c.classList.toggle('off', !on);
-    c.title = on && US.ai.provider() === 'local' ? `AI runs on this computer (${US.ai.label()}) – nothing leaves it, not even text. Click for Settings.` : on ? `AI requests go to ${US.ai.label()} – text, and stills or sound of your footage only where you allowed it for the project. Click for Settings – “What was sent to AI” lists every request.` : 'No AI is connected: Story’s AI features run their basic versions, and Ask › My interviews needs AI. Click to see what’s different, or to add a key.';
+    c.title = on && US.ai.provider() === 'local' ? `AI runs on this computer (${US.ai.label()}) – nothing leaves it, not even text. Click to change the AI.` : on ? `AI requests go to ${US.ai.label()} – text, and stills or sound of your footage only where you allowed it for the project. Click to change the model; Settings › “What was sent to AI” lists every request.` : 'No AI is connected: Story’s AI features run their basic versions, and Ask › My interviews needs AI. Click to see what’s different, or to add a key.';
   }
   US.bus.on('secrets', drawAIChip);
   US.bus.on('settings', k => { if (/^(aiProvider|claudeModel|geminiModel|ai\.localModel|ai\.offlineProjects)$/.test(k)) drawAIChip(); });
   US.bus.on('context', US.debounce(() => drawAIChip(), 300));   // another project may be set to keep everything on this computer
+  /* five quick clicks on the JU mark: the clapperboard (js/extra/clapper.js, read only then) */
+  let markClicks = [];
+  function markClick() {
+    const now = Date.now(); markClicks = markClicks.filter(t => now - t < 2500).concat(now);
+    if (markClicks.length < 5) return;
+    markClicks = [];
+    (US.clapper ? Promise.resolve() : US.loadScript('js/extra/clapper.js')).then(() => US.clapper.snap(), () => { /* only a bit of fun */ });
+  }
   function buildShell() {
     const app = US.$('#app'); US.clear(app);
-    els.ctxProject = h('div.ctx-chip', { title: 'Open project' }, US.icon('folder', 13), h('span', '…'));
+    els.ctxProject = h('button.ctx-chip', { title: 'The project the tools work on', 'aria-haspopup': 'menu', 'aria-expanded': 'false', onclick: () => projectMenu() }, US.icon('folder', 13), h('span', '…'), US.icon('chevron', 11));
     els.ctxSeq = h('div.ctx-chip', { title: 'Active sequence' }, US.icon('film', 13), h('span', '…'));
     const header = h('div.header',
-      h('div.brand', h('div.brand-mark', 'JU'), h('div.brand-name', 'JMG Ultra Studio', h('small', { title: 'Version' }, `v${US.version}`),
+      h('div.brand', h('div.brand-mark', { onclick: markClick }, 'JU'), h('div.brand-name', 'JMG Ultra Studio', h('small', { title: 'Version' }, `v${US.version}`),
         US.build ? h('span.unpublished-tag', { title: `Not a released version – ${US.build.dev ? 'running straight from the source folder' : `a test copy${US.build.at ? ' from ' + new Date(US.build.at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : ''}${US.build.from ? ` (${US.build.from})` : ''}`}. Install a release to go back.` }, 'unpublished') : null)),
       h('div.ctx', els.ctxProject, els.ctxSeq),
-      els.aiChip = h('button.ai-chip', { onclick: () => open('settings', { section: 'ai' }) }),
+      els.aiChip = h('button.ai-chip', { 'aria-haspopup': 'menu', 'aria-expanded': 'false', onclick: () => aiMenu() }),
       h('button.icon-btn', { title: `Search everything – tools, actions, interviews, settings (${US.fsx && US.fsx.isWin ? 'Ctrl' : '⌘'}K)`, dataset: { search: '1' }, onclick: () => US.search && US.search.open() }, US.icon('search', 16)),
       h('button.icon-btn', { title: 'Reload Ultra Studio – picks up a new version or test copy without closing the panel', onclick: () => reloadPanel() }, US.icon('refresh', 16)),
       h('button.icon-btn', { title: 'Activity log', onclick: () => toggleLog() }, US.icon('log', 16)),
@@ -383,9 +460,10 @@
     setTimeout(() => document.addEventListener('mousedown', railMenuOff, true), 0);
     document.addEventListener('keydown', railMenuOff, true);
   }
-  function railMenuOff(e) { if (e.type === 'keydown' ? e.key === 'Escape' : !e.target.closest || !e.target.closest('.rail-menu')) closeRailMenu(); }
+  function railMenuOff(e) { if (e.type === 'keydown' ? e.key === 'Escape' : !e.target.closest || !e.target.closest('.rail-menu, [aria-expanded="true"].ctx-chip, [aria-expanded="true"].ai-chip')) closeRailMenu(); }
   function closeRailMenu() {
     document.querySelectorAll('.rail-menu').forEach(m => m.remove());
+    for (const b of [els.ctxProject, els.aiChip]) if (b) b.setAttribute('aria-expanded', 'false');
     document.removeEventListener('mousedown', railMenuOff, true); document.removeEventListener('keydown', railMenuOff, true);
   }
   /** Drag a rail button up or down to reorder the rail (Settings › Sidebar has Up and Down buttons for the same). */
@@ -501,7 +579,8 @@
     const c = US.ctx;
     const p = els.ctxProject, s = els.ctxSeq;
     p.querySelector('span').textContent = c.project ? c.project.name : 'No project open';
-    p.classList.toggle('off', !c.project);
+    p.classList.toggle('off', !c.project); p.classList.toggle('picked', !!(c.project && c.project.chosen));
+    p.title = !c.project ? 'No project open' : `${c.project.name} – ${c.project.chosen ? 'you picked this project; every tool works on it' : US.app.is('resolve') ? 'the project open in Resolve' : 'following Premiere. Click to pick which open project the tools work on'}`;
     // the timeline's own name as it is (never put in Resolve's words); the rest in the editor's words
     s.querySelector('span').textContent = c.sequence ? c.sequence.name : US.say('No sequence');
     s.classList.toggle('off', !c.sequence);
