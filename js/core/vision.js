@@ -415,6 +415,47 @@
     });
   }
 
+  /* ---------- faces from this Mac, where the panel has no face finder of its own (js/core/mac-senses.js) ---------- */
+  const noFaces = data => !data.samples.some(s => s.fc != null && s.fc >= 0);
+  /** When to look for faces: about once a second as the panel's own finder does, at most `max` times a clip. */
+  function faceTimes(data, max = 60) {
+    const S = data.samples, every = Math.max(1, S.length ? (S[S.length - 1].t - S[0].t) / max : 1), out = [];
+    for (const s of S) if (!out.length || s.t - out[out.length - 1] >= every - 0.01) out.push(s.t);
+    return out;
+  }
+  /** The measurements with faces filled in (fc, fh, fx, fl on the samples that were looked at); the ones given stay as they are. */
+  function withFaces(data, seen) {
+    const at = new Map(seen.map(s => [s.t, s]));
+    const samples = data.samples.map(s => { const f = at.get(s.t); return f ? Object.assign({}, s, { fc: f.fc }, f.fc ? { fh: f.fh, fx: f.fx, fl: f.fl } : {}) : s; });
+    return Object.assign({}, data, { samples, faces: true, facesBy: 'mac' });
+  }
+  async function macFaces(data, job) {
+    const M = US.macSenses;
+    if (!M || !data || !data.samples.length || !noFaces(data) || !(await M.eyes(job)).faces) return data;
+    try {
+      const seen = await US.cache.cached('mac-faces', data.file, `${VERSION}.${M.VERSION}-r${data.rate}${data.range ? `-${data.range.map(x => x.toFixed(1)).join('-')}` : ''}`, async () => {
+        const v = await openVideo(data.file), small = v.videoHeight > v.videoWidth ? canvas(180, 320) : canvas(320, 180), pics = [], light = [], times = faceTimes(data);
+        try {
+          for (const t of times) {
+            if (job) job.check();
+            await seek(v, t);
+            pics.push({ crops: M.crops(v, v.videoWidth, v.videoHeight) });
+            small.g.drawImage(v, 0, 0, small.w, small.h); light.push(luma(small.g.getImageData(0, 0, small.w, small.h)));
+          }
+        } finally { closeVideo(v); }
+        const r = await M.see(pics, { job, quality: false });
+        if (!r) return null;   // not kept: it can be tried again
+        return times.map((t, i) => {
+          const f = r[i].faces, o = { t, fc: f.length }; if (!f.length) return o;
+          const big = f.reduce((a, b) => (b[3] > a[3] ? b : a)), W = small.w, H = small.h, L = [];
+          for (let y = Math.max(0, Math.round((big[1] + big[3] * 0.2) * H)); y < Math.min(H, (big[1] + big[3] * 0.8) * H); y++) for (let x = Math.max(0, Math.round((big[0] + big[2] * 0.2) * W)); x < Math.min(W, (big[0] + big[2] * 0.8) * W); x++) L.push(light[i][y * W + x]);
+          return Object.assign(o, { fh: +big[3].toFixed(3), fx: +(big[0] + big[2] / 2).toFixed(3), fl: L.length ? +US.mean(L).toFixed(1) : null });
+        });
+      });
+      return seen ? withFaces(data, seen) : data;
+    } catch (e) { if (e && e.code === 'CANCELLED') throw e; if (!(e && e.code === 'STOPPED')) US.log('info', 'Faces couldn’t be looked for with this Mac', String(e && e.message || e), 'vision'); return data; }
+  }
+
   /**
    * Analyse many clips (two at a time), reporting overall progress by footage duration.
    * Returns {results: [{item, data}], failed: [{item, error}]}.
@@ -434,7 +475,7 @@
     await US.pool(items, parallel, async it => {
       if (job) job.check();
       try {
-        const data = await analyseClip(it, { job, range: it.range, onProgress: (f) => { doneDur.set(it.id, f * len(it)); report(); } });
+        const data = await macFaces(await analyseClip(it, { job, range: it.range, onProgress: (f) => { doneDur.set(it.id, f * len(it)); report(); } }), job);
         results.push({ item: it, data });
       } catch (e) {
         if (e && e.code === 'CANCELLED') throw e;
@@ -1028,5 +1069,5 @@
   /** Quick check used by Home › Check my setup. */
   async function probe(item) { const s = await pickSource(item); return s; }
 
-  US.vision = { cameraMove, VERSION, PRESETS, FOOTAGE, PICKY, CATEGORIES, MOVE_LABEL, settingsFor, probe, pickSource, analysisCopyPath, analysisPreset, makeAnalysisCopies, analyseClip, analyseMany, score, order, categories, fileUrl, openVideo, seek, closeVideo, _internal: { framing, setups, sharpness, exposure, shift, pyramid, normalise, scaleBetween, sampleScores, reveals, sigDistance, isDuplicate, prepare, thresholds } };
+  US.vision = { cameraMove, VERSION, PRESETS, FOOTAGE, PICKY, CATEGORIES, MOVE_LABEL, settingsFor, probe, pickSource, analysisCopyPath, analysisPreset, makeAnalysisCopies, analyseClip, analyseMany, score, order, categories, fileUrl, openVideo, seek, closeVideo, _internal: { macFaces, faceTimes, withFaces, framing, setups, sharpness, exposure, shift, pyramid, normalise, scaleBetween, sampleScores, reveals, sigDistance, isDuplicate, prepare, thresholds } };
 })();
