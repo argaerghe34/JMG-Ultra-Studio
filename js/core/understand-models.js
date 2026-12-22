@@ -17,13 +17,15 @@
   // at: a commit of the repository, so a file its makers replace later can't break the checksum written here
   const HFat = (repo, at, file) => `https://huggingface.co/${repo}/resolve/${at}/${file}`;
   const HF = (repo, file) => `https://huggingface.co/${repo}/resolve/main/${file}`;
+  const NEMO = file => `https://github.com/NVIDIA/NeMo-Speech.cpp/releases/download/v0.3.1/${file}`;
   const GH = (tag, file) => `https://github.com/ggml-org/llama.cpp/releases/download/${tag}/${file}`;
 
   /* ---------- the catalogue: every model for this computer, in one list ----------
      Sizes and checksums as published on the date below. models-2.json in the repository is this same list (“Check for
      updates” reads it). models.json is the list for copies before this one: it stays as it is, because they would show
      and start these models wrongly.
-       use        what it can do: 'vision', 'listening', 'decide' (quick checks: it picks from set answers and writes nothing), 'find' (finding shots by meaning, js/core/find.js) (a word this version doesn't know: the entry isn't shown)
+       use        what it can do: 'vision', 'listening', 'decide' (quick checks: it picks from set answers and writes nothing), 'find' (finding shots by meaning, js/core/find.js), 'speakers' (who speaks when, js/core/speakers.js) (a word this version doesn't know: the entry isn't shown)
+       runtime    the program that runs it, when that isn't the helper: one of `runtimes`
        needs      the oldest helper it runs in (a llama.cpp build number)
        ask        sent with each request: { temperature }
        oneLine    ask it for its answer on one line (Gemma: twice as quick)
@@ -45,6 +47,17 @@
         'darwin-arm64': { name: 'llama-b12359-bin-macos-arm64.tar.gz', url: GH('b12359', 'llama-b12359-bin-macos-arm64.tar.gz'), bytes: 16907811, sha256: '82b00abc740160e1b9980e6cc79c117345fa34af058c80e6c0a69aa8ddccde75', exe: 'llama-b12359/llama-server' },
         'darwin-x64': { name: 'llama-b12359-bin-macos-x64.tar.gz', url: GH('b12359', 'llama-b12359-bin-macos-x64.tar.gz'), bytes: 12661621, sha256: '25320d529077ef5a3d16e7b5da26438f221d88c8c0930a32b0c79457f5eede56', exe: 'llama-b12359/llama-server' },
         'win32-x64': { name: 'llama-b12359-bin-win-cpu-x64.zip', url: GH('b12359', 'llama-b12359-bin-win-cpu-x64.zip'), bytes: 25097509, sha256: '837c1655e87df3b66989f4be33a792a1399c785bf259038dc75c900096683e69', exe: 'llama-server.exe' }
+      }
+    },
+    // other programs, each only for the models that name it (`runtime`): downloaded with the first of them, deleted with the last
+    runtimes: {
+      'nemo-speech': {
+        id: 'nemo-speech', name: 'The program that tells speakers apart (NeMo-Speech.cpp)', short: 'the program that tells speakers apart', version: '0.3.1', licence: 'Apache-2.0', source: 'https://github.com/NVIDIA/NeMo-Speech.cpp',
+        builds: {
+          'darwin-arm64': { name: 'nemo-speech-0.3.1-macos-aarch64-metal.tar.gz', url: NEMO('nemo-speech-0.3.1-macos-aarch64-metal.tar.gz'), bytes: 7251038, sha256: '97f776f7dfb2c17c591105b1fab5125908ce7ac235d8d34fe0193e47595df326', exe: 'nemo-speech-0.3.1-macos-aarch64-metal/bin/nemo-speech' },
+          'darwin-x64': { name: 'nemo-speech-0.3.1-macos-x86_64-cpu.tar.gz', url: NEMO('nemo-speech-0.3.1-macos-x86_64-cpu.tar.gz'), bytes: 7754922, sha256: '4cbb90da580458391f768f4f3c4cb3650b0e5837972f06a84e231923577bbc1a', exe: 'nemo-speech-0.3.1-macos-x86_64-cpu/bin/nemo-speech' },
+          'win32-x64': { name: 'nemo-speech-0.3.1-windows-x86_64-cpu.zip', url: NEMO('nemo-speech-0.3.1-windows-x86_64-cpu.zip'), bytes: 8704456, sha256: '18b422adc6866fcc0778c6505a5ea0bd5d4e10e4916cde6b8687b63ac25ae3c8', exe: 'nemo-speech-0.3.1-windows-x86_64-cpu/bin/nemo-speech.exe' }
+        }
       }
     },
     models: [
@@ -94,6 +107,11 @@
         files: [
           { role: 'model', name: 'embeddinggemma-2-Q8_0.gguf', url: HFat('ggml-org/embeddinggemma-2-GGUF', '6ea3e3a309d12a4779cfda98b8c19800d2d5da71', 'embeddinggemma-2-Q8_0.gguf'), bytes: 309855456, sha256: '2188ac1deca4b77dffefd603c2776a9d76d9d74ec01841392982ebb840b09135' },
           { role: 'mmproj', name: 'mmproj-embeddinggemma-2-Q8_0.gguf', url: HFat('ggml-org/embeddinggemma-2-GGUF', '6ea3e3a309d12a4779cfda98b8c19800d2d5da71', 'mmproj-embeddinggemma-2-Q8_0.gguf'), bytes: 554821056, sha256: '0531309472a6bc6f4b146c3736eee7795ec9db1903c25490d3c937490cef6dd8' }
+        ] },
+      { id: 'nemotron-3-diarization', name: 'Nemotron 3 Diarization', use: ['speakers'], runtime: 'nemo-speech', version: '1', licence: 'OpenMDW-1.1', source: 'https://huggingface.co/nvidia/Nemotron-3-Diarization', memory: 'about 1.5 GB', best: ['speakers'],
+        what: 'Hears who is speaking when, for up to eight people, in any language – quickly, and also when they talk over each other. Two very similar voices can still be taken for one person.',
+        files: [
+          { role: 'model', name: 'Nemotron-3-Diarization.q8_0.gguf', url: HFat('nvidia/Nemotron-3-Diarization', '52a432672732425e4c19765b9fec9b5810e6f4ba', 'Nemotron-3-Diarization.q8_0.gguf'), bytes: 107012128, sha256: '08456d9e22cd9a323c0364d98375f3746d6e68507ebb705cd46438c534c7a3a1' }
         ] }
     ],
     known: [
@@ -117,8 +135,12 @@
     const okFile = f => { try { const u = new URL(f.url); return u.protocol === 'https:' && HOSTS.test(u.hostname) && /^[0-9a-f]{64}$/.test(f.sha256) && f.bytes > 0 && typeof f.name === 'string' && !/[\\/]|\.\./.test(f.name); } catch (e) { return false; } };
     if (!m || typeof m !== 'object' || !(m.version >= 1) || !Array.isArray(m.models) || !m.runtime || !m.runtime.builds) return false;
     const okVersion = v => /^[\w][\w.-]*$/.test(String(v)) && !/\.\./.test(String(v));   // versions become folder names
-    if (!okVersion(m.runtime.version)) return false;
-    if (!Object.values(m.runtime.builds).every(b => okFile(b) && typeof b.exe === 'string' && !/\.\.|^[\\/]/.test(b.exe) && (b.version == null || okVersion(b.version)))) return false;
+    const okRuntime = r => !!r && typeof r === 'object' && okVersion(r.version) && !!r.builds && Object.values(r.builds).every(b => okFile(b) && typeof b.exe === 'string' && !/\.\.|^[\\/]/.test(b.exe) && (b.version == null || okVersion(b.version)));
+    if (!okRuntime(m.runtime)) return false;
+    // the other programs: named like a folder (never the helper's own), and every model's program is in the list
+    const others = m.runtimes == null ? {} : m.runtimes;
+    if (typeof others !== 'object' || Array.isArray(others) || !Object.entries(others).every(([id, r]) => /^[a-z][a-z0-9-]*$/.test(id) && !/^helper|^llama-server$/.test(id) && okRuntime(r))) return false;
+    if (!m.models.every(x => !x || x.runtime == null || (typeof x.runtime === 'string' && Object.prototype.hasOwnProperty.call(others, x.runtime)))) return false;
     return m.models.every(x => x && /^[a-z0-9.-]+$/.test(x.id || '') && okVersion(x.version) && Array.isArray(x.files) && x.files.length && x.files.every(okFile) && Array.isArray(x.use)
       && (x.extraFiles == null || (Array.isArray(x.extraFiles) && x.extraFiles.every(okFile))) && (x.needs == null || x.needs > 0));
   }
@@ -127,7 +149,7 @@
     const got = US.settings.get('understand.catalogue', null);
     return got && validManifest(got) && got.version > BUILTIN.version ? got : BUILTIN;
   }
-  const USES = ['vision', 'listening', 'decide', 'find'];   // what this version of the app can do with a model
+  const USES = ['vision', 'listening', 'decide', 'find', 'speakers'];   // what this version of the app can do with a model
   const list = () => manifest().models.filter(m => m.use.some(u => USES.includes(u)));
   /** The one to suggest for a job. */
   const bestFor = (m, use) => m.best === true || (Array.isArray(m.best) && m.best.includes(use));   // true: for everything it does
@@ -162,12 +184,15 @@
   function remove(id) {
     const m = get(id); if (!m) return false;
     if (helper.model === id) stop();
+    for (const [p, of] of running) if (of === id) killProc(p, running);
     // every version of it, also one an interrupted update left behind (it would be offered as an update otherwise)
     let names = []; try { names = fs.readdirSync(dir()); } catch (e) { /* none */ }
     for (const n of names) if (n.startsWith(id + '-v') && !n.slice(id.length + 2).includes('-')) rmrf(path.join(dir(), n));
     for (const k of ['understand.visionModel', 'understand.listenModel']) if (US.settings.get(k, '') === id) US.settings.set(k, k === 'understand.listenModel' ? 'builtin' : '');
     if (US.settings.get('understand.decideModel', '') === id) US.settings.set('understand.decideModel', '');
     if (US.settings.get('understand.findModel', '') === id) US.settings.set('understand.findModel', '');
+    if (US.settings.get('understand.speakersModel', '') === id) US.settings.set('understand.speakersModel', '');
+    if (m.runtime && !list().some(x => x.runtime === m.runtime && installed(x))) runtimeOf(m.runtime).remove();   // its program goes with the last model that needs it
     US.bus.emit('models', { id, removed: true });
     return true;
   }
@@ -243,46 +268,55 @@
 
   /* ---------- the helper program ---------- */
   const platformKey = () => `${process.platform}-${process.arch}`;
-  const buildIn = man => man.runtime.builds[platformKey()] || null;
-  const build = () => buildIn(manifest());
+  // rt: which program – '' for the helper (llama-server), else one of the list's `runtimes`; each has folders of its own
+  const programIn = (man, rt) => (rt ? (man.runtimes || {})[rt] : man.runtime) || null;
+  const buildIn = (man, rt = '') => { const p = programIn(man, rt); return p ? p.builds[platformKey()] || null : null; };
   /** The helper version a list wants on this kind of computer: a build may name its own (some computers stay on an older one). */
-  const wantedIn = man => { const b = buildIn(man); return b ? String(b.version || man.runtime.version) : ''; };
-  const helperDir = v => path.join(dir(), 'helper-' + v);
+  const wantedIn = (man, rt = '') => { const b = buildIn(man, rt); return b ? String(b.version || programIn(man, rt).version) : ''; };
+  const folder = rt => (rt || 'helper') + '-';
+  const helperDir = (v, rt = '') => path.join(dir(), folder(rt) + v);
   /** Where the program is in any version's folder (the version is part of the path inside the Mac archives). */
-  const exeIn = (man, v) => { const b = buildIn(man); return b ? path.join(helperDir(v), b.exe.split(wantedIn(man)).join(v)) : ''; };
+  const exeIn = (man, v, rt = '') => { const b = buildIn(man, rt); return b ? path.join(helperDir(v, rt), b.exe.split(wantedIn(man, rt)).join(v)) : ''; };
   const verNum = v => { const x = /(\d+)/.exec(String(v)); return x ? +x[1] : NaN; };
+  /** Which of two versions is newer: every number in them, in order (b12359; 0.3.1). -> above 0 when a is */
+  const compareVer = (a, b) => { const x = String(a).match(/\d+/g) || [], y = String(b).match(/\d+/g) || []; for (let i = 0; i < Math.max(x.length, y.length); i++) { const d = (+x[i] || 0) - (+y[i] || 0); if (d) return d; } return 0; };
   /**
    * The helper on this computer: the version the list wants, else the newest one that is here – so an app update that
    * wants a newer helper never leaves the models without one. -> {version, dir, exe} or null
    */
-  function helperHere(man = manifest()) {
-    if (!buildIn(man)) return null;
-    const at = v => { const exe = exeIn(man, v); return US.fsx.exists(exe) ? { version: v, dir: helperDir(v), exe } : null; };
-    const want = at(wantedIn(man)); if (want) return want;
+  function helperHere(man = manifest(), rt = '') {
+    if (!buildIn(man, rt)) return null;
+    const at = v => { const exe = exeIn(man, v, rt); return US.fsx.exists(exe) ? { version: v, dir: helperDir(v, rt), exe } : null; };
+    const want = at(wantedIn(man, rt)); if (want) return want;
     let names = []; try { names = fs.readdirSync(dir()); } catch (e) { return null; }
-    return names.filter(n => /^helper-/.test(n)).map(n => at(n.slice(7))).filter(Boolean).sort((a, b) => (verNum(b.version) || 0) - (verNum(a.version) || 0))[0] || null;
+    return names.filter(n => n.startsWith(folder(rt))).map(n => at(n.slice(folder(rt).length))).filter(Boolean).sort((a, b) => compareVer(b.version, a.version))[0] || null;
   }
   const exePath = () => { const h = helperHere(); return h ? h.exe : exeIn(manifest(), wantedIn(manifest())); };
   /** Does the program run on this computer? (A newer helper may need a newer system.) No answer in a minute counts as yes: a first start can be slow. -> true, false, or 'later' when it couldn't be tried (a virus checker has the file) */
   const launches = exe => new Promise(resolve => { require('child_process').execFile(exe, ['--version'], { cwd: path.dirname(exe), windowsHide: true, timeout: 60000 }, (err) => resolve(!err || err.killed ? true : /^(EBUSY|EPERM|EACCES|ENOENT|EAGAIN|EMFILE)$/.test(err.code) ? 'later' : false)); });
-  const runtime = {
-    supported: () => !!build(),
-    installed: () => !!helperHere(),
-    bytes: () => (build() ? build().bytes : 0),
-    info: () => { const h = helperHere(), v = h ? h.version : wantedIn(manifest()) || manifest().runtime.version; return Object.assign({ platform: platformKey() }, manifest().runtime, { build: build(), version: v, dir: helperDir(v), wanted: wantedIn(manifest()) }); },
+  const skipKey = rt => 'understand.helperSkip' + (rt ? '.' + rt : '');
+  const programs = new Map();
+  /** The program a model runs in: the helper, or its own (`runtime` in the catalogue). Same care for each: checked, tried once, kept until a newer one is here whole. */
+  const runtimeOf = (rt = '') => { if (!programs.has(rt)) programs.set(rt, program(rt)); return programs.get(rt); };
+  const program = rt => ({
+    supported: () => !!buildIn(manifest(), rt),
+    installed: () => !!helperHere(manifest(), rt),
+    exe: () => { const h = helperHere(manifest(), rt); return h ? h.exe : ''; },
+    bytes: () => (buildIn(manifest(), rt) || { bytes: 0 }).bytes,
+    info: () => { const man = manifest(), p = programIn(man, rt) || { version: '' }, h = helperHere(man, rt), v = h ? h.version : wantedIn(man, rt) || p.version; return Object.assign({ platform: platformKey() }, p, { build: buildIn(man, rt), version: v, dir: helperDir(v, rt), wanted: wantedIn(man, rt) }); },
     /**
      * Download and unpack the helper a list wants (checked first), beside any older one. Unpacked with the system's own
      * tar – on Windows 10 and later it reads zips too. It is tried once before it counts: one that won't run here is
      * thrown away, and the older one stays in use. list: another list than the one in use; launch: tests.
      */
     async install(job, { list: man = manifest(), launch = launches, ...opts } = {}) {
-      const b = buildIn(man), v = wantedIn(man);
+      const b = buildIn(man, rt), v = wantedIn(man, rt), what = rt ? (programIn(man, rt) || {}).short || 'the program it runs in' : 'the helper';
       if (!b) throw new US.UserError('AI_FAILED', { title: 'The helper that runs models isn’t available for this kind of computer.', action: 'Use “Cloud”, or a model you already have in Ollama or LM Studio (Settings › AI).', detail: platformKey() });
-      const exe = exeIn(man, v), d = helperDir(v), tmp = d + '.new';   // unpacked under another name: a half-done one is never taken for a helper
+      const exe = exeIn(man, v, rt), d = helperDir(v, rt), tmp = d + '.new';   // unpacked under another name: a half-done one is never taken for a helper
       if (US.fsx.exists(exe)) return true;
       rmrf(path.join(tmp, 'out')); US.fsx.ensureDir(path.join(tmp, 'out'));
-      await fetchAll([b], tmp, job, 'the helper', opts);
-      job && job.busy('Unpacking the helper', 'computer');
+      await fetchAll([b], tmp, job, what, opts);
+      job && job.busy('Unpacking ' + what, 'computer');
       await new Promise((resolve, reject) => {
         require('child_process').execFile(process.platform === 'win32' ? 'tar.exe' : '/usr/bin/tar', ['-xf', path.join(tmp, b.name), '-C', path.join(tmp, 'out')], { windowsHide: true, timeout: 120000 }, err => (err ? reject(new US.UserError('AI_FAILED', { title: 'The helper couldn’t be unpacked.', action: 'Try the download again.', detail: String(err.message || err) })) : resolve()));
       });
@@ -292,34 +326,38 @@
       const runs = await launch(fresh);
       if (runs === 'later') throw new US.UserError('AI_FAILED', { title: 'The helper couldn’t be tried just now.', action: 'Another program (a virus checker, perhaps) has its file. Try again in a few minutes.', detail: fresh });
       if (!runs) {
-        rmrf(tmp); US.settings.set('understand.helperSkip', v);   // not offered again and again
-        const e = new US.UserError('AI_FAILED', { title: 'The new helper doesn’t run on this computer.', action: helperHere() ? 'The one already here stays in use, so your models carry on as before.' : 'It may need a newer version of the system. Use “Cloud”, or a model in Ollama or LM Studio.', detail: `${v} on ${platformKey()} ${os.release()}` });
+        rmrf(tmp); US.settings.set(skipKey(rt), v);   // not offered again and again
+        const e = new US.UserError('AI_FAILED', { title: 'The new helper doesn’t run on this computer.', action: helperHere(manifest(), rt) ? 'The one already here stays in use, so your models carry on as before.' : rt ? 'It may need a newer version of the system. Ultra Studio carries on without it.' : 'It may need a newer version of the system. Use “Cloud”, or a model in Ollama or LM Studio.', detail: `${v} on ${platformKey()} ${os.release()}` });
         e.wontRun = true; throw e;
       }
       rmrf(d);   // whatever was left there without a program in it
       if (US.fsx.renameRetry) await US.fsx.renameRetry(path.join(tmp, 'out'), d); else fs.renameSync(path.join(tmp, 'out'), d);
       rmrf(tmp);
-      if (US.settings.get('understand.helperSkip', '')) US.settings.set('understand.helperSkip', '');
+      if (US.settings.get(skipKey(rt), '')) US.settings.set(skipKey(rt), '');
       US.bus.emit('models', { runtime: true });
       return true;
     },
-    remove() { stop(); for (const d of helperDirs()) rmrf(d); US.bus.emit('models', { runtime: true, removed: true }); }
-  };
+    remove() { if (!rt) stop(); for (const d of helperDirs(rt)) rmrf(d); US.bus.emit('models', { runtime: true, removed: true }); }
+  });
+  const runtime = runtimeOf('');
   /** Is the helper here older than a model needs? */
-  const tooOld = m => { const h = helperHere(); return !!(m && m.needs && h && verNum(h.version) < m.needs); };
-  function helperDirs() { try { return fs.readdirSync(dir()).filter(n => /^helper-/.test(n)).map(n => path.join(dir(), n)); } catch (e) { return []; } }
+  const tooOld = m => { const h = m && helperHere(manifest(), m.runtime); return !!(m && m.needs && h && verNum(h.version) < m.needs); };
+  function helperDirs(rt = '') { try { return fs.readdirSync(dir()).filter(n => n.startsWith(folder(rt))).map(n => path.join(dir(), n)); } catch (e) { return []; } }
 
   /* One model runs at a time. Whoever asks it something holds it until the answer is in (`use`): while it is held it is
      never stopped for being idle, and another model waits its turn instead of cutting the answer off. Starts wait in
      line, so two at the same moment can't leave a stray program behind. */
   const helper = { proc: null, model: '', url: '', last: 0, starting: null, timer: null, holds: new Set(), gen: 0 };
   const procs = new Set();   // every one started and not yet gone, so none can outlive the panel
+  const running = new Map(); // the other programs' processes, while they work: process -> the model it runs (js/core/speakers.js)
+  /** One of those was started: watched like the helper, so it can't outlive the panel or run on while its files are deleted. */
+  function track(p, id) { if (!p.pid) return; running.set(p, id); p.on('exit', () => running.delete(p)); watch(p.pid); }
   const IDLE_STOP = 3 * 60000;
   let closing = false;       // the panel is going away: nothing waiting in line may start any more
   /** Ask it to go; five seconds later, make it. */
-  const killProc = p => {
+  const killProc = (p, among = procs) => {
     try { p.kill(); } catch (e) { /* gone */ }
-    if (procs.has(p)) { const t = setTimeout(() => { if (procs.has(p)) { try { p.kill('SIGKILL'); } catch (e) { /* gone */ } } }, 5000); if (t && t.unref) t.unref(); }
+    if (among.has(p)) { const t = setTimeout(() => { if (among.has(p)) { try { p.kill('SIGKILL'); } catch (e) { /* gone */ } } }, 5000); if (t && t.unref) t.unref(); }
   };
   /** Stop it now, whatever it is doing (deleting the model, closing the panel). */
   function stop() {
@@ -327,7 +365,7 @@
     const p = helper.proc; helper.proc = null; helper.model = ''; helper.url = ''; helper.starting = null; helper.holds.clear(); helper.gen++;
     if (p) killProc(p);
   }
-  function stopAll() { closing = true; stop(); for (const p of procs) killProc(p); }
+  function stopAll() { closing = true; stop(); for (const p of procs) killProc(p); for (const p of running.keys()) killProc(p, running); }
   /** The idle clock starts again: it runs from the end of the last answer, never during one. */
   function touch() {
     helper.last = Date.now(); clearTimeout(helper.timer);
@@ -557,14 +595,14 @@
   try { window.addEventListener('beforeunload', stopAll); } catch (e) { /* tests */ }
 
   /** Do something to the files the helper runs from: after the answer in hand, with the helper stopped, and before anything else starts. */
-  const whenIdle = (job, fn) => inLine(job, async () => { await untilFree(job); stop(); await allGone(); return fn(); });
+  const whenIdle = (job, fn) => inLine(job, async () => { await untilFree(job); while (running.size) { if (job && job.check) job.check(); await pause(100); } stop(); await allGone(); return fn(); });
 
   /** Download a model – and the helper, the first time – as one job. */
   async function download(id, job, opts = {}) {
     const m = get(id);
     if (!m) throw new US.UserError('NOTHING_FOUND', { title: 'That model isn’t in the list.' });
     job && job.set({ who: 'computer', msg: `Downloading ${m.name} (${fmtSize(totalBytes(m))})` });
-    if (!opts.skipRuntime && (!runtime.installed() || tooOld(m))) { job && job.range(0, 0.03); await runtime.install(job, opts); job && job.range(0.03, 1); }
+    if (!opts.skipRuntime && (!runtimeOf(m.runtime).installed() || tooOld(m))) { job && job.range(0, 0.03); await runtimeOf(m.runtime).install(job, opts); job && job.range(0.03, 1); }
     await fetchAll(m.files.concat(m.extraFiles || []), US.fsx.ensureDir(modelDir(m)), job, m.name, opts);
     job && job.range(0, 1);
     // an older version of the same model is no longer needed (once nothing is running from it)
@@ -572,6 +610,7 @@
     if (m.use.includes('vision') && !US.settings.get('understand.visionModel', '')) US.settings.set('understand.visionModel', id);
     if (m.use.includes('decide') && !US.settings.get('understand.decideModel', '')) US.settings.set('understand.decideModel', id);   // 'off' = the editor said no
     if (m.use.includes('find') && !US.settings.get('understand.findModel', '')) US.settings.set('understand.findModel', id);
+    if (m.use.includes('speakers') && !US.settings.get('understand.speakersModel', '')) US.settings.set('understand.speakersModel', id);
     US.bus.emit('models', { id, installed: true });
     return { summary: `${m.name} is on this computer (${fmtSize(totalBytes(m))})` };
   }
@@ -583,6 +622,7 @@
       req.on('error', reject); req.on('timeout', () => req.destroy(new Error('timeout')));
     });
   }
+  const allPrograms = man => [''].concat(Object.keys(man.runtimes || {}));
   /**
    * What a list has newer than what is on this computer: [{id, name, from, to, bytes}] (and the helper). Compared with the
    * disk, not with the list in use – so a newer version that came with an app update is offered too.
@@ -597,8 +637,10 @@
         : (names.map(x => (x.startsWith(n.id + '-v') ? x.slice(n.id.length + 2) : '')).filter(v => v && v !== String(n.version) && whole(n.id + '-v' + v)).pop() || '');
       if (had) out.push({ id: n.id, name: n.name, from: had, to: n.version, bytes: totalBytes(n) });
     }
-    const h = helperHere(next), b = buildIn(next), want = wantedIn(next);
-    if (h && b && h.version !== want && !(verNum(h.version) > verNum(want)) && US.settings.get('understand.helperSkip', '') !== want) out.push({ id: 'llama-server', name: 'the helper', from: h.version, to: want, bytes: b.bytes });
+    for (const rt of allPrograms(next)) {
+      const h = helperHere(next, rt), b = buildIn(next, rt), want = wantedIn(next, rt);
+      if (h && b && h.version !== want && !(compareVer(h.version, want) > 0) && US.settings.get(skipKey(rt), '') !== want) out.push({ id: rt || 'llama-server', program: true, name: rt ? programIn(next, rt).short || rt : 'the helper', from: h.version, to: want, bytes: b.bytes });
+    }
     return out;
   }
   /**
@@ -620,12 +662,14 @@
   /** Make a newer list the one in use. A model that is here but no longer in it is kept, marked as retired: it goes on working and can be deleted. */
   function adopt(next) {
     const gone = manifest().models.filter(m => !next.models.some(x => x.id === m.id) && installed(m)).map(m => Object.assign({}, m, { retired: m.retired || { since: next.date || '' } }));
-    US.settings.set('understand.catalogue', gone.length ? Object.assign({}, next, { models: next.models.concat(gone) }) : next); US.settings.set('understand.cataloguePending', null);
+    const was = manifest().runtimes || {}, theirs = {};   // and the program such a model runs in stays known
+    for (const m of gone) if (m.runtime && was[m.runtime] && !(next.runtimes || {})[m.runtime]) theirs[m.runtime] = was[m.runtime];
+    US.settings.set('understand.catalogue', gone.length ? Object.assign({}, next, { models: next.models.concat(gone) }, Object.keys(theirs).length ? { runtimes: Object.assign(theirs, next.runtimes) } : {}) : next); US.settings.set('understand.cataloguePending', null);
   }
   /** Remove what newer versions have replaced – only where the newer one is here, whole. Nothing may be running. */
   function sweep() {
     for (const o of oldVersions()) if (installed(o.id)) rmrf(o.dir);
-    const h = helperHere(); if (h && h.version === wantedIn(manifest())) for (const d of helperDirs()) if (d !== h.dir) rmrf(d);
+    for (const rt of allPrograms(manifest())) { const h = helperHere(manifest(), rt); if (h && h.version === wantedIn(manifest(), rt)) for (const d of helperDirs(rt)) if (d !== h.dir) rmrf(d); }
   }
   /** Updates that haven't been taken yet: from the last check, or from the list this version of the app came with. */
   function pendingUpdates() {
@@ -643,8 +687,8 @@
     let n = 0, wontRun = false;
     for (const u of ups) {
       job && job.check();
-      if (u.id === 'llama-server') {
-        try { await runtime.install(job, Object.assign({}, opts, { list: next })); } catch (e) { if (!e.wontRun) throw e; wontRun = true; continue; }
+      if (u.program) {
+        try { await runtimeOf(u.id === 'llama-server' ? '' : u.id).install(job, Object.assign({}, opts, { list: next })); } catch (e) { if (!e.wontRun) throw e; wontRun = true; continue; }
       } else { const m = next.models.find(x => x.id === u.id); await fetchAll(m.files.concat(m.extraFiles || []), US.fsx.ensureDir(modelDir(m)), job, m.name, opts); }
       n++;
     }
@@ -672,7 +716,7 @@
     const out = [];
     for (const m of list().filter(x => installed(x.id))) {
       out.push({ key: 'us:' + m.id, id: m.id, name: m.name, from: 'Ultra Studio', here: true, size: fmtSize(totalBytes(m)), removable: 'us',
-        can: { text: false, look: m.use.includes('vision'), listen: m.use.includes('listening'), decide: m.use.includes('decide'), find: m.use.includes('find') }, why: { text: 'it is set up for looking and listening, not for story work' } });
+        can: { text: false, look: m.use.includes('vision'), listen: m.use.includes('listening'), decide: m.use.includes('decide'), find: m.use.includes('find'), speakers: m.use.includes('speakers') }, why: { text: 'it is set up for looking and listening, not for story work' } });
     }
     const seen = new Set();
     const add = (name, here) => {
@@ -697,12 +741,14 @@
   }
   /** The model that finds shots by meaning: chosen, on this computer, and able to run. '' = words only. */
   function finder() { const f = String(US.settings.get('understand.findModel', '') || ''), m = get(f); return m && m.use.includes('find') && installed(m) && runtime.installed() ? f : ''; }
-  /** The model chosen for each job, as kept: {text (the editor's own model's name or ''), look ('us:id' | 'own:name' | ''), listen ('builtin' | id), decide ('' | id), find ('' for words only | id)} */
+  /** The model that hears who is speaking: chosen, on this computer, and able to run. '' = the built-in way. */
+  function speakersModel() { const v = String(US.settings.get('understand.speakersModel', '') || ''), m = get(v); return m && m.use.includes('speakers') && installed(m) && runtimeOf(m.runtime).installed() ? v : ''; }
+  /** The model chosen for each job, as kept: {text (the editor's own model's name or ''), look ('us:id' | 'own:name' | ''), listen ('builtin' | id), decide ('' | id), find ('' for words only | id), speakers ('' for the built-in way | id)} */
   function jobs() {
     const v = String(US.settings.get('understand.visionModel', '') || ''), own = String(US.settings.get('footage.localModel', '') || '').trim();
     const mine = get(v) && installed(v) ? 'us:' + v : '';
     const l = String(US.settings.get('understand.listenModel', 'builtin') || 'builtin');
-    return { text: String(US.settings.get('ai.localModel', '') || '').trim(), look: mine || ((v === 'own' || !v || !mine) && own ? 'own:' + own : ''), lookOwn: own, listen: get(l) && installed(l) ? l : 'builtin', decide: (decider() || {}).id || '', find: finder() };
+    return { text: String(US.settings.get('ai.localModel', '') || '').trim(), look: mine || ((v === 'own' || !v || !mine) && own ? 'own:' + own : ''), lookOwn: own, listen: get(l) && installed(l) ? l : 'builtin', decide: (decider() || {}).id || '', find: finder(), speakers: speakersModel() };
   }
   /** Choose the model for a job (a picker's value). One setting per job – what every tool then uses. */
   function setJob(job, value) {
@@ -715,18 +761,19 @@
     } else if (job === 'listen') US.settings.set('understand.listenModel', value || 'builtin');
     else if (job === 'decide') US.settings.set('understand.decideModel', value || 'off');
     else if (job === 'find') US.settings.set('understand.findModel', value || 'off');
+    else if (job === 'speakers') US.settings.set('understand.speakersModel', value || 'off');
     US.bus.emit('models', { job });
   }
   /**
    * The pickers: for each job every model that could be listed, once, named with where it comes from; one that
-   * can't do the job is greyed with the reason. -> {text|look|listen|decide|find: {value, options: [{value, label, disabled}]}}
+   * can't do the job is greyed with the reason. -> {text|look|listen|decide|find|speakers: {value, options: [{value, label, disabled}]}}
    */
   function pickers(inv, now = jobs()) {
     const label = m => `${m.name} – from ${m.from}${m.here ? '' : ' (not found just now)'}`;
     const us = inv.models.filter(m => m.from === 'Ultra Studio'), own = inv.models.filter(m => m.from !== 'Ultra Studio');
     const text = [{ value: '', label: own.length ? 'None chosen' : 'None – this job needs a model from Ollama or LM Studio' }]
       .concat(own.map(m => ({ value: m.tag, label: label(m) })))
-      .concat(us.map(m => ({ value: m.key, label: `${m.name} – from Ultra Studio (${m.can.look || m.can.listen ? 'looks and listens' : m.can.find ? 'finds shots' : 'quick checks'} only)`, disabled: true })));
+      .concat(us.map(m => ({ value: m.key, label: `${m.name} – from Ultra Studio (${m.can.look || m.can.listen ? 'looks and listens' : m.can.find ? 'finds shots' : m.can.speakers ? 'tells speakers apart' : 'quick checks'} only)`, disabled: true })));
     const look = [{ value: '', label: inv.models.some(m => m.can.look !== false) ? 'None chosen' : 'None yet – download one below' }]
       .concat(us.filter(m => m.can.look).map(m => ({ value: m.key, label: label(m) })))
       .concat(own.map(m => (m.can.look === false ? { value: m.key, label: `${m.name} – from ${m.from} (text only – can’t look)`, disabled: true } : { value: m.key, label: label(m) + (m.can.look === null ? ' – must be a model that takes pictures' : '') })));
@@ -734,10 +781,11 @@
       .concat(us.filter(m => m.can.listen).map(m => ({ value: m.id, label: `Built-in + ${m.name} – from Ultra Studio (experimental)` })));
     const decide = [{ value: '', label: us.some(m => m.can.decide) ? 'Off' : 'Off – download a model for it below' }].concat(us.filter(m => m.can.decide).map(m => ({ value: m.id, label: label(m) })));
     const find = [{ value: '', label: 'Words only – no model' }].concat(us.filter(m => m.can.find).map(m => ({ value: m.id, label: `Words, then ${m.name} – from Ultra Studio` })));
+    const speakers = [{ value: '', label: 'Built-in – no model' }].concat(us.filter(m => m.can.speakers).map(m => ({ value: m.id, label: label(m) })));
     // what is chosen now, as the list spells it (the setting may say “Qwen3.5:4b” where Ollama says “qwen3.5:4b”)
     const pickOf = (opts, v, d) => { const o = v ? opts.find(o => !o.disabled && sameId(o.value) === sameId(v)) : null; return o ? o.value : d; };
-    return { text: { value: pickOf(text, now.text, ''), options: text }, look: { value: pickOf(look, now.look, ''), options: look }, listen: { value: pickOf(listen, now.listen, 'builtin'), options: listen }, decide: { value: pickOf(decide, now.decide, ''), options: decide }, find: { value: pickOf(find, now.find, ''), options: find } };
+    return { text: { value: pickOf(text, now.text, ''), options: text }, look: { value: pickOf(look, now.look, ''), options: look }, listen: { value: pickOf(listen, now.listen, 'builtin'), options: listen }, decide: { value: pickOf(decide, now.decide, ''), options: decide }, find: { value: pickOf(find, now.find, ''), options: find }, speakers: { value: pickOf(speakers, now.speakers, ''), options: speakers } };
   }
 
-  US.models = { sameId, inventory, inventoryFrom, jobs, setJob, pickers, BUILTIN, MANIFEST_URL, manifest, validManifest, list, get, totalBytes, fmtSize, dir, modelDir, fileOf, installed, remove, oldVersions, fetchFile, sha256File, download, runtime, recommended, known, tooOld, startArgs, start, use, ask, decide, decider, stop, helper, touch, watch, checkUpdates, pendingUpdates, applyUpdates, updatesIn, autoUpdate, platformKey };
+  US.models = { sameId, inventory, inventoryFrom, jobs, setJob, pickers, BUILTIN, MANIFEST_URL, manifest, validManifest, list, get, totalBytes, fmtSize, dir, modelDir, fileOf, installed, remove, oldVersions, fetchFile, sha256File, download, runtime, runtimeOf, track, recommended, known, tooOld, startArgs, start, use, ask, decide, decider, stop, helper, touch, watch, checkUpdates, pendingUpdates, applyUpdates, updatesIn, autoUpdate, platformKey };
 })();

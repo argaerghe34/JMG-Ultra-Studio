@@ -2,7 +2,9 @@
    gets a voice print from its own sound, on this computer (nothing is sent anywhere): the shape of the voice (MFCCs –
    mean and spread over the line's speech) and its pitch. Lines are grouped into voices per interview, the same voice is
    found again across interviews, and the editor names each voice once (“Ruth”) – every line of it follows. The maths is
-   pure and unit-tested; reading the sound and changing Story's speakers is below. */
+   pure and unit-tested; reading the sound and changing Story's speakers is below.
+   When the model for it is on this computer and chosen (Settings › Vision & listening models › Who is speaking), it says
+   who speaks when instead (js/core/speakers.js), and only the naming, joining and undoing here are used. */
 (function () {
   'use strict';
   const US = window.US;
@@ -325,6 +327,59 @@
     const ask = voices.find(v => v.asks);
     return { voices: voices.map(v => ({ key: v.key, asks: v.asks, centre: v.centre.map(x => Math.round(x * 1e4) / 1e4), interviews: v.interviews })), lines, scale: sc, interviewer: ask ? ask.key : null };
   }
+  const voiceNo = key => +(/^Voice (\d+)$/.exec(key) || [0, 0])[1];
+  /**
+   * The same, from a model that heard who speaks when. interviews: [{key, lines, turns, questions, heard (stands for
+   * what was heard: the same sound and model give the same numbers)}]; old: the voices of before; people: {heard#person:
+   * voice} as kept then – so a person keeps their voice, with its name and whatever the editor joined it to; taken: voice
+   * keys not to give out again. A person not met before takes the voice most of their lines had, if nobody else in that
+   * interview did more; the ones asking the questions are one interviewer, as above.
+   * -> {voices, lines, interviewer, people, unsure: the lines nobody clearly says}
+   */
+  function solveHeard(interviews, { old = [], people = {}, taken = [], map = (US.speakers || {}).mapLines } = {}) {
+    let next = Math.max(0, ...old.map(v => voiceNo(v.key)), ...taken.map(voiceNo)) + 1;
+    const known = new Set(old.map(v => v.key)), wasAsker = (old.find(v => v.asks) || {}).key, unsure = [], lines = {}, all = [];
+    for (const t of interviews) {
+      const says = map(t.lines, t.turns), who = new Map();
+      for (const l of t.lines) {
+        const a = says[l.id]; if (!a) { unsure.push(l.id); continue; }
+        if (!who.has(a.who)) who.set(a.who, { iv: t, id: t.heard + '#' + a.who, secs: 0, n: 0, q: 0, had: new Map(), ls: [], key: '' });
+        const p = who.get(a.who), secs = Math.max(0.01, l.end - l.start);
+        p.secs += secs; p.n++; if (t.questions && t.questions[l.id]) p.q++; p.ls.push([l.id, a.sure]);
+        if (known.has(l.speaker)) p.had.set(l.speaker, (p.had.get(l.speaker) || 0) + secs);
+      }
+      const ps = Array.from(who.values()), used = new Set();
+      const give = (p, key) => { p.key = key; used.add(key); };
+      for (const p of ps) if (known.has(people[p.id])) give(p, people[p.id]);   // two of them joined by the editor stay joined
+      const asker = ps.length > 1 ? ps.slice().sort((a, b) => b.q / b.n - a.q / a.n)[0] : null;
+      if (asker && asker.q / asker.n >= 0.3) asker.asks = true;
+      const had = ps.flatMap(p => (p.key ? [] : Array.from(p.had, ([key, secs]) => ({ p, key, secs })))).filter(x => x.secs >= x.p.secs / 2).sort((a, b) => b.secs - a.secs);
+      for (const x of had) if (!x.p.key && !used.has(x.key)) give(x.p, x.key);
+      all.push(...ps); t.used = used;
+    }
+    const askers = all.filter(p => p.asks), one = (askers.find(p => p.key === wasAsker) || askers.find(p => p.key) || {}).key || (askers.length ? (known.has(wasAsker) ? wasAsker : `Voice ${next++}`) : '');
+    for (const p of askers) if (!p.key && !p.iv.used.has(one)) { p.key = one; p.iv.used.add(one); }
+    const voices = [], kept = {};
+    for (const p of all) {
+      if (!p.key) p.key = `Voice ${next++}`;
+      kept[p.id] = p.key;
+      let v = voices.find(x => x.key === p.key); if (!v) voices.push(v = { key: p.key, asks: false, interviews: [] });
+      if (p.asks && p.key === one) v.asks = true;
+      if (!v.interviews.includes(p.iv.key)) v.interviews.push(p.iv.key);
+      for (const [id, sure] of p.ls) lines[id] = { voice: p.key, sure };
+    }
+    for (const t of interviews) delete t.used;
+    voices.sort((a, b) => b.interviews.length - a.interviews.length);
+    return { voices, lines, interviewer: (voices.find(v => v.asks) || {}).key || null, people: kept, unsure };
+  }
+  /** What solve found, with the voice keys (and so the names) the same lines had before: the model's voices have no prints to know them by. ts: the interviews, with their lines. */
+  function keepKeys(res, ts, old) {
+    const known = new Set(old.map(v => v.key)), had = new Map(), total = new Map(), to = new Map(), used = new Set(res.voices.map(v => v.key).filter(k => known.has(k)));
+    for (const t of ts) for (const l of t.lines) { const a = res.lines[l.id]; if (!a) continue; const secs = l.end - l.start; total.set(a.voice, (total.get(a.voice) || 0) + secs); if (known.has(l.speaker)) { const k = a.voice + '|' + l.speaker; had.set(k, (had.get(k) || 0) + secs); } }
+    for (const [k, secs] of Array.from(had).sort((a, b) => b[1] - a[1])) { const [now, was] = k.split('|'); if (known.has(now) || to.has(now) || used.has(was) || secs < total.get(now) / 2) continue; to.set(now, was); used.add(was); }
+    const name = k => to.get(k) || k;
+    return Object.assign({}, res, { voices: res.voices.map(v => Object.assign({}, v, { key: name(v.key) })), lines: Object.fromEntries(Object.entries(res.lines).map(([id, a]) => [id, Object.assign({}, a, { voice: name(a.voice) })])), interviewer: res.interviewer && name(res.interviewer) });
+  }
   /** Voices of other interviews that sound like this one, closest first: [{key, d}] (for “Same person?”). */
   function soundsLike(voices, key, max = 3) {
     const me = voices.find(v => v.key === key);
@@ -364,7 +419,8 @@
     const st = S().state(), ts = st.transcripts.filter(t => (t.lines || []).length && (!keys || keys.includes(t.key)));
     if (!ts.length) throw new US.UserError('NOTHING_FOUND', { title: 'There are no transcripts yet.', action: 'Read or import them in Story › 1 Interviews first.' });
     const ids = await S().resolveItems(ts), clips = await US.host.call('storyClips', {}).catch(() => []), byId = new Map((clips || []).map(c => [c.id, c]));
-    const got = [], skipped = [];
+    const got = [], skipped = [], model = US.speakers ? US.speakers.on() : null;
+    let why = null;
     for (let i = 0; i < ts.length; i++) {
       const t = ts[i], id = ids.get(t.key);
       job.check(); job.progress(i / ts.length);
@@ -373,18 +429,30 @@
       const questions = {};
       const times = {};
       for (const l of t.lines) { if (isQuestion(l.text)) questions[l.id] = true; times[l.id] = l.start; }
-      try { got.push({ key: t.key, t, questions, times, prints: prints(await statsFor(job, t, Object.assign({ id, name: t.name, path: t.path }, byId.get(id) || {}))) }); }
-      catch (e) { if (e && e.code === 'CANCELLED') throw e; skipped.push(t.name); US.log('warn', `Voices: couldn’t read the sound of ${t.name}`, String(e && (e.title || e.message)), 'story'); }
+      const item = Object.assign({ id, name: t.name, path: t.path }, byId.get(id) || {});
+      try {
+        if (model) { const r = await US.speakers.forItem(item, { job, model }); if (r.turns.length) got.push({ key: t.key, t, questions, lines: t.lines, turns: r.turns, heard: r.key }); else skipped.push(t.name); }
+        else got.push({ key: t.key, t, questions, times, prints: prints(await statsFor(job, t, item)) });
+      } catch (e) { if (e && e.code === 'CANCELLED') throw e; skipped.push(t.name); if (e && e.code === 'AI_FAILED') why = e; US.log('warn', `Voices: couldn’t read the sound of ${t.name}`, String(e && (e.title || e.message)), 'story'); }
     }
+    if (!got.length && why) throw why;   // the model itself couldn't: its own message says what to do
     if (!got.length) throw new US.UserError('NOT_FOUND', { title: 'Couldn’t hear any of the interviews.', action: 'Link each transcript to its clip in Story › 1 Interviews › Interviews and speakers, then try again.', detail: skipped.join(', ') });
-    const prev = st.voiceID || {}, res = solve(got, { old: prev.voices || [] });
-    apply(st, got.map(g => g.t), res);
+    const prev = st.voiceID || {}, old = prev.voices || [], heardNow = got.map(g => g.t);
+    const res = model ? solveHeard(got, { old, people: prev.people, taken: Object.keys(st.speakers || {}) }) : prev.people ? keepKeys(solve(got, { old }), heardNow, old) : solve(got, { old });
+    apply(st, heardNow, res);
     const ask = res.interviewer;
-    st.voiceID = { at: Date.now(), voices: res.voices, scale: res.scale, interviewer: ask, skipped };
+    if (model) {
+      // a line nobody clearly says stays as it was – unless what it had was a voice that isn't one any more
+      const now = new Set(res.voices.map(v => v.key)), gone = new Set(old.map(v => v.key).filter(k => !now.has(k)));
+      for (const t of heardNow) for (const l of t.lines) if (!res.lines[l.id] && gone.has(l.speaker) && 'speakerWas' in l) { l.speaker = l.speakerWas; delete l.speakerWas; delete l.voiceSure; }
+      // the voices of interviews that weren't heard this time stay too
+      for (const v of old) { const left = v.interviews.filter(k => !heardNow.some(t => t.key === k) && st.transcripts.some(t => t.key === k)), v2 = res.voices.find(x => x.key === v.key); if (left.length) { if (v2) v2.interviews = Array.from(new Set(v2.interviews.concat(left))); else res.voices.push(Object.assign({}, v, { interviews: left })); } }
+    }
+    st.voiceID = Object.assign({ at: Date.now(), voices: res.voices, scale: res.scale || null, interviewer: ask, skipped }, model ? { by: model.name, people: Object.assign({}, prev.people, res.people) } : {});
     if (ask && st.speakers[ask] && st.speakers[ask].name === ask) st.speakers[ask].name = 'Interviewer';
     S().reindex(); S().save();
     const n = res.voices.length;
-    return { voices: res.voices, summary: `${US.plural(n, 'voice')} in ${US.plural(got.length, 'interview')}${skipped.length ? ` · ${skipped.length} not heard` : ''}` };
+    return { voices: res.voices, summary: `${US.plural(n, 'voice')} in ${US.plural(got.length, 'interview')}${skipped.length ? ` · ${skipped.length} not heard` : ''}${res.unsure && res.unsure.length ? ` · ${US.plural(res.unsure.length, 'line')} not clear, left as ${res.unsure.length === 1 ? 'it was' : 'they were'}` : ''}` };
   }
   /** Give the lines their voices (keeping what they had before, once) and make sure each voice has a speaker entry. */
   function apply(st, ts, res) {
@@ -417,7 +485,8 @@
     if (st.voiceID) {
       const vs = st.voiceID.voices, a = vs.find(v => v.key === from), b = vs.find(v => v.key === to);
       if (a && b) { b.interviews = Array.from(new Set(b.interviews.concat(a.interviews))); st.voiceID.voices = vs.filter(v => v !== a); }
-      if (st.voiceID.interviewer === from) st.voiceID.interviewer = to;
+      if (st.voiceID.interviewer === from) { st.voiceID.interviewer = to; if (b) b.asks = true; }
+      for (const [k, v] of Object.entries(st.voiceID.people || {})) if (v === from) st.voiceID.people[k] = to;   // and they stay one when listened to again
     }
     delete st.speakers[from];
     S().reindex(); S().save();
@@ -525,7 +594,8 @@
   function card({ render, speakerColor, speakerName, list }) {
     const h = US.h, ui = US.ui, st = S().state(), vid = st.voiceID;
     const go = () => US.jobs.run({ title: 'Telling the voices apart', tool: 'story' }, job => listen(job)).then(r => { if (r) { ui.toast({ type: 'ok', title: r.summary, text: 'Name each voice once – every line of it follows.', timeout: 4000 }); render(); } });
-    const how = h('div.field-hint', 'Listens to each interview on this computer and gives every line its voice – nothing is sent anywhere. The first time takes about a minute per hour of interview; after that it’s instant.');
+    const model = US.speakers && US.speakers.on();
+    const how = h('div.field-hint', model ? `${model.name} listens to each interview on this computer and gives every line its speaker – nothing is sent anywhere. It takes a few seconds per hour of interview on a recent computer, once its sound has been read. A line it isn’t sure of stays as it is.` : 'Listens to each interview on this computer and gives every line its voice – nothing is sent anywhere. The first time takes about a minute per hour of interview; after that it’s instant.');
     if (!vid) return h('div.story-voices', list, h('div.row', { style: { marginTop: '8px' } }, ui.button('Tell the voices apart', { small: true, kind: 'secondary', icon: 'voices', onClick: go })), how);
     const count = new Map(), lowSure = new Map();
     for (const t of st.transcripts) for (const l of t.lines || []) { count.set(l.speaker, (count.get(l.speaker) || 0) + 1); if (l.voiceSure != null && l.voiceSure < 0.25) lowSure.set(l.speaker, (lowSure.get(l.speaker) || 0) + 1); }
@@ -575,5 +645,5 @@
     run: async () => namesToEditor()
   });
 
-  US.storyVoices = { card, speakerId, premiereTranscript, namedSRT, exportNamed, namesToEditor, stats, pitch, prints, scaler, scaled, kmeans, silhouette, voicesIn, assign, across, interviewer, solve, soundsLike, listen, apply, undo, merge, setLine, samples, isQuestion, SR, MIN_FRAMES };
+  US.storyVoices = { card, speakerId, premiereTranscript, namedSRT, exportNamed, namesToEditor, stats, pitch, prints, scaler, scaled, kmeans, silhouette, voicesIn, assign, across, interviewer, solve, soundsLike, listen, apply, undo, merge, setLine, samples, solveHeard, keepKeys, isQuestion, SR, MIN_FRAMES };
 })();
