@@ -23,7 +23,7 @@
      Sizes and checksums as published on the date below. models-2.json in the repository is this same list (“Check for
      updates” reads it). models.json is the list for copies before this one: it stays as it is, because they would show
      and start these models wrongly.
-       use        what it can do: 'vision', 'listening' (a word this version doesn't know: the entry isn't shown)
+       use        what it can do: 'vision', 'listening', 'decide' (quick checks: it picks from set answers and writes nothing) (a word this version doesn't know: the entry isn't shown)
        needs      the oldest helper it runs in (a llama.cpp build number)
        ask        sent with each request: { temperature }
        oneLine    ask it for its answer on one line (Gemma: twice as quick)
@@ -76,6 +76,14 @@
         files: [
           { role: 'model', name: 'gemma-4-E4B-it-Q4_0.gguf', url: HF('ggml-org/gemma-4-E4B-it-GGUF', 'gemma-4-E4B-it-Q4_0.gguf'), bytes: 4590807392, sha256: 'a555b900214b477d8880e7832e0b8925e139b0159640036b09fe472b6f2097f2' },
           { role: 'mmproj', name: 'mmproj-gemma-4-E4B-it-Q8_0.gguf', url: HF('ggml-org/gemma-4-E4B-it-GGUF', 'mmproj-gemma-4-E4B-it-Q8_0.gguf'), bytes: 559874848, sha256: '9257f21a0f5358204b4a612cff83fad2e56412f4f607f0049331ce60c0cf9d34' }
+        ] },
+      { id: 'd1-omni-2b', name: 'd1-Omni 2B', use: ['decide'], version: '1', licence: 'LFM Open License v1.0', source: 'https://huggingface.co/LiquidAI/d1-Omni-2B-GGUF', memory: 'about 2 GB', needs: 12359, best: ['decide'],
+        licenceNote: 'Free to use, paid work included, for a person or an organisation with less than US$10 million of revenue a year. A larger one needs its own licence from Liquid AI.',
+        serve: { ctx: 8192, ubatch: 4096 },   // everything it is asked at once has to fit in one batch
+        what: 'Answers set questions about a picture or a piece of sound, quickly: is this shot usable, is someone laughing. It writes nothing – no descriptions, no notes.',
+        files: [
+          { role: 'model', name: 'd1-Omni-2B-Q4_0.gguf', url: HFat('LiquidAI/d1-Omni-2B-GGUF', '7caa4b216831f7bc2db635f1a8e996c4b0e2d2d7', 'd1-Omni-2B-Q4_0.gguf'), bytes: 1049625376, sha256: '248f1a8bc88bed55436774178682514fe988f0ccd6c744b72a05d95f235c6a77' },
+          { role: 'mmproj', name: 'mmproj-d1-Omni-2B-Q8_0.gguf', url: HFat('LiquidAI/d1-Omni-2B-GGUF', '7caa4b216831f7bc2db635f1a8e996c4b0e2d2d7', 'mmproj-d1-Omni-2B-Q8_0.gguf'), bytes: 326104416, sha256: 'df82c605f811ab76c6ad27dcdadb7573630a4e7fd8207b527bf5184beb2669b3' }
         ] }
     ],
     known: [
@@ -109,7 +117,7 @@
     const got = US.settings.get('understand.catalogue', null);
     return got && validManifest(got) && got.version > BUILTIN.version ? got : BUILTIN;
   }
-  const USES = ['vision', 'listening'];   // what this version of the app can do with a model
+  const USES = ['vision', 'listening', 'decide'];   // what this version of the app can do with a model
   const list = () => manifest().models.filter(m => m.use.some(u => USES.includes(u)));
   /** The one to suggest for a job. */
   const bestFor = (m, use) => m.best === true || (Array.isArray(m.best) && m.best.includes(use));   // true: for everything it does
@@ -148,6 +156,7 @@
     let names = []; try { names = fs.readdirSync(dir()); } catch (e) { /* none */ }
     for (const n of names) if (n.startsWith(id + '-v') && !n.slice(id.length + 2).includes('-')) rmrf(path.join(dir(), n));
     for (const k of ['understand.visionModel', 'understand.listenModel']) if (US.settings.get(k, '') === id) US.settings.set(k, k === 'understand.listenModel' ? 'builtin' : '');
+    if (US.settings.get('understand.decideModel', '') === id) US.settings.set('understand.decideModel', '');
     US.bus.emit('models', { id, removed: true });
     return true;
   }
@@ -392,6 +401,119 @@
     return use(id, { job }, url => US.ai.localAt(Object.assign(full, { url })));
   }
   function release(hold) { helper.holds.delete(hold); touch(); }
+
+  /* ---------- quick checks: set questions about pictures and sound, answered with probabilities ----------
+     A decision model writes nothing; llama-server answers for it at /v1/systemone. Only the three kinds of question the
+     helper of today knows (b12359): yes/no, one of a list, a score. Like every model here it runs in the helper on
+     127.0.0.1, and nothing else is ever asked. */
+  const PER_ASK = 16;   // questions, and files, in one request
+  const KINDS = { noul: () => true, choice: q => q.criteria && typeof q.criteria === 'object' && !Array.isArray(q.criteria) && Object.keys(q.criteria).length > 1 && !q.multiple, score: q => Array.isArray(q.criteria) && q.criteria.length >= 2 && q.criteria.length <= 10 };
+  /** The model that makes quick checks – chosen, here and able to run – or null. */
+  function decider() {
+    const m = get(String(US.settings.get('understand.decideModel', '') || ''));
+    return m && m.use.includes('decide') && installed(m) && runtime.installed() && !tooOld(m) ? m : null;
+  }
+  const inPieces = (list, n) => Array.from({ length: Math.ceil(list.length / n) }, (_, i) => list.slice(i * n, i * n + n));
+  /** POST questions to the helper: this computer only; Stop ends it. -> {status, json, text} */
+  function postHere(url, body, job) {
+    return new Promise((resolve, reject) => {
+      if (!/^http:\/\/127\.0\.0\.1:\d+$/.test(url)) return reject(new Error('not the helper’s own address: ' + url));
+      const data = Buffer.from(JSON.stringify(body));
+      let t = null;
+      const fail = e => { clearInterval(t); reject(e); };
+      const req = require('http').request({ host: '127.0.0.1', port: +url.split(':').pop(), path: '/v1/systemone', method: 'POST', headers: { 'content-type': 'application/json', 'content-length': data.length }, timeout: 120000 }, res => {
+        const c = []; res.on('data', b => c.push(b)); res.on('error', fail);
+        res.on('end', () => { clearInterval(t); const text = Buffer.concat(c).toString('utf8'); let json = null; try { json = JSON.parse(text); } catch (e) { /* said by the caller */ } resolve({ status: res.statusCode, json, text }); });
+      });
+      req.on('error', fail); req.on('timeout', () => req.destroy(new Error('no answer for two minutes')));
+      if (job && job.check) t = setInterval(() => { try { job.check(); } catch (e) { fail(e); req.destroy(); } }, 200);
+      req.end(data);
+    });
+  }
+  // One line per job in “What was sent to AI”, however many small questions the job asks: opened by the first, its
+  // totals brought up to date as it goes on (at most every two seconds).
+  const checkLines = new WeakMap();
+  function checkLine(job, feature, m, req) {
+    const S = US.ai && US.ai.sent;
+    if (!S) return { add() {} };
+    if (job && !checkLines.has(job)) checkLines.set(job, new Map());
+    const by = job ? checkLines.get(job) : new Map(), key = feature + '|' + m.id;
+    if (!by.has(key)) {
+      const L = { h: S.begin({ provider: 'local', model: m.name, feature, req, est: { usd: 0, inputTokens: 0 }, as: job && job.id ? job : undefined }), n: 0, tokens: 0, at: 0, timer: null };
+      const write = extra => { clearTimeout(L.timer); L.timer = null; L.at = Date.now(); S.end(L.h, Object.assign({ ok: true, model: m.name, usd: 0, requests: L.n, tokensIn: L.tokens, tokensOut: 0 }, extra)); };
+      L.add = (tokens, error) => {
+        L.n++; L.tokens += tokens || 0;
+        if (error) write({ ok: false, error });
+        else if (Date.now() - L.at > 2000) write();
+        else if (!L.timer) { L.timer = setTimeout(write, 2000); if (L.timer.unref) L.timer.unref(); }
+      };
+      by.set(key, L);
+    }
+    return by.get(key);
+  }
+  /** The same questions about several lots of files: the average of the answers. */
+  function averaged(lots) {
+    if (lots.length === 1) return lots[0];
+    const out = {}, mean = f => lots.reduce((n, l) => n + f(l), 0) / lots.length;
+    for (const id of Object.keys(lots[0])) {
+      const a = out[id] = Object.assign({}, lots[0][id]);
+      for (const k of ['noul', 'score']) if (a[k] != null) a[k] = mean(l => l[id][k]);
+      if (a.probabilities) a.probabilities = Object.fromEntries(Object.keys(a.probabilities).map(k => [k, mean(l => l[id].probabilities[k] || 0)]));
+      if (a.type === 'choice') a.choice = Object.keys(a.probabilities).sort((x, y) => a.probabilities[y] - a.probabilities[x])[0];
+      delete a.confidence;   // it belonged to one lot
+    }
+    return out;
+  }
+  /**
+   * Ask the decision model set questions about pictures and sound – on this computer only.
+   * stills / sounds: base64, or {data, mime} (JPEG; 16 kHz WAV); state: text or an object to judge, or null;
+   * questions: {id: {type: 'noul' (yes/no) | 'choice' | 'score', instructions, criteria}}. More than 16 questions are
+   * asked in turns; more than 16 files too, and their answers averaged. job: whose it is – for Stop, and for the one
+   * line it gets in What was sent to AI (without a job: any object that stands for the piece of work); model: an id,
+   * when it isn't the one chosen in Settings.
+   * -> {answers: {id: {type, noul: 0–1 | choice, probabilities | score, probabilities}}, ms: how long the answers took}
+   */
+  async function decide({ stills = [], sounds = [], state = null, questions = {}, job = null, feature = 'Quick checks', model = '' }) {
+    const m = model ? get(model) : decider(), ids = Object.keys(questions);
+    const bad = (title, action, detail) => new US.UserError('AI_FAILED', { title, action, detail });
+    if (!m || !m.use.includes('decide')) throw bad('There’s no model for quick checks on this computer.', 'Settings › Vision & listening models: download one, then choose it under Quick checks.');
+    const odd = ids.filter(id => !(KINDS[questions[id].type] && KINDS[questions[id].type](questions[id])));
+    if (!ids.length || odd.length) throw bad('That can’t be asked as a quick check.', 'Check for a newer version of Ultra Studio.', odd.length ? 'not yes/no, one of a list or a score: ' + odd.join(', ') : 'no questions');
+    const dataUrl = (x, mime) => (typeof x === 'string' ? `data:${mime};base64,${x}` : `data:${x.mime || mime};base64,${x.data}`);
+    const files = stills.map(x => dataUrl(x, 'image/jpeg')).concat(sounds.map(x => dataUrl(x, 'audio/wav')));
+    const lots = files.length ? inPieces(files, PER_ASK) : [[]];
+    const what = [stills.length ? US.plural(stills.length, 'still') : '', sounds.length ? US.plural(sounds.length, 'piece') + ' of sound' : ''].filter(Boolean).join(' and ');
+    const stateText = state == null ? '' : (typeof state === 'string' ? state : JSON.stringify(state)) + '\n';
+    const line = checkLine(job, feature, m, { system: ids.map(id => questions[id].instructions + (questions[id].criteria ? ' ' + JSON.stringify(questions[id].criteria) : ' (yes or no)')).join('\n'),
+      user: `${stateText}[${what || 'no pictures or sound'} at a time, on this computer; the pictures and the sound themselves aren’t kept here]` });
+    return use(m.id, { job }, async url => {
+      const t0 = Date.now(), got = [];
+      for (const lot of lots) {
+        const answers = {};
+        for (const some of inPieces(ids, PER_ASK)) {
+          if (job && job.check) job.check();
+          let r;
+          try { r = await postHere(url, { state, files: lot, questions: Object.fromEntries(some.map(id => [id, questions[id]])) }, job); }
+          catch (e) {
+            line.add(0, String(e && e.message || e));
+            if (e && e.code === 'CANCELLED') throw e;
+            throw bad(`${m.name} didn’t answer.`, 'Try again. If it keeps happening, close other apps: it may have run out of memory.', String(e && e.message || e));
+          }
+          const a = r.status === 200 && r.json && r.json.answers, detail = `${r.status}: ${String(r.text || '').slice(0, 400)}`;
+          if (!a || some.some(id => !a[id])) {
+            line.add(0, r.status === 200 ? 'an answer was missing' : 'HTTP ' + r.status);
+            if (r.status === 501) throw bad(`${m.name} can’t make quick checks with the helper that’s here.`, 'Settings › Vision & listening models: check for updates.', detail);
+            if (r.status === 400) throw bad(`${m.name} couldn’t take that question.`, 'Check for updates to Ultra Studio, and to the models in Settings › Vision & listening models.', detail);
+            throw bad(`${m.name} gave no proper answer.`, 'Try again.', detail);
+          }
+          line.add(r.json.usage && r.json.usage.input_tokens);
+          for (const id of some) answers[id] = a[id];
+        }
+        got.push(answers);
+      }
+      return { answers: averaged(got), ms: Date.now() - t0 };
+    });
+  }
   async function startNow(id, { job, hold = null, spawn = require('child_process').spawn, waitMs = 180000 } = {}) {
     if (job && job.check) job.check();
     const m = get(id);
@@ -449,6 +571,7 @@
     // an older version of the same model is no longer needed (once nothing is running from it)
     if (oldVersions().some(o => o.id === id)) await whenIdle(job, sweep);
     if (m.use.includes('vision') && !US.settings.get('understand.visionModel', '')) US.settings.set('understand.visionModel', id);
+    if (m.use.includes('decide') && !US.settings.get('understand.decideModel', '')) US.settings.set('understand.decideModel', id);   // 'off' = the editor said no
     US.bus.emit('models', { id, installed: true });
     return { summary: `${m.name} is on this computer (${fmtSize(totalBytes(m))})` };
   }
@@ -549,7 +672,7 @@
     const out = [];
     for (const m of list().filter(x => installed(x.id))) {
       out.push({ key: 'us:' + m.id, id: m.id, name: m.name, from: 'Ultra Studio', here: true, size: fmtSize(totalBytes(m)), removable: 'us',
-        can: { text: false, look: m.use.includes('vision'), listen: m.use.includes('listening') }, why: { text: 'it is set up for looking and listening, not for story work' } });
+        can: { text: false, look: m.use.includes('vision'), listen: m.use.includes('listening'), decide: m.use.includes('decide') }, why: { text: 'it is set up for looking and listening, not for story work' } });
     }
     const seen = new Set();
     const add = (name, here) => {
@@ -572,12 +695,12 @@
     if (status.kind === 'ollama' && US.ai.localCaps) for (const n of names.slice(0, 40)) caps[n] = await US.ai.localCaps(n);
     return inventoryFrom({ status, names, caps, chosen: jobs() });
   }
-  /** The model chosen for each job, as kept: {text (the editor's own model's name or ''), look ('us:id' | 'own:name' | ''), listen ('builtin' | id)} */
+  /** The model chosen for each job, as kept: {text (the editor's own model's name or ''), look ('us:id' | 'own:name' | ''), listen ('builtin' | id), decide ('' | id)} */
   function jobs() {
     const v = String(US.settings.get('understand.visionModel', '') || ''), own = String(US.settings.get('footage.localModel', '') || '').trim();
     const mine = get(v) && installed(v) ? 'us:' + v : '';
     const l = String(US.settings.get('understand.listenModel', 'builtin') || 'builtin');
-    return { text: String(US.settings.get('ai.localModel', '') || '').trim(), look: mine || ((v === 'own' || !v || !mine) && own ? 'own:' + own : ''), lookOwn: own, listen: get(l) && installed(l) ? l : 'builtin' };
+    return { text: String(US.settings.get('ai.localModel', '') || '').trim(), look: mine || ((v === 'own' || !v || !mine) && own ? 'own:' + own : ''), lookOwn: own, listen: get(l) && installed(l) ? l : 'builtin', decide: (decider() || {}).id || '' };
   }
   /** Choose the model for a job (a picker's value). One setting per job – what every tool then uses. */
   function setJob(job, value) {
@@ -588,27 +711,29 @@
       else if (/^own:/.test(value)) { US.settings.set('footage.localModel', value.slice(4)); US.settings.set('understand.visionModel', 'own'); }
       else { US.settings.set('understand.visionModel', ''); US.settings.set('footage.localModel', ''); }
     } else if (job === 'listen') US.settings.set('understand.listenModel', value || 'builtin');
+    else if (job === 'decide') US.settings.set('understand.decideModel', value || 'off');
     US.bus.emit('models', { job });
   }
   /**
-   * The three pickers: for each job every model that could be listed, once, named with where it comes from; one that
-   * can't do the job is greyed with the reason. -> {text|look|listen: {value, options: [{value, label, disabled}]}}
+   * The pickers: for each job every model that could be listed, once, named with where it comes from; one that
+   * can't do the job is greyed with the reason. -> {text|look|listen|decide: {value, options: [{value, label, disabled}]}}
    */
   function pickers(inv, now = jobs()) {
     const label = m => `${m.name} – from ${m.from}${m.here ? '' : ' (not found just now)'}`;
     const us = inv.models.filter(m => m.from === 'Ultra Studio'), own = inv.models.filter(m => m.from !== 'Ultra Studio');
     const text = [{ value: '', label: own.length ? 'None chosen' : 'None – this job needs a model from Ollama or LM Studio' }]
       .concat(own.map(m => ({ value: m.tag, label: label(m) })))
-      .concat(us.map(m => ({ value: m.key, label: `${m.name} – from Ultra Studio (looks and listens only)`, disabled: true })));
+      .concat(us.map(m => ({ value: m.key, label: `${m.name} – from Ultra Studio (${m.can.look || m.can.listen ? 'looks and listens' : 'quick checks'} only)`, disabled: true })));
     const look = [{ value: '', label: inv.models.some(m => m.can.look !== false) ? 'None chosen' : 'None yet – download one below' }]
       .concat(us.filter(m => m.can.look).map(m => ({ value: m.key, label: label(m) })))
       .concat(own.map(m => (m.can.look === false ? { value: m.key, label: `${m.name} – from ${m.from} (text only – can’t look)`, disabled: true } : { value: m.key, label: label(m) + (m.can.look === null ? ' – must be a model that takes pictures' : '') })));
     const listen = [{ value: 'builtin', label: 'Built-in listening – part of Ultra Studio, no model' }]
       .concat(us.filter(m => m.can.listen).map(m => ({ value: m.id, label: `Built-in + ${m.name} – from Ultra Studio (experimental)` })));
+    const decide = [{ value: '', label: us.some(m => m.can.decide) ? 'Off' : 'Off – download a model for it below' }].concat(us.filter(m => m.can.decide).map(m => ({ value: m.id, label: label(m) })));
     // what is chosen now, as the list spells it (the setting may say “Qwen3.5:4b” where Ollama says “qwen3.5:4b”)
     const pickOf = (opts, v, d) => { const o = v ? opts.find(o => !o.disabled && sameId(o.value) === sameId(v)) : null; return o ? o.value : d; };
-    return { text: { value: pickOf(text, now.text, ''), options: text }, look: { value: pickOf(look, now.look, ''), options: look }, listen: { value: pickOf(listen, now.listen, 'builtin'), options: listen } };
+    return { text: { value: pickOf(text, now.text, ''), options: text }, look: { value: pickOf(look, now.look, ''), options: look }, listen: { value: pickOf(listen, now.listen, 'builtin'), options: listen }, decide: { value: pickOf(decide, now.decide, ''), options: decide } };
   }
 
-  US.models = { sameId, inventory, inventoryFrom, jobs, setJob, pickers, BUILTIN, MANIFEST_URL, manifest, validManifest, list, get, totalBytes, fmtSize, dir, modelDir, fileOf, installed, remove, oldVersions, fetchFile, sha256File, download, runtime, recommended, known, tooOld, startArgs, start, use, ask, stop, helper, touch, watch, checkUpdates, pendingUpdates, applyUpdates, updatesIn, autoUpdate, platformKey };
+  US.models = { sameId, inventory, inventoryFrom, jobs, setJob, pickers, BUILTIN, MANIFEST_URL, manifest, validManifest, list, get, totalBytes, fmtSize, dir, modelDir, fileOf, installed, remove, oldVersions, fetchFile, sha256File, download, runtime, recommended, known, tooOld, startArgs, start, use, ask, decide, decider, stop, helper, touch, watch, checkUpdates, pendingUpdates, applyUpdates, updatesIn, autoUpdate, platformKey };
 })();
