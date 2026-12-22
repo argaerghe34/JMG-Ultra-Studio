@@ -154,10 +154,10 @@
     question: 'What can be heard besides plain talking?',
     sounds: {
       talk: { ask: 'a person talking' },
-      laughter: { ask: 'people laughing', least: 0.4 },
+      laughter: { ask: 'people laughing', least: 0.4, back: 0.2 },
       applause: { ask: 'many people clapping, applause', least: 0.35 },
       cheering: { ask: 'a crowd cheering or shouting', least: 0.5 },
-      crying: { ask: 'someone crying or sobbing', least: 0.45 },
+      crying: { ask: 'someone crying or sobbing', least: 0.45, back: 0.2 },
       music: { ask: 'music, instruments playing', least: 0.4 },
       singing: { ask: 'someone singing', least: 0.6 },
       crowd: { ask: 'the murmur of many people' },
@@ -642,8 +642,14 @@
   /** One piece: too quiet to hold anything – not asked; else what the model is sure enough of, or null. */
   async function quickPiece(P, data, sr, piece, opts) {
     if (loudness(data) < HEAR.quiet) return null;
-    const wav = US.audio.wavBytes(data, sr).toString('base64');
-    return quickSound(await routes.quick(P, HEAR_Q, wav, opts), piece, P.quick.label);
+    const ask = d => routes.quick(P, HEAR_Q, US.audio.wavBytes(d, sr).toString('base64'), opts);
+    const got = quickSound(await ask(data), piece, P.quick.label), need = got && (HEAR.sounds[got.type] || {}).back;
+    if (!need) return got;
+    // The model also goes by the words: 12 of 24 funny sentences read flatly were “laughter” to it, and 4 of 40 sad ones
+    // “crying”. Backwards there are no words left, and a laugh is still a laugh – so these two have to be heard that way
+    // as well. 22 Dec 2026, backwards: flat speech at most 0.10, other sounds 0.17, real laughs and sobs mostly 0.24–0.73
+    const p = ((await ask(Float32Array.from(data).reverse())) || {}).probabilities || {};
+    return p[got.type] >= need ? got : null;
   }
   /**
    * Before a model is believed (once per model and version, a second): near-silence, a tone and a hum must give nothing.
@@ -1034,7 +1040,7 @@
     },
     /** Forget what's kept in memory (tests; after models change). */
     reset() { mem.clear(); letGo(); if (US.find) US.find.reset(); shared = null; sharedFor = ''; Q.items = []; Q.listed = false; Q.project = ''; Q.failed = 0; },
-    _pure: { visionTimes, listenChunks, visionRequest, tidyVision, mergeShots, listenRequest, tidyListen, builtinSounds, mergeSounds, HEAR, HEAR_Q, quickSound, joinSame, quickCheck, layered, passesOf, summarise, rowsOf, digestOf, VSCHEMA, ASCHEMA, keyOf, sharedFile, travelKey, HEAVY_SECS }
+    _pure: { quickPiece, visionTimes, listenChunks, visionRequest, tidyVision, mergeShots, listenRequest, tidyListen, builtinSounds, mergeSounds, HEAR, HEAR_Q, quickSound, joinSame, quickCheck, layered, passesOf, summarise, rowsOf, digestOf, VSCHEMA, ASCHEMA, keyOf, sharedFile, travelKey, HEAVY_SECS }
   };
 
   /* =================== US.listen: speech to words on this computer (Ask's dictation) =================== */

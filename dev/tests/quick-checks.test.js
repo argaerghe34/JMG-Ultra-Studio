@@ -167,7 +167,7 @@ test('quick listening beside the built-in listener: five-second pieces, quiet on
     const before = U.needs(null);
     assert.strictEqual(before.quick, true);
     const r = await U.analyse(it, { job });
-    assert.strictEqual(T.asked.length, 3 + 3, 'three made-up sounds once, then three pieces: the silent one isn’t asked about');
+    assert.strictEqual(T.asked.length, 3 + 3, 'three made-up sounds once, then three pieces, each laugh asked backwards too: the silent one isn’t asked about');
     assert.ok(T.asked.every(a => a.files.length === 1 && /^data:audio\/wav;base64,/.test(a.files[0]) && Object.keys(a.questions).length === 1));
     assert.deepStrictEqual(r.rec.sounds.filter(s => s.quick).map(s => [s.type, s.start, s.end, s.by]), [['laughter', 0, 10, 'd1-Omni 2B'], ['laughter', 15, 20, 'd1-Omni 2B']]);
     assert.ok(r.did.quick && r.rec.quick.done && r.rec.listening.done && !U.needs(U.peek(it.path)).quick);
@@ -201,11 +201,24 @@ test('a model that names a sound in silence or a tone isn’t listened to; a rec
     US.cache.set('understand', P.keyOf(it.path), old);
     assert.deepStrictEqual(U.needs(U.peek(it.path)), { vision: false, listening: false, listenModel: false, quick: true });
     const r = await U.analyse(it, {});
-    assert.strictEqual(T.asked.length, 3, 'only the made-up sounds');
+    assert.strictEqual(T.asked.length, 6, 'only the made-up sounds, each both ways');
     assert.ok(r.rec.quick.cant && !r.rec.sounds.some(s => s.quick) && r.rec.tone === 'calm' && r.rec.sounds.length === 1);
     assert.strictEqual(U.needs(U.peek(it.path)).quick, false, 'not tried again and again');
     assert.ok(/laughter/.test(US.settings.get('understand.quickHearing')[D1 + '@1'].detail));
   } finally { undo(); T.undo(); }
+});
+
+test('laughter and crying have to be heard backwards too – the model goes by the words otherwise; other sounds are asked once', async () => {
+  const ans = p => ({ probabilities: p }), keep = U.routes.quick, seen = []; let next = [];
+  U.routes.quick = async (Pl, q, wav) => { seen.push(wav); return next.shift(); };
+  const Pl = { quick: { id: 'd@1', label: 'D' } }, x = loud(5), piece = { start: 10, end: 15 };
+  try {
+    x[0] = 0.9;
+    next = [ans({ laughter: 0.75, talk: 0.2 }), ans({ laughter: 0.1, talk: 0.8 })]; assert.strictEqual(await P.quickPiece(Pl, x, 16000, piece, {}), null, 'a funny sentence read flatly');
+    const back = Buffer.from(seen[1], 'base64'), fwd = Buffer.from(seen[0], 'base64'); assert.ok(back.length === fwd.length && back.readInt16LE(back.length - 2) === fwd.readInt16LE(44), 'the same sound, backwards');
+    next = [ans({ laughter: 0.6, talk: 0.2 }), ans({ laughter: 0.3, talk: 0.5 })]; assert.deepStrictEqual((({ type, start, conf }) => [type, start, conf])(await P.quickPiece(Pl, x, 16000, piece, {})), ['laughter', 10, 0.6]);
+    seen.length = 0; next = [ans({ applause: 0.6, talk: 0.2 })]; assert.strictEqual((await P.quickPiece(Pl, x, 16000, piece, {})).type, 'applause'); assert.strictEqual(seen.length, 1);
+  } finally { U.routes.quick = keep; }
 });
 
 /* ---------- Selects ---------- */

@@ -31,7 +31,7 @@ test('a clip whose sound takes longer to read than a slice still gets done: read
     let n = 0; W.log.sound = 0;
     // analyse asks before the clip; from then on the slice is over
     for (; n < 30 && U.needs(U.peek(it.path), quick).quick; n++) { let first = true; await U.analyse(it, { only: ['quick'], plan: quick, keepGoing: () => { const f = first; first = false; return f; } }); }
-    assert.deepStrictEqual([n, W.log.asks.length, W.log.sound], [19, 19, 0], 'nineteen pieces in nineteen slices; the sound was still at hand');
+    assert.deepStrictEqual([n, W.log.asks.length, W.log.sound], [19, 38, 0], 'nineteen pieces in nineteen slices (a laugh is asked backwards too); the sound was still at hand');
     // a listening model: the same, and nothing is asked twice
     const lm = planOf({ listenModel: model('gemma') }); W.log.asks.length = 0;
     for (n = 0; n < 30 && U.needs(U.peek(it.path), lm).listenModel; n++) { let first = true; await U.analyse(it, { only: ['listenModel'], plan: lm, keepGoing: () => { const f = first; first = false; return f; } }); }
