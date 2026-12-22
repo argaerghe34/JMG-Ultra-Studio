@@ -1,0 +1,34 @@
+// Word accuracy and speed of a model that writes down speech, on the made lines (the words are known exactly).
+//   node transcribe.js --helper … --model … --mmproj … --set <folder> --name cohere-nano --how endpoint|asr|app [--flags "…"] [--language en] [--verbatim 1]
+// how: endpoint = /v1/audio/transcriptions; asr = chat with “Perform ASR in English.” (LFM3); app = the app’s own “what is said” prompt
+'use strict';
+const fs = require('fs'), path = require('path'), http = require('http'), W = require('./wav'), S = require('./score'), { Server, post, APP_FLAGS } = require('./server');
+const o = { how: 'endpoint', name: 'asr' }; for (let i = 2; i < process.argv.length; i += 2) o[process.argv[i].slice(2)] = process.argv[i + 1];
+const srv = new Server({ helper: o.helper, model: o.model, mmproj: o.mmproj, flags: o.flags ? o.flags.split(' ') : APP_FLAGS });
+const NUM = { 'nineteen sixty': '1960', three: '3', four: '4' };
+const norm = t => { let s = ' ' + String(t).toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f\u0591-\u05c7]/g, '').replace(/['’]/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim() + ' '; for (const [a, b] of Object.entries(NUM)) s = s.split(` ${a} `).join(` ${b} `); return s.trim().split(' ').filter(w => w && !/^(um+|uh+|erm?|hm+)$/.test(w)); };
+function errors(ref, hyp) { const a = norm(ref), b = norm(hyp); let d = b.map((_, j) => j + 1); d.unshift(0); for (let i = 1; i <= a.length; i++) { const e = [i]; for (let j = 1; j <= b.length; j++) e[j] = Math.min(d[j] + 1, e[j - 1] + 1, d[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); d = e; } return { e: d[b.length], n: a.length }; }
+function form(url, wav, fields) {
+  const B = 'x' + Date.now() + Math.random().toString(36).slice(2), parts = Object.entries(fields).map(([k, v]) => `--${B}\r\nContent-Disposition: form-data; name="${k}"\r\n\r\n${v}\r\n`).join(''), body = Buffer.concat([Buffer.from(parts + `--${B}\r\nContent-Disposition: form-data; name="file"; filename="a.wav"\r\nContent-Type: audio/wav\r\n\r\n`), wav, Buffer.from(`\r\n--${B}--\r\n`)]);
+  return new Promise((ok, no) => { const r = http.request(url, { method: 'POST', headers: { 'Content-Type': 'multipart/form-data; boundary=' + B, 'Content-Length': body.length } }, s => { const c = []; s.on('data', x => c.push(x)); s.on('end', () => { const t = Buffer.concat(c).toString(); if (s.statusCode !== 200) return no(new Error(s.statusCode + ' ' + t.slice(0, 300))); try { ok(JSON.parse(t)); } catch (e) { ok({ text: t }); } }); }); r.on('error', no); r.end(body); });
+}
+const HEAR = 'You listen to a recording. "speech": true only if you can hear someone speaking in it. "text": exactly what is said, in the language spoken (in its own script), with normal punctuation – only the words, no comments. If nobody speaks (silence, a tone, music, noise), answer "speech": false and "text": "".';
+const HS = { type: 'object', additionalProperties: false, required: ['speech', 'text'], properties: { speech: { type: 'boolean' }, text: { type: 'string' } } };
+async function write(x, he) {
+  const u = await srv.ready(), wav = W.wavBytes(x);
+  if (o.how === 'endpoint') { const f = { response_format: 'json', temperature: '0' }; if (!he && o.language) f.language = o.language; if (o.prompt) f.prompt = o.prompt; return (await form(u + '/v1/audio/transcriptions', wav, f)).text; }
+  const media = { type: 'input_audio', input_audio: { data: wav.toString('base64'), format: 'wav' } }, app = o.how === 'app';
+  const r = await post(u + '/v1/chat/completions', Object.assign({ messages: [{ role: 'system', content: app ? HEAR + '\n\nReply with JSON only, matching this JSON Schema:\n' + JSON.stringify(HS) : `Perform ASR in ${he ? 'Hebrew' : 'English'}.` }, { role: 'user', content: app ? [{ type: 'text', text: 'The recording:' }, media] : [media] }], temperature: 0, max_tokens: 900, cache_prompt: false, reasoning_effort: 'none', chat_template_kwargs: { enable_thinking: false } }, app ? { response_format: { type: 'json_schema', json_schema: { name: 'answer', schema: HS, strict: false } } } : {}));
+  const t = r.choices[0].message.content || ''; if (!app) return t; try { return JSON.parse(t).text; } catch (e) { return ''; }
+}
+(async () => {
+  const set = JSON.parse(fs.readFileSync(path.join(o.set, 'set.json'), 'utf8')), groups = {}, eg = [];
+  const add = async (g, x, ref, he) => { const t0 = Date.now(); let t = ''; try { t = await write(x, he); } catch (e) { (groups[g] = groups[g] || []).push({ e: norm(ref).length, n: norm(ref).length, fail: e.message }); return; } const r = Object.assign(errors(ref, t), { ms: Date.now() - t0, sec: x.length / W.SR, um: /\b(um+|uh+|erm?)\b/i.test(t) }); (groups[g] = groups[g] || []).push(r); if (r.e && eg.length < 12) eg.push(`${g}: “${ref}” -> “${t}”`); if (!ref && t.trim()) eg.push(`${g}: wrote “${t.slice(0, 80)}” where nobody speaks`); };
+  const at = i => W.readWav(path.join(o.set, i.file)); await write(at(set.items[0]));
+  for (const i of set.items) if (['pace', 'loudness', 'background', 'hesitation', 'conflict', 'whisper'].includes(i.q)) await add(`${i.q}: ${i.truth}${i.how ? ` (${i.how})` : ''}`, at(i), i.text); else if (i.q === 'language' && i.truth === 'Hebrew') await add('Hebrew', at(i), i.text, true); else if (i.q === 'sound' && i.truth !== 'speech') await add('no speech: ' + i.truth, at(i), '');
+  const iv = W.readWav(path.join(o.set, set.interview.file)), L = set.interview.lines; let k = 0;
+  while (k < L.length) { let j = k; while (j + 1 < L.length && L[j + 1].end - L[k].start < 28) j++; await add('interview in 28 s pieces', iv.slice(Math.round((L[k].start - 0.2) * W.SR), Math.round((L[j].end + 0.2) * W.SR)), L.slice(k, j + 1).filter(l => l.kind !== 'not spoken').map(l => l.text).join(' ')); k = j + 1; }
+  const load = srv.loads[0], mem = srv.memory(); await srv.stop(); const out = {};
+  for (const [g, l] of Object.entries(groups)) { const n = l.reduce((a, r) => a + r.n, 0), ok = l.filter(r => r.ms); out[g] = { clips: l.length, wordErrors: n ? S.pc(l.reduce((a, r) => a + r.e, 0) / n) : null, invented: n ? undefined : l.filter(r => r.e).length, umWritten: /um\)/.test(g) ? l.filter(r => r.um).length : undefined, failed: l.filter(r => r.fail).length || undefined, why: (l.find(r => r.fail) || {}).fail, ms: Math.round(S.mean(ok.map(r => r.ms))), timesRealTime: Math.round(S.mean(ok.map(r => r.sec)) / S.mean(ok.map(r => r.ms)) * 10000) / 10 }; }
+  const res = { name: o.name, how: o.how, model: path.basename(o.model), helper: path.basename(path.dirname(o.helper)), loadMs: load, memoryMB: mem, groups: out, examples: eg.slice(0, 16) }; console.log(JSON.stringify(res, null, 1)); fs.writeFileSync(path.join(__dirname, 'results', `words-${o.name}.json`), JSON.stringify(res, null, 1) + '\n');
+})().catch(async e => { console.error(e); await srv.stop(); process.exit(1); });

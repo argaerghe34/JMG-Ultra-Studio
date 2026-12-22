@@ -1,0 +1,1045 @@
+{
+ "name": "d1-omni-b12359-few",
+ "at": "2026-12-22T15:16",
+ "model": "d1-Omni-2B-Q4_0.gguf",
+ "helper": "llama-b12359",
+ "api": "systemone",
+ "flags": "-np 1 --ctx-size 8192 --batch-size 4096 --ubatch-size 4096",
+ "loadMs": 1855,
+ "memoryMB": 1483,
+ "minutes": 2.7,
+ "clips": 210,
+ "stopped": {},
+ "table": {
+  "short": {
+   "energy": {
+    "n": 9,
+    "failed": 0,
+    "chance": 33.3,
+    "acc": 33.3,
+    "bal": 33.3,
+    "levelled": 22.2,
+    "auc": 0.59,
+    "favourite": "medium 44.4%",
+    "answers": {
+     "medium": 4,
+     "high": 4,
+     "low": 1
+    },
+    "perClass": {
+     "low": 0,
+     "medium": 33.3,
+     "high": 66.7
+    },
+    "ms": 103,
+    "timesRealTime": 35.9,
+    "secPerMinute": 1.7
+   },
+   "loudness": {
+    "n": 9,
+    "failed": 0,
+    "chance": 33.3,
+    "acc": 33.3,
+    "bal": 33.3,
+    "levelled": 33.3,
+    "auc": 0.61,
+    "favourite": "normal 100%",
+    "answers": {
+     "normal": 9
+    },
+    "perClass": {
+     "quiet": 0,
+     "normal": 100,
+     "loud": 0
+    },
+    "ms": 85,
+    "timesRealTime": 44.6,
+    "secPerMinute": 1.3
+   },
+   "pace": {
+    "n": 9,
+    "failed": 0,
+    "chance": 33.3,
+    "acc": 33.3,
+    "bal": 33.3,
+    "levelled": 44.4,
+    "auc": 0.63,
+    "favourite": "normal 100%",
+    "answers": {
+     "normal": 9
+    },
+    "perClass": {
+     "slow": 0,
+     "normal": 100,
+     "fast": 0
+    },
+    "ms": 80,
+    "timesRealTime": 43.6,
+    "secPerMinute": 1.4
+   },
+   "intonation": {
+    "n": 6,
+    "failed": 0,
+    "chance": 50,
+    "acc": 50,
+    "bal": 50,
+    "levelled": 16.7,
+    "auc": 0.11,
+    "favourite": "flat 100%",
+    "answers": {
+     "flat": 6
+    },
+    "perClass": {
+     "flat": 100,
+     "lively": 0
+    },
+    "ms": 115,
+    "timesRealTime": 31.4,
+    "secPerMinute": 1.9
+   },
+   "hesitation": {
+    "n": 6,
+    "failed": 0,
+    "chance": 50,
+    "acc": 66.7,
+    "bal": 66.7,
+    "levelled": 100,
+    "auc": 1,
+    "favourite": "fluent 83.3%",
+    "answers": {
+     "fluent": 5,
+     "hesitant": 1
+    },
+    "perClass": {
+     "fluent": 100,
+     "hesitant": 33.3
+    },
+    "ms": 111,
+    "timesRealTime": 45.8,
+    "secPerMinute": 1.3
+   },
+   "start": {
+    "n": 6,
+    "failed": 0,
+    "chance": 50,
+    "acc": 50,
+    "bal": 50,
+    "levelled": 100,
+    "auc": 1,
+    "favourite": "clean 100%",
+    "answers": {
+     "clean": 6
+    },
+    "perClass": {
+     "clean": 100,
+     "cut": 0
+    },
+    "ms": 105,
+    "timesRealTime": 31.4,
+    "secPerMinute": 1.9
+   },
+   "end": {
+    "n": 9,
+    "failed": 0,
+    "chance": 33.3,
+    "acc": 33.3,
+    "bal": 33.3,
+    "levelled": 55.6,
+    "auc": 0.83,
+    "favourite": "cut off 100%",
+    "answers": {
+     "cut off": 9
+    },
+    "perClass": {
+     "finished": 0,
+     "cut off": 100,
+     "trails off": 0
+    },
+    "ms": 105,
+    "timesRealTime": 36.5,
+    "secPerMinute": 1.6
+   },
+   "background": {
+    "n": 12,
+    "failed": 0,
+    "chance": 25,
+    "acc": 66.7,
+    "bal": 66.7,
+    "levelled": 91.7,
+    "auc": 0.99,
+    "favourite": "none 58.3%",
+    "answers": {
+     "none": 7,
+     "music": 3,
+     "applause": 2
+    },
+    "perClass": {
+     "none": 100,
+     "music": 100,
+     "applause": 66.7,
+     "noise": 0
+    },
+    "ms": 105,
+    "timesRealTime": 43.6,
+    "secPerMinute": 1.4
+   },
+   "match": {
+    "n": 6,
+    "failed": 0,
+    "chance": 50,
+    "acc": 100,
+    "bal": 100,
+    "levelled": 100,
+    "auc": 1,
+    "favourite": "yes 50%",
+    "answers": {
+     "yes": 3,
+     "no": 3
+    },
+    "perClass": {
+     "yes": 100,
+     "no": 100
+    },
+    "ms": 99,
+    "timesRealTime": 38.1,
+    "secPerMinute": 1.6
+   },
+   "speakers": {
+    "n": 6,
+    "failed": 0,
+    "chance": 50,
+    "acc": 66.7,
+    "bal": 66.7,
+    "levelled": 83.3,
+    "auc": 1,
+    "favourite": "one 83.3%",
+    "answers": {
+     "one": 5,
+     "two": 1
+    },
+    "perClass": {
+     "one": 100,
+     "two": 33.3
+    },
+    "ms": 117,
+    "timesRealTime": 58.6,
+    "secPerMinute": 1
+   },
+   "conflict": {
+    "n": 6,
+    "failed": 0,
+    "chance": 50,
+    "acc": 33.3,
+    "bal": 33.3,
+    "levelled": 16.7,
+    "auc": 0.11,
+    "favourite": "high 83.3%",
+    "answers": {
+     "high": 5,
+     "low": 1
+    },
+    "perClass": {
+     "low": 0,
+     "high": 66.7
+    },
+    "ms": 107,
+    "timesRealTime": 39.3,
+    "secPerMinute": 1.5
+   },
+   "whisper": {
+    "n": 6,
+    "failed": 0,
+    "chance": 50,
+    "acc": 50,
+    "bal": 50,
+    "levelled": 33.3,
+    "auc": 0.56,
+    "favourite": "whispered 66.7%",
+    "answers": {
+     "spoken": 2,
+     "whispered": 4
+    },
+    "perClass": {
+     "whispered": 66.7,
+     "spoken": 33.3
+    },
+    "ms": 78,
+    "timesRealTime": 46.6,
+    "secPerMinute": 1.3
+   },
+   "stress": {
+    "n": 12,
+    "failed": 0,
+    "chance": 25,
+    "acc": 25,
+    "bal": 25,
+    "levelled": 100,
+    "auc": 1,
+    "favourite": "never 100%",
+    "answers": {
+     "never": 12
+    },
+    "perClass": {
+     "she": 0,
+     "never": 100,
+     "he": 0,
+     "money": 0
+    },
+    "ms": 77,
+    "timesRealTime": 37.3,
+    "secPerMinute": 1.6
+   },
+   "sound": {
+    "n": 15,
+    "failed": 0,
+    "chance": 20,
+    "acc": 93.3,
+    "bal": 93.3,
+    "levelled": 93.3,
+    "auc": 1,
+    "favourite": "tone 26.7%",
+    "answers": {
+     "speech": 3,
+     "music": 2,
+     "applause": 3,
+     "silence": 3,
+     "tone": 4
+    },
+    "perClass": {
+     "speech": 100,
+     "music": 66.7,
+     "applause": 100,
+     "silence": 100,
+     "tone": 100
+    },
+    "ms": 120,
+    "timesRealTime": 46.4,
+    "secPerMinute": 1.3
+   },
+   "language": {
+    "n": 6,
+    "failed": 0,
+    "chance": 50,
+    "acc": 100,
+    "bal": 100,
+    "levelled": 100,
+    "auc": 1,
+    "favourite": "Hebrew 50%",
+    "answers": {
+     "Hebrew": 3,
+     "English": 3
+    },
+    "perClass": {
+     "Hebrew": 100,
+     "English": 100
+    },
+    "ms": 84,
+    "timesRealTime": 42.3,
+    "secPerMinute": 1.4
+   },
+   "pace-he": {
+    "n": 9,
+    "failed": 0,
+    "chance": 33.3,
+    "acc": 44.4,
+    "bal": 44.4,
+    "levelled": 55.6,
+    "auc": 0.67,
+    "favourite": "fast 88.9%",
+    "answers": {
+     "fast": 8,
+     "slow": 1
+    },
+    "perClass": {
+     "slow": 33.3,
+     "normal": 0,
+     "fast": 100
+    },
+    "ms": 78,
+    "timesRealTime": 39.2,
+    "secPerMinute": 1.5
+   },
+   "applause5": {
+    "n": 6,
+    "failed": 0,
+    "chance": 50,
+    "acc": 83.3,
+    "bal": 83.3,
+    "levelled": 100,
+    "auc": 1,
+    "favourite": "no 66.7%",
+    "answers": {
+     "yes": 2,
+     "no": 4
+    },
+    "perClass": {
+     "yes": 66.7,
+     "no": 100
+    },
+    "ms": 105,
+    "timesRealTime": 47.5,
+    "secPerMinute": 1.3
+   },
+   "applause10": {
+    "n": 6,
+    "failed": 0,
+    "chance": 50,
+    "acc": 100,
+    "bal": 100,
+    "levelled": 100,
+    "auc": 1,
+    "favourite": "yes 50%",
+    "answers": {
+     "yes": 3,
+     "no": 3
+    },
+    "perClass": {
+     "yes": 100,
+     "no": 100
+    },
+    "ms": 159,
+    "timesRealTime": 63.1,
+    "secPerMinute": 1
+   },
+   "applause30": {
+    "n": 6,
+    "failed": 0,
+    "chance": 50,
+    "acc": 100,
+    "bal": 100,
+    "levelled": 100,
+    "auc": 1,
+    "favourite": "yes 50%",
+    "answers": {
+     "yes": 3,
+     "no": 3
+    },
+    "perClass": {
+     "yes": 100,
+     "no": 100
+    },
+    "ms": 417,
+    "timesRealTime": 71.9,
+    "secPerMinute": 0.8
+   },
+   "emotion": {
+    "n": 18,
+    "failed": 0,
+    "chance": 16.7,
+    "acc": 44.4,
+    "bal": 44.4,
+    "levelled": 44.4,
+    "auc": 0.87,
+    "favourite": "fear 33.3%",
+    "answers": {
+     "anger": 4,
+     "neutral": 4,
+     "fear": 6,
+     "disgust": 1,
+     "sad": 2,
+     "happy": 1
+    },
+    "perClass": {
+     "anger": 33.3,
+     "disgust": 33.3,
+     "fear": 66.7,
+     "happy": 33.3,
+     "sad": 33.3,
+     "neutral": 66.7
+    },
+    "ms": 79,
+    "timesRealTime": 29.8,
+    "secPerMinute": 2
+   },
+   "arousal": {
+    "n": 6,
+    "failed": 0,
+    "chance": 50,
+    "acc": 66.7,
+    "bal": 66.7,
+    "levelled": 100,
+    "auc": 1,
+    "favourite": "strong 83.3%",
+    "answers": {
+     "strong": 5,
+     "calm": 1
+    },
+    "perClass": {
+     "strong": 100,
+     "calm": 33.3
+    },
+    "ms": 73,
+    "timesRealTime": 31.1,
+    "secPerMinute": 1.9
+   },
+   "event": {
+    "n": 36,
+    "failed": 0,
+    "chance": 8.3,
+    "acc": 91.7,
+    "bal": 91.7,
+    "levelled": 91.7,
+    "auc": 1,
+    "favourite": "engine 13.9%",
+    "answers": {
+     "dog": 3,
+     "door knock": 3,
+     "clapping": 3,
+     "wind": 2,
+     "footsteps": 3,
+     "rain": 2,
+     "laughing": 3,
+     "engine": 5,
+     "breathing": 3,
+     "crying baby": 4,
+     "coughing": 3,
+     "siren": 2
+    },
+    "perClass": {
+     "dog": 100,
+     "door knock": 100,
+     "clapping": 100,
+     "wind": 66.7,
+     "footsteps": 100,
+     "rain": 66.7,
+     "laughing": 100,
+     "engine": 100,
+     "breathing": 100,
+     "crying baby": 100,
+     "coughing": 100,
+     "siren": 66.7
+    },
+    "ms": 122,
+    "timesRealTime": 40.9,
+    "secPerMinute": 1.5
+   }
+  },
+  "bundle": {
+   "energy": {
+    "n": 9,
+    "failed": 0,
+    "chance": 33.3,
+    "acc": 33.3,
+    "bal": 33.3,
+    "levelled": 22.2,
+    "auc": 0.59,
+    "favourite": "medium 44.4%",
+    "answers": {
+     "medium": 4,
+     "high": 4,
+     "low": 1
+    },
+    "perClass": {
+     "low": 0,
+     "medium": 33.3,
+     "high": 66.7
+    },
+    "ms": 1041,
+    "timesRealTime": 3.5,
+    "secPerMinute": 17.1
+   },
+   "loudness": {
+    "n": 9,
+    "failed": 0,
+    "chance": 33.3,
+    "acc": 33.3,
+    "bal": 33.3,
+    "levelled": 33.3,
+    "auc": 0.61,
+    "favourite": "normal 100%",
+    "answers": {
+     "normal": 9
+    },
+    "perClass": {
+     "quiet": 0,
+     "normal": 100,
+     "loud": 0
+    },
+    "ms": 1078,
+    "timesRealTime": 3.5,
+    "secPerMinute": 17.1
+   },
+   "pace": {
+    "n": 9,
+    "failed": 0,
+    "chance": 33.3,
+    "acc": 33.3,
+    "bal": 33.3,
+    "levelled": 44.4,
+    "auc": 0.63,
+    "favourite": "normal 100%",
+    "answers": {
+     "normal": 9
+    },
+    "perClass": {
+     "slow": 0,
+     "normal": 100,
+     "fast": 0
+    },
+    "ms": 1038,
+    "timesRealTime": 3.4,
+    "secPerMinute": 17.6
+   },
+   "intonation": {
+    "n": 6,
+    "failed": 0,
+    "chance": 50,
+    "acc": 50,
+    "bal": 50,
+    "levelled": 16.7,
+    "auc": 0.11,
+    "favourite": "flat 100%",
+    "answers": {
+     "flat": 6
+    },
+    "perClass": {
+     "flat": 100,
+     "lively": 0
+    },
+    "ms": 1053,
+    "timesRealTime": 3.4,
+    "secPerMinute": 17.6
+   },
+   "hesitation": {
+    "n": 6,
+    "failed": 0,
+    "chance": 50,
+    "acc": 66.7,
+    "bal": 66.7,
+    "levelled": 100,
+    "auc": 1,
+    "favourite": "fluent 83.3%",
+    "answers": {
+     "fluent": 5,
+     "hesitant": 1
+    },
+    "perClass": {
+     "fluent": 100,
+     "hesitant": 33.3
+    },
+    "ms": 1209,
+    "timesRealTime": 4.2,
+    "secPerMinute": 14.3
+   },
+   "start": {
+    "n": 6,
+    "failed": 0,
+    "chance": 50,
+    "acc": 50,
+    "bal": 50,
+    "levelled": 100,
+    "auc": 1,
+    "favourite": "clean 100%",
+    "answers": {
+     "clean": 6
+    },
+    "perClass": {
+     "clean": 100,
+     "cut": 0
+    },
+    "ms": 979,
+    "timesRealTime": 3.4,
+    "secPerMinute": 17.6
+   },
+   "end": {
+    "n": 9,
+    "failed": 0,
+    "chance": 33.3,
+    "acc": 33.3,
+    "bal": 33.3,
+    "levelled": 55.6,
+    "auc": 0.83,
+    "favourite": "cut off 100%",
+    "answers": {
+     "cut off": 9
+    },
+    "perClass": {
+     "finished": 0,
+     "cut off": 100,
+     "trails off": 0
+    },
+    "ms": 1018,
+    "timesRealTime": 3.7,
+    "secPerMinute": 16.2
+   },
+   "background": {
+    "n": 12,
+    "failed": 0,
+    "chance": 25,
+    "acc": 66.7,
+    "bal": 66.7,
+    "levelled": 91.7,
+    "auc": 0.99,
+    "favourite": "none 58.3%",
+    "answers": {
+     "none": 7,
+     "music": 3,
+     "applause": 2
+    },
+    "perClass": {
+     "none": 100,
+     "music": 100,
+     "applause": 66.7,
+     "noise": 0
+    },
+    "ms": 1112,
+    "timesRealTime": 4.1,
+    "secPerMinute": 14.6
+   },
+   "speakers": {
+    "n": 6,
+    "failed": 0,
+    "chance": 50,
+    "acc": 66.7,
+    "bal": 66.7,
+    "levelled": 83.3,
+    "auc": 1,
+    "favourite": "one 83.3%",
+    "answers": {
+     "one": 5,
+     "two": 1
+    },
+    "perClass": {
+     "one": 100,
+     "two": 33.3
+    },
+    "ms": 1408,
+    "timesRealTime": 4.9,
+    "secPerMinute": 12.2
+   },
+   "conflict": {
+    "n": 6,
+    "failed": 0,
+    "chance": 50,
+    "acc": 16.7,
+    "bal": 16.7,
+    "levelled": 16.7,
+    "auc": 0.11,
+    "favourite": "high 66.7%",
+    "answers": {
+     "high": 4,
+     "medium": 1,
+     "low": 1
+    },
+    "perClass": {
+     "low": 0,
+     "high": 33.3
+    },
+    "ms": 1089,
+    "timesRealTime": 3.9,
+    "secPerMinute": 15.4
+   },
+   "whisper": {
+    "n": 6,
+    "failed": 0,
+    "chance": 50,
+    "acc": 50,
+    "bal": 50,
+    "levelled": 33.3,
+    "auc": 0.56,
+    "favourite": "whispered 66.7%",
+    "answers": {
+     "spoken": 2,
+     "whispered": 4
+    },
+    "perClass": {
+     "whispered": 66.7,
+     "spoken": 33.3
+    },
+    "ms": 1021,
+    "timesRealTime": 3.6,
+    "secPerMinute": 16.7
+   },
+   "sound": {
+    "n": 15,
+    "failed": 0,
+    "chance": 20,
+    "acc": 93.3,
+    "bal": 93.3,
+    "levelled": 93.3,
+    "auc": 1,
+    "favourite": "tone 26.7%",
+    "answers": {
+     "speech": 3,
+     "music": 2,
+     "applause": 3,
+     "silence": 3,
+     "tone": 4
+    },
+    "perClass": {
+     "speech": 100,
+     "music": 66.7,
+     "applause": 100,
+     "silence": 100,
+     "tone": 100
+    },
+    "ms": 1211,
+    "timesRealTime": 4.6,
+    "secPerMinute": 13
+   },
+   "language": {
+    "n": 6,
+    "failed": 0,
+    "chance": 50,
+    "acc": 100,
+    "bal": 100,
+    "levelled": 100,
+    "auc": 1,
+    "favourite": "Hebrew 50%",
+    "answers": {
+     "Hebrew": 3,
+     "English": 3
+    },
+    "perClass": {
+     "Hebrew": 100,
+     "English": 100
+    },
+    "ms": 935,
+    "timesRealTime": 3.8,
+    "secPerMinute": 15.8
+   },
+   "pace-he": {
+    "n": 9,
+    "failed": 0,
+    "chance": 33.3,
+    "acc": 44.4,
+    "bal": 44.4,
+    "levelled": 55.6,
+    "auc": 0.67,
+    "favourite": "fast 88.9%",
+    "answers": {
+     "fast": 8,
+     "slow": 1
+    },
+    "perClass": {
+     "slow": 33.3,
+     "normal": 0,
+     "fast": 100
+    },
+    "ms": 872,
+    "timesRealTime": 3.5,
+    "secPerMinute": 17.1
+   },
+   "emotion": {
+    "n": 18,
+    "failed": 0,
+    "chance": 16.7,
+    "acc": 44.4,
+    "bal": 44.4,
+    "levelled": 44.4,
+    "auc": 0.87,
+    "favourite": "fear 33.3%",
+    "answers": {
+     "anger": 4,
+     "neutral": 4,
+     "fear": 6,
+     "disgust": 1,
+     "sad": 2,
+     "happy": 1
+    },
+    "perClass": {
+     "anger": 33.3,
+     "disgust": 33.3,
+     "fear": 66.7,
+     "happy": 33.3,
+     "sad": 33.3,
+     "neutral": 66.7
+    },
+    "ms": 258,
+    "timesRealTime": 9.1,
+    "secPerMinute": 6.6
+   },
+   "arousal": {
+    "n": 6,
+    "failed": 0,
+    "chance": 50,
+    "acc": 66.7,
+    "bal": 66.7,
+    "levelled": 100,
+    "auc": 1,
+    "favourite": "strong 83.3%",
+    "answers": {
+     "strong": 5,
+     "calm": 1
+    },
+    "perClass": {
+     "strong": 100,
+     "calm": 33.3
+    },
+    "ms": 251,
+    "timesRealTime": 9.1,
+    "secPerMinute": 6.6
+   },
+   "event": {
+    "n": 36,
+    "failed": 0,
+    "chance": 8.3,
+    "acc": 91.7,
+    "bal": 91.7,
+    "levelled": 91.7,
+    "auc": 1,
+    "favourite": "engine 13.9%",
+    "answers": {
+     "dog": 3,
+     "door knock": 3,
+     "clapping": 3,
+     "wind": 2,
+     "footsteps": 3,
+     "rain": 2,
+     "laughing": 3,
+     "engine": 5,
+     "breathing": 3,
+     "crying baby": 4,
+     "coughing": 3,
+     "siren": 2
+    },
+    "perClass": {
+     "dog": 100,
+     "door knock": 100,
+     "clapping": 100,
+     "wind": 66.7,
+     "footsteps": 100,
+     "rain": 66.7,
+     "laughing": 100,
+     "engine": 100,
+     "breathing": 100,
+     "crying baby": 100,
+     "coughing": 100,
+     "siren": 66.7
+    },
+    "ms": 106,
+    "timesRealTime": 47,
+    "secPerMinute": 1.3
+   }
+  }
+ },
+ "learned": {
+  "energy": {
+   "n": 9,
+   "chance": 33.3,
+   "numbers": 77.8,
+   "model": 44.4,
+   "both": 66.7
+  },
+  "loudness": {
+   "n": 9,
+   "chance": 33.3,
+   "numbers": 77.8,
+   "model": 55.6,
+   "both": 88.9
+  },
+  "pace": {
+   "n": 9,
+   "chance": 33.3,
+   "numbers": 55.6,
+   "model": 33.3,
+   "both": 44.4
+  },
+  "end": {
+   "n": 9,
+   "chance": 33.3,
+   "numbers": 77.8,
+   "model": 77.8,
+   "both": 88.9
+  },
+  "background": {
+   "n": 12,
+   "chance": 25,
+   "numbers": 75,
+   "model": 100,
+   "both": 91.7
+  },
+  "speakers": {
+   "n": 6,
+   "chance": 50,
+   "numbers": 50,
+   "model": 83.3,
+   "both": 50
+  },
+  "conflict": {
+   "n": 6,
+   "chance": 50,
+   "numbers": 100,
+   "model": 66.7,
+   "both": 100
+  },
+  "whisper": {
+   "n": 6,
+   "chance": 50,
+   "numbers": 100,
+   "model": 0,
+   "both": 100
+  },
+  "stress": {
+   "n": 12,
+   "chance": 25,
+   "numbers": 41.7,
+   "model": 100,
+   "both": 100
+  },
+  "sound": {
+   "n": 15,
+   "chance": 20,
+   "numbers": 100,
+   "model": 93.3,
+   "both": 100
+  },
+  "language": {
+   "n": 6,
+   "chance": 50,
+   "numbers": 50,
+   "model": 100,
+   "both": 83.3
+  },
+  "pace-he": {
+   "n": 9,
+   "chance": 33.3,
+   "numbers": 77.8,
+   "model": 33.3,
+   "both": 66.7
+  },
+  "applause5": {
+   "n": 6,
+   "chance": 50,
+   "numbers": 100,
+   "model": 100,
+   "both": 100
+  },
+  "applause10": {
+   "n": 6,
+   "chance": 50,
+   "numbers": 100,
+   "model": 100,
+   "both": 100
+  },
+  "applause30": {
+   "n": 6,
+   "chance": 50,
+   "numbers": 83.3,
+   "model": 100,
+   "both": 100
+  },
+  "emotion": {
+   "n": 18,
+   "chance": 16.7,
+   "numbers": 22.2,
+   "model": 11.1,
+   "both": 11.1
+  },
+  "arousal": {
+   "n": 6,
+   "chance": 50,
+   "numbers": 66.7,
+   "model": 66.7,
+   "both": 66.7
+  },
+  "event": {
+   "n": 36,
+   "chance": 8.3,
+   "numbers": 22.2,
+   "model": 91.7,
+   "both": 72.2
+  }
+ },
+ "scores": {}
+}

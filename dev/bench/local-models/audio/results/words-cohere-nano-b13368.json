@@ -1,0 +1,167 @@
+{
+ "name": "cohere-nano-b13368",
+ "how": "endpoint",
+ "model": "cohere-transcribe-2.0-nano-Q8_0.gguf",
+ "helper": "llama-b13368",
+ "loadMs": 762,
+ "memoryMB": 722,
+ "groups": {
+  "loudness: quiet": {
+   "clips": 8,
+   "wordErrors": 0,
+   "ms": 53,
+   "timesRealTime": 70.1
+  },
+  "loudness: normal": {
+   "clips": 8,
+   "wordErrors": 0,
+   "ms": 51,
+   "timesRealTime": 72.4
+  },
+  "loudness: loud": {
+   "clips": 8,
+   "wordErrors": 0,
+   "ms": 52,
+   "timesRealTime": 72
+  },
+  "pace: slow": {
+   "clips": 8,
+   "wordErrors": 0,
+   "ms": 53,
+   "timesRealTime": 77.9
+  },
+  "pace: normal": {
+   "clips": 8,
+   "wordErrors": 0,
+   "ms": 52,
+   "timesRealTime": 70.8
+  },
+  "pace: fast": {
+   "clips": 8,
+   "wordErrors": 0,
+   "ms": 49,
+   "timesRealTime": 53.9
+  },
+  "hesitation: fluent": {
+   "clips": 12,
+   "wordErrors": 0,
+   "ms": 52,
+   "timesRealTime": 68.4
+  },
+  "hesitation: hesitant (pauses)": {
+   "clips": 6,
+   "wordErrors": 1.4,
+   "ms": 63,
+   "timesRealTime": 102.1
+  },
+  "hesitation: hesitant (um)": {
+   "clips": 6,
+   "wordErrors": 2.9,
+   "umWritten": 6,
+   "ms": 71,
+   "timesRealTime": 92.8
+  },
+  "background: none": {
+   "clips": 8,
+   "wordErrors": 0,
+   "ms": 55,
+   "timesRealTime": 82.5
+  },
+  "background: music": {
+   "clips": 8,
+   "wordErrors": 0,
+   "ms": 53,
+   "timesRealTime": 85.5
+  },
+  "background: applause": {
+   "clips": 8,
+   "wordErrors": 3.3,
+   "ms": 53,
+   "timesRealTime": 85.7
+  },
+  "background: noise": {
+   "clips": 8,
+   "wordErrors": 0,
+   "ms": 53,
+   "timesRealTime": 84.5
+  },
+  "conflict: low": {
+   "clips": 8,
+   "wordErrors": 0,
+   "ms": 65,
+   "timesRealTime": 72.6
+  },
+  "conflict: high": {
+   "clips": 8,
+   "wordErrors": 0,
+   "ms": 52,
+   "timesRealTime": 58.9
+  },
+  "whisper: whispered": {
+   "clips": 6,
+   "wordErrors": 3,
+   "ms": 52,
+   "timesRealTime": 65.5
+  },
+  "whisper: spoken": {
+   "clips": 6,
+   "wordErrors": 1.5,
+   "ms": 51,
+   "timesRealTime": 67.4
+  },
+  "no speech: music": {
+   "clips": 6,
+   "wordErrors": null,
+   "invented": 0,
+   "ms": 40,
+   "timesRealTime": 148.8
+  },
+  "no speech: applause": {
+   "clips": 6,
+   "wordErrors": null,
+   "invented": 0,
+   "ms": 40,
+   "timesRealTime": 146.7
+  },
+  "no speech: silence": {
+   "clips": 6,
+   "wordErrors": null,
+   "invented": 0,
+   "ms": 40,
+   "timesRealTime": 150.6
+  },
+  "no speech: tone": {
+   "clips": 6,
+   "wordErrors": null,
+   "invented": 0,
+   "ms": 40,
+   "timesRealTime": 150
+  },
+  "Hebrew": {
+   "clips": 8,
+   "wordErrors": 114.5,
+   "ms": 66,
+   "timesRealTime": 49.4
+  },
+  "interview in 28 s pieces": {
+   "clips": 4,
+   "wordErrors": 0.9,
+   "ms": 287,
+   "timesRealTime": 85
+  }
+ },
+ "examples": [
+  "hesitation: hesitant (um): “My mother never stopped working for a single day.” -> “My mother never, um, stopped working for a, a single day.”",
+  "background: applause: “He asked me to sing and I said yes before I could think.” -> “He asked me to sing and I said yes before I could sing.”",
+  "hesitation: hesitant (um): “She kept every letter in a box under the bed.” -> “She kept every arm. Letter in a box, uh, under the bed.”",
+  "hesitation: hesitant (pauses): “They told us the school would close at the end of the year.” -> “They told, as the school would close at the end of the year.”",
+  "background: applause: “I still have the key to the front door of that house.” -> “I still have the people the front door of that house.”",
+  "whisper: spoken: “The train came in at night and nobody was on the platform.” -> “The train came in at night, nobody was on the platform.”",
+  "whisper: whispered: “He asked me to sing and I said yes before I could think.” -> “He asked me to see and I said yes before I could leave.”",
+  "Hebrew: “פתחנו את המאפייה בפינת הכיכר.” -> “باتخنويتم أفياب في نتاكيكاو”",
+  "Hebrew: “אמא שלי לא הפסיקה לעבוד אפילו יום אחד.” -> “إما شليلو يفسيكالا أفودافيلو يوم خاد”",
+  "Hebrew: “הרכבת הגיעה בלילה ואף אחד לא היה ברציף.” -> “هل كيچاتي جايبا ليلى بأف خدلو أيا بيرتيف؟”",
+  "Hebrew: “היא שמרה כל מכתב בקופסה מתחת למיטה.” -> “إيش مغاكول مكتاب باكو في سامي تا خاك لاميتا”",
+  "Hebrew: “הלכנו לאורך הנהר עד שנדלקו האורות.” -> “هلخنو لوريخا نهار أدجنيد لكو أوروت”"
+ ]
+}

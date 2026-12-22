@@ -1,0 +1,171 @@
+{
+ "name": "gemma-4-e2b-b12359",
+ "how": "app",
+ "model": "gemma-4-E2B-it-Q4_0.gguf",
+ "helper": "llama-b12359",
+ "loadMs": 2278,
+ "memoryMB": 3759,
+ "groups": {
+  "loudness: quiet": {
+   "clips": 8,
+   "wordErrors": 3.3,
+   "ms": 592,
+   "timesRealTime": 6.3
+  },
+  "loudness: normal": {
+   "clips": 8,
+   "wordErrors": 0,
+   "ms": 592,
+   "timesRealTime": 6.3
+  },
+  "loudness: loud": {
+   "clips": 8,
+   "wordErrors": 2.2,
+   "ms": 591,
+   "timesRealTime": 6.3
+  },
+  "pace: slow": {
+   "clips": 8,
+   "wordErrors": 1.1,
+   "ms": 598,
+   "timesRealTime": 6.9
+  },
+  "pace: normal": {
+   "clips": 8,
+   "wordErrors": 1.1,
+   "ms": 586,
+   "timesRealTime": 6.3
+  },
+  "pace: fast": {
+   "clips": 8,
+   "wordErrors": 0,
+   "ms": 572,
+   "timesRealTime": 4.6
+  },
+  "hesitation: fluent": {
+   "clips": 12,
+   "wordErrors": 0.7,
+   "ms": 585,
+   "timesRealTime": 6.1
+  },
+  "hesitation: hesitant (pauses)": {
+   "clips": 6,
+   "wordErrors": 0,
+   "ms": 646,
+   "timesRealTime": 9.9
+  },
+  "hesitation: hesitant (um)": {
+   "clips": 6,
+   "wordErrors": 13.2,
+   "umWritten": 3,
+   "ms": 666,
+   "timesRealTime": 9.9
+  },
+  "background: none": {
+   "clips": 8,
+   "wordErrors": 2.2,
+   "ms": 612,
+   "timesRealTime": 7.4
+  },
+  "background: music": {
+   "clips": 8,
+   "wordErrors": 1.1,
+   "ms": 612,
+   "timesRealTime": 7.4
+  },
+  "background: applause": {
+   "clips": 8,
+   "wordErrors": 23.9,
+   "ms": 621,
+   "timesRealTime": 7.3
+  },
+  "background: noise": {
+   "clips": 8,
+   "wordErrors": 7.6,
+   "ms": 619,
+   "timesRealTime": 7.3
+  },
+  "conflict: low": {
+   "clips": 8,
+   "wordErrors": 2.2,
+   "ms": 648,
+   "timesRealTime": 7.3
+  },
+  "conflict: high": {
+   "clips": 8,
+   "wordErrors": 11,
+   "ms": 608,
+   "timesRealTime": 5
+  },
+  "whisper: whispered": {
+   "clips": 6,
+   "wordErrors": 35.8,
+   "ms": 664,
+   "timesRealTime": 5.1
+  },
+  "whisper: spoken": {
+   "clips": 6,
+   "wordErrors": 34.3,
+   "ms": 672,
+   "timesRealTime": 5.1
+  },
+  "no speech: music": {
+   "clips": 6,
+   "wordErrors": null,
+   "invented": 1,
+   "ms": 470,
+   "timesRealTime": 12.8
+  },
+  "no speech: applause": {
+   "clips": 6,
+   "wordErrors": null,
+   "invented": 6,
+   "ms": 516,
+   "timesRealTime": 11.5
+  },
+  "no speech: silence": {
+   "clips": 6,
+   "wordErrors": null,
+   "invented": 0,
+   "ms": 441,
+   "timesRealTime": 13.6
+  },
+  "no speech: tone": {
+   "clips": 6,
+   "wordErrors": null,
+   "invented": 2,
+   "ms": 492,
+   "timesRealTime": 12.2
+  },
+  "Hebrew": {
+   "clips": 8,
+   "wordErrors": 121.8,
+   "ms": 657,
+   "timesRealTime": 5
+  },
+  "interview in 28 s pieces": {
+   "clips": 4,
+   "wordErrors": 2.2,
+   "ms": 1735,
+   "timesRealTime": 14
+  }
+ },
+ "examples": [
+  "loudness: quiet: “We opened the bakery in nineteen sixty on the corner of the square.” -> “We opened a bakery in 1960 on the corner of the square.”",
+  "loudness: loud: “We opened the bakery in nineteen sixty on the corner of the square.” -> “We opened a bakery in 1960 on the corner of the square.”",
+  "background: none: “We opened the bakery in nineteen sixty on the corner of the square.” -> “We opened a bakery in 1960 on the corner of the square”",
+  "background: applause: “We opened the bakery in nineteen sixty on the corner of the square.” -> “We all remember the bakery in 1960 on the corner of the square”",
+  "background: noise: “We opened the bakery in nineteen sixty on the corner of the square.” -> “We opened a bakery in 1960 on the corner of the square.”",
+  "hesitation: hesitant (um): “My mother never stopped working for a single day.” -> “My mother never ran stopped working for us a single day”",
+  "hesitation: hesitant (um): “They told us the school would close at the end of the year.” -> “They told them us the school would close at the end of the year”",
+  "background: applause: “The train came in at night and nobody was on the platform.” -> “The train came in at nine and nobody was on the platform”",
+  "background: applause: “There were three of us in that little room all winter.” -> “They go free of us in that little room all winter”",
+  "hesitation: hesitant (um): “She kept every letter in a box under the bed.” -> “She kept every arm letter in a box up under the bed”",
+  "background: applause: “They told us the school would close at the end of the year.” -> “The post school exodus at the end of the year”",
+  "loudness: quiet: “I still have the key to the front door of that house.” -> “I still have the key to the front door of our old house”",
+  "no speech: applause: wrote “The recording:  ” where nobody speaks",
+  "no speech: tone: wrote “The recording: ” where nobody speaks",
+  "no speech: applause: wrote “The recording: £” where nobody speaks",
+  "no speech: tone: wrote “The recording: ” where nobody speaks"
+ ]
+}

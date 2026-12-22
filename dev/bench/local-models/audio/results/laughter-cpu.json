@@ -1,0 +1,73 @@
+{
+ "provider": "cpu",
+ "loadMs": 222,
+ "sounds": {
+  "high_precision": {
+   "dog": "0/5",
+   "rain": "0/5",
+   "wind": "0/5",
+   "crying baby": "0/5",
+   "clapping": "0/5",
+   "breathing": "0/5",
+   "coughing": "2/5",
+   "footsteps": "0/5",
+   "laughing": "4/5",
+   "door knock": "0/5",
+   "siren": "0/5",
+   "engine": "0/5"
+  },
+  "max_f1": {
+   "dog": "0/5",
+   "rain": "0/5",
+   "wind": "0/5",
+   "crying baby": "0/5",
+   "clapping": "0/5",
+   "breathing": "0/5",
+   "coughing": "5/5",
+   "footsteps": "0/5",
+   "laughing": "4/5",
+   "door knock": "0/5",
+   "siren": "0/5",
+   "engine": "0/5"
+  },
+  "high_recall": {
+   "dog": "0/5",
+   "rain": "0/5",
+   "wind": "0/5",
+   "crying baby": "2/5",
+   "clapping": "1/5",
+   "breathing": "2/5",
+   "coughing": "5/5",
+   "footsteps": "1/5",
+   "laughing": "5/5",
+   "door knock": "1/5",
+   "siren": "0/5",
+   "engine": "0/5"
+  }
+ },
+ "speech": {
+  "high_precision": "0 false of 72",
+  "max_f1": "0 false of 72",
+  "high_recall": "0 false of 72"
+ },
+ "talk": {
+  "ms": 16836,
+  "timesRealTime": 10.8,
+  "secPerMinute": 5.54,
+  "high_precision": {
+   "found": "0/5",
+   "false": 0,
+   "startError": 0
+  },
+  "max_f1": {
+   "found": "2/5",
+   "false": 0,
+   "startError": 0.83
+  },
+  "high_recall": {
+   "found": "5/5",
+   "false": 0,
+   "startError": 0.1
+  }
+ }
+}

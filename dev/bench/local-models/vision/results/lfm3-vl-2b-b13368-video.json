@@ -1,0 +1,110 @@
+{
+ "label": "lfm3-vl-2b-b13368-video",
+ "date": "2026-12-22T16:32:58.580Z",
+ "computer": {
+  "cpu": "Apple M4 Pro",
+  "cores": 14,
+  "memoryGB": 24,
+  "platform": "darwin 27.3.0 arm64"
+ },
+ "model": "LFM3-VL-2B-QAD-Q4_0.gguf",
+ "modelMB": 1050,
+ "mmproj": "mmproj-LFM3-VL-2B-Q8_0.gguf",
+ "mmprojMB": 203,
+ "flags": "",
+ "sampling": "{\"temperature\":0.1,\"top_k\":50,\"top_p\":1,\"min_p\":0,\"repeat_penalty\":1.1}",
+ "runs": 5,
+ "clips": [
+  "C007_reveal_pullback",
+  "C010_mixed",
+  "I001_interview",
+  "J001_spoken_interview",
+  "P1003525",
+  "S04_walkthrough",
+  "S06_face_interview",
+  "S07_face_walkthrough",
+  "S10_tilt_up"
+ ],
+ "starts": [
+  {
+   "flags": "8192|",
+   "loadMs": 891,
+   "firstAskMs": 3326,
+   "firstAskPromptMs": 819,
+   "load1": 3.4,
+   "peakRssMB": 1766,
+   "footprintMB": 793,
+   "load1End": 2.9
+  },
+  {
+   "flags": "video",
+   "loadMs": 417,
+   "firstAskMs": null,
+   "firstAskPromptMs": null,
+   "load1": 2.9,
+   "peakRssMB": 2335,
+   "footprintMB": 1348,
+   "load1End": 3.1
+  }
+ ],
+ "cases": [
+  {
+   "id": "base",
+   "suite": "base",
+   "change": {
+    "width": 512,
+    "stills": 4,
+    "answer": "app",
+    "oneLine": false,
+    "ctx": 8192,
+    "parallel": 1,
+    "flags": ""
+   },
+   "asks": 5,
+   "failed": 0,
+   "secPerStill": 0.746,
+   "secPerStillMean": 0.723,
+   "secPerAsk": 2.99,
+   "minutesPerHour": 4.48,
+   "encodeMsPerStill": 54,
+   "promptMs": 547,
+   "answerMs": 2431,
+   "promptTokensNew": 648,
+   "promptTokensCached": 462,
+   "cachedRange": [
+    462,
+    462
+   ],
+   "answerTokens": 366,
+   "promptTps": 1184,
+   "answerTps": 150,
+   "badJson": 0,
+   "cutOff": 0
+  }
+ ],
+ "video": [
+  {
+   "id": "video-text",
+   "asks": 5,
+   "error": null,
+   "wallMs": 1845,
+   "promptTokensNew": 1628,
+   "promptMs": 1322,
+   "encodeMs": 461,
+   "answerTokens": 61,
+   "answerMs": 402
+  },
+  {
+   "id": "video-app",
+   "asks": 5,
+   "error": null,
+   "wallMs": 2297,
+   "promptTokensNew": 1544,
+   "promptMs": 1291,
+   "encodeMs": 468,
+   "answerTokens": 128,
+   "answerMs": 874
+  }
+ ],
+ "helper": "version: 1.2.0-dev (build 13368, commit 7b923e60a)"
+}

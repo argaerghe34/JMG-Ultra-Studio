@@ -1,0 +1,136 @@
+{
+ "label": "lfm3-omni-2b-b13368",
+ "date": "2026-12-22T15:13:27.615Z",
+ "model": "LFM3-Omni-2B-Q4_0.gguf",
+ "flags": "",
+ "sampling": "{\"temperature\":0}",
+ "thinking": false,
+ "width": 512,
+ "describe": [
+  {
+   "id": "app",
+   "photos": 40,
+   "named": 86,
+   "of": 88,
+   "percent": 97.7,
+   "allNamed": 38,
+   "secPerPhoto": 1.09,
+   "promptTokensNew": 229,
+   "answerTokens": 139,
+   "badJson": 0,
+   "empty": 0,
+   "failed": 0,
+   "missed": [
+    "632: book",
+    "2923: boat|ship|harbour|harbor|port|crane|masts|industrial|dock"
+   ]
+  },
+  {
+   "id": "app-one-line",
+   "photos": 40,
+   "named": 85,
+   "of": 88,
+   "percent": 96.6,
+   "allNamed": 37,
+   "secPerPhoto": 1.21,
+   "promptTokensNew": 229,
+   "answerTokens": 158,
+   "badJson": 6,
+   "empty": 0,
+   "failed": 0,
+   "missed": [
+    "632: book",
+    "2431: glass|wine",
+    "2923: boat|ship|harbour|harbor|port|crane|masts|industrial|dock"
+   ]
+  },
+  {
+   "id": "short-one-line",
+   "photos": 40,
+   "named": 85,
+   "of": 88,
+   "percent": 96.6,
+   "allNamed": 37,
+   "secPerPhoto": 0.74,
+   "promptTokensNew": 229,
+   "answerTokens": 80.5,
+   "badJson": 0,
+   "empty": 0,
+   "failed": 0,
+   "missed": [
+    "632: book",
+    "1268: bridge",
+    "2153: baseball"
+   ]
+  },
+  {
+   "id": "text",
+   "photos": 40,
+   "named": 85,
+   "of": 88,
+   "percent": 96.6,
+   "allNamed": 38,
+   "secPerPhoto": 0.49,
+   "promptTokensNew": 229,
+   "answerTokens": 40.5,
+   "badJson": 0,
+   "empty": 0,
+   "failed": 0,
+   "missed": [
+    "139: living|lounge|dining|room, table|chairs",
+    "1993: bed"
+   ]
+  }
+ ],
+ "usable": {
+  "secPerFrame": 0.7,
+  "kinds": [
+   {
+    "kind": "good",
+    "frames": 8,
+    "yes": 7,
+    "maybe": 1,
+    "no": 0,
+    "meanScore": 5,
+    "rightReason": null
+   },
+   {
+    "kind": "blurred",
+    "frames": 8,
+    "yes": 0,
+    "maybe": 8,
+    "no": 0,
+    "meanScore": 2,
+    "rightReason": 8
+   },
+   {
+    "kind": "dark",
+    "frames": 8,
+    "yes": 0,
+    "maybe": 8,
+    "no": 0,
+    "meanScore": 2,
+    "rightReason": 8
+   },
+   {
+    "kind": "blown out",
+    "frames": 8,
+    "yes": 0,
+    "maybe": 8,
+    "no": 0,
+    "meanScore": 2,
+    "rightReason": 8
+   },
+   {
+    "kind": "shake",
+    "frames": 8,
+    "yes": 0,
+    "maybe": 8,
+    "no": 0,
+    "meanScore": 2,
+    "rightReason": 8
+   }
+  ]
+ },
+ "footprintMB": 2757
+}

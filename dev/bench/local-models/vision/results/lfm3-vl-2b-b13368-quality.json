@@ -1,0 +1,134 @@
+{
+ "label": "lfm3-vl-2b-b13368",
+ "date": "2026-12-22T13:13:04.382Z",
+ "model": "LFM3-VL-2B-QAD-Q4_0.gguf",
+ "flags": "",
+ "sampling": "{\"temperature\":0.1,\"top_k\":50,\"top_p\":1,\"min_p\":0,\"repeat_penalty\":1.1}",
+ "thinking": false,
+ "width": 512,
+ "describe": [
+  {
+   "id": "app",
+   "photos": 40,
+   "named": 87,
+   "of": 88,
+   "percent": 98.9,
+   "allNamed": 39,
+   "secPerPhoto": 0.71,
+   "promptTokensNew": 229,
+   "answerTokens": 72,
+   "badJson": 0,
+   "empty": 0,
+   "failed": 0,
+   "missed": [
+    "802: fridge|refrigerator"
+   ]
+  },
+  {
+   "id": "app-one-line",
+   "photos": 40,
+   "named": 83,
+   "of": 88,
+   "percent": 94.3,
+   "allNamed": 36,
+   "secPerPhoto": 0.72,
+   "promptTokensNew": 229,
+   "answerTokens": 70.5,
+   "badJson": 0,
+   "empty": 0,
+   "failed": 0,
+   "missed": [
+    "139: tv|television|screen",
+    "802: fridge|refrigerator, stove|oven|cooker",
+    "1503: laptop",
+    "2592: knife"
+   ]
+  },
+  {
+   "id": "short-one-line",
+   "photos": 40,
+   "named": 86,
+   "of": 88,
+   "percent": 97.7,
+   "allNamed": 38,
+   "secPerPhoto": 0.72,
+   "promptTokensNew": 229,
+   "answerTokens": 70.5,
+   "badJson": 0,
+   "empty": 0,
+   "failed": 0,
+   "missed": [
+    "1503: keyboard",
+    "2473: ski"
+   ]
+  },
+  {
+   "id": "text",
+   "photos": 40,
+   "named": 87,
+   "of": 88,
+   "percent": 98.9,
+   "allNamed": 39,
+   "secPerPhoto": 0.55,
+   "promptTokensNew": 229,
+   "answerTokens": 45,
+   "badJson": 0,
+   "empty": 0,
+   "failed": 0,
+   "missed": [
+    "802: kitchen"
+   ]
+  }
+ ],
+ "usable": {
+  "secPerFrame": 0.67,
+  "kinds": [
+   {
+    "kind": "good",
+    "frames": 8,
+    "yes": 6,
+    "maybe": 1,
+    "no": 1,
+    "meanScore": 3.8,
+    "rightReason": null
+   },
+   {
+    "kind": "blurred",
+    "frames": 8,
+    "yes": 0,
+    "maybe": 0,
+    "no": 8,
+    "meanScore": 1,
+    "rightReason": 8
+   },
+   {
+    "kind": "dark",
+    "frames": 8,
+    "yes": 0,
+    "maybe": 0,
+    "no": 8,
+    "meanScore": 1,
+    "rightReason": 8
+   },
+   {
+    "kind": "blown out",
+    "frames": 8,
+    "yes": 0,
+    "maybe": 0,
+    "no": 8,
+    "meanScore": 1,
+    "rightReason": 7
+   },
+   {
+    "kind": "shake",
+    "frames": 8,
+    "yes": 0,
+    "maybe": 0,
+    "no": 8,
+    "meanScore": 1,
+    "rightReason": 8
+   }
+  ]
+ },
+ "footprintMB": 2067
+}

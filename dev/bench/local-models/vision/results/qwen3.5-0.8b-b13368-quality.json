@@ -1,0 +1,142 @@
+{
+ "label": "qwen3.5-0.8b-b13368",
+ "date": "2026-12-22T16:02:24.982Z",
+ "model": "Qwen3.5-0.8B-Q4_0.gguf",
+ "flags": "",
+ "sampling": "{\"temperature\":0.7,\"top_p\":0.8,\"top_k\":20,\"min_p\":0,\"presence_penalty\":1.5}",
+ "thinking": false,
+ "width": 512,
+ "describe": [
+  {
+   "id": "app",
+   "photos": 40,
+   "named": 77,
+   "of": 88,
+   "percent": 87.5,
+   "allNamed": 32,
+   "secPerPhoto": 0.86,
+   "promptTokensNew": 235,
+   "answerTokens": 147.5,
+   "badJson": 4,
+   "empty": 0,
+   "failed": 0,
+   "missed": [
+    "632: book",
+    "802: fridge|refrigerator, stove|oven|cooker",
+    "1425: sandwich|burger|bun",
+    "1503: computer|desktop|monitor|imac, laptop, keyboard",
+    "1993: window",
+    "2587: bag|plastic|wrap|pack",
+    "3501: broccoli",
+    "39769: remote"
+   ]
+  },
+  {
+   "id": "short-one-line",
+   "photos": 40,
+   "named": 73,
+   "of": 88,
+   "percent": 83,
+   "allNamed": 27,
+   "secPerPhoto": 0.5,
+   "promptTokensNew": 235,
+   "answerTokens": 63,
+   "badJson": 0,
+   "empty": 0,
+   "failed": 0,
+   "missed": [
+    "632: book",
+    "776: teddy|stuffed|plush|toy",
+    "785: snow",
+    "1000: tennis|court|racket",
+    "1296: phone",
+    "1353: ride|train|fair|car|barrel|amusement",
+    "1425: sandwich|burger|bun, plate|dish",
+    "1532: sign",
+    "1993: bed, window",
+    "2153: baseball",
+    "2261: wave|surf|sea|ocean",
+    "2431: glass|wine",
+    "2923: field|grass|marsh|wetland"
+   ]
+  },
+  {
+   "id": "text",
+   "photos": 40,
+   "named": 77,
+   "of": 88,
+   "percent": 87.5,
+   "allNamed": 29,
+   "secPerPhoto": 0.29,
+   "promptTokensNew": 235,
+   "answerTokens": 31,
+   "badJson": 0,
+   "empty": 0,
+   "failed": 0,
+   "missed": [
+    "139: tv|television|screen",
+    "776: teddy|stuffed|plush|toy",
+    "785: woman|person|skier|man",
+    "802: stove|oven|cooker",
+    "1296: woman|girl",
+    "1425: sandwich|burger|bun",
+    "1993: window",
+    "2006: purple",
+    "2431: glass|wine",
+    "2532: person|man|figure|hiker|skier",
+    "3501: rice"
+   ]
+  }
+ ],
+ "usable": {
+  "secPerFrame": 0.46,
+  "kinds": [
+   {
+    "kind": "good",
+    "frames": 8,
+    "yes": 8,
+    "maybe": 0,
+    "no": 0,
+    "meanScore": 4.5,
+    "rightReason": null
+   },
+   {
+    "kind": "blurred",
+    "frames": 8,
+    "yes": 0,
+    "maybe": 0,
+    "no": 8,
+    "meanScore": 1,
+    "rightReason": 8
+   },
+   {
+    "kind": "dark",
+    "frames": 8,
+    "yes": 0,
+    "maybe": 0,
+    "no": 8,
+    "meanScore": 1.3,
+    "rightReason": 8
+   },
+   {
+    "kind": "blown out",
+    "frames": 8,
+    "yes": 0,
+    "maybe": 0,
+    "no": 8,
+    "meanScore": 2,
+    "rightReason": 7
+   },
+   {
+    "kind": "shake",
+    "frames": 8,
+    "yes": 0,
+    "maybe": 0,
+    "no": 8,
+    "meanScore": 1.4,
+    "rightReason": 8
+   }
+  ]
+ },
+ "footprintMB": 7365
+}

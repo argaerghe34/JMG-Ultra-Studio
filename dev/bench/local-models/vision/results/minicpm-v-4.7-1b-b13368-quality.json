@@ -1,0 +1,166 @@
+{
+ "label": "minicpm-v-4.7-1b-b13368",
+ "date": "2026-12-22T15:19:45.729Z",
+ "model": "MiniCPM-V-4_7-1B-Q4_K_M.gguf",
+ "flags": "",
+ "sampling": "{\"temperature\":0.7,\"top_p\":0.95,\"repeat_penalty\":1.03}",
+ "thinking": false,
+ "width": 512,
+ "describe": [
+  {
+   "id": "app",
+   "photos": 40,
+   "named": 75,
+   "of": 88,
+   "percent": 85.2,
+   "allNamed": 30,
+   "secPerPhoto": 0.78,
+   "promptTokensNew": 116,
+   "answerTokens": 92.5,
+   "badJson": 0,
+   "empty": 0,
+   "failed": 0,
+   "missed": [
+    "139: tv|television|screen, table|chairs",
+    "632: book",
+    "802: fridge|refrigerator, stove|oven|cooker",
+    "872: baseball|softball, player|men|man",
+    "1761: bridge",
+    "1993: window",
+    "2157: cake",
+    "2431: glass|wine",
+    "2923: boat|ship|harbour|harbor|port|crane|masts|industrial|dock",
+    "39769: remote"
+   ]
+  },
+  {
+   "id": "app-one-line",
+   "photos": 40,
+   "named": 63,
+   "of": 88,
+   "percent": 71.6,
+   "allNamed": 25,
+   "secPerPhoto": 0.6,
+   "promptTokensNew": 116,
+   "answerTokens": 71.5,
+   "badJson": 0,
+   "empty": 0,
+   "failed": 0,
+   "missed": [
+    "632: book",
+    "724: stop, sign",
+    "1000: child|kids|group|young|people, tennis|court|racket",
+    "1296: woman|girl, phone",
+    "1353: ride|train|fair|car|barrel|amusement",
+    "1532: road|motorway|highway|freeway|traffic, sign",
+    "1761: bridge",
+    "1993: window",
+    "2153: baseball, batter|player|pitcher",
+    "2299: child|school|student|pupil, group|class|rows",
+    "2587: banana, bag|plastic|wrap|pack",
+    "2592: knife, mug|cup, skull|pirate",
+    "2923: boat|ship|harbour|harbor|port|crane|masts|industrial|dock",
+    "3501: broccoli, rice",
+    "39769: remote"
+   ]
+  },
+  {
+   "id": "short-one-line",
+   "photos": 40,
+   "named": 73,
+   "of": 88,
+   "percent": 83,
+   "allNamed": 26,
+   "secPerPhoto": 0.52,
+   "promptTokensNew": 116,
+   "answerTokens": 56,
+   "badJson": 0,
+   "empty": 0,
+   "failed": 0,
+   "missed": [
+    "632: book",
+    "785: snow",
+    "872: baseball|softball, player|men|man",
+    "1000: child|kids|group|young|people",
+    "1268: river|water|canal",
+    "1490: water|sea|ocean|lake",
+    "1761: bridge",
+    "1993: window",
+    "2153: baseball",
+    "2157: cake",
+    "2431: glass|wine",
+    "2532: snow",
+    "2923: boat|ship|harbour|harbor|port|crane|masts|industrial|dock",
+    "3553: skateboard"
+   ]
+  },
+  {
+   "id": "text",
+   "photos": 40,
+   "named": 87,
+   "of": 88,
+   "percent": 98.9,
+   "allNamed": 39,
+   "secPerPhoto": 0.35,
+   "promptTokensNew": 116,
+   "answerTokens": 29,
+   "badJson": 0,
+   "empty": 0,
+   "failed": 0,
+   "missed": [
+    "3553: skateboard"
+   ]
+  }
+ ],
+ "usable": {
+  "secPerFrame": 0.98,
+  "kinds": [
+   {
+    "kind": "good",
+    "frames": 8,
+    "yes": 4,
+    "maybe": 4,
+    "no": 0,
+    "meanScore": 3.8,
+    "rightReason": null
+   },
+   {
+    "kind": "blurred",
+    "frames": 8,
+    "yes": 0,
+    "maybe": 8,
+    "no": 0,
+    "meanScore": 2.5,
+    "rightReason": 7
+   },
+   {
+    "kind": "dark",
+    "frames": 8,
+    "yes": 0,
+    "maybe": 8,
+    "no": 0,
+    "meanScore": 2.8,
+    "rightReason": 8
+   },
+   {
+    "kind": "blown out",
+    "frames": 8,
+    "yes": 0,
+    "maybe": 8,
+    "no": 0,
+    "meanScore": 2.6,
+    "rightReason": 7
+   },
+   {
+    "kind": "shake",
+    "frames": 8,
+    "yes": 0,
+    "maybe": 8,
+    "no": 0,
+    "meanScore": 2.3,
+    "rightReason": 7
+   }
+  ]
+ },
+ "footprintMB": 5067
+}

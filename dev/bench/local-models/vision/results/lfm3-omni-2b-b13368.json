@@ -1,0 +1,110 @@
+{
+ "label": "lfm3-omni-2b-b13368",
+ "date": "2026-12-22T16:30:05.877Z",
+ "computer": {
+  "cpu": "Apple M4 Pro",
+  "cores": 14,
+  "memoryGB": 24,
+  "platform": "darwin 27.3.0 arm64"
+ },
+ "model": "LFM3-Omni-2B-Q4_0.gguf",
+ "modelMB": 1050,
+ "mmproj": "mmproj-LFM3-Omni-2B-Q8_0.gguf",
+ "mmprojMB": 507,
+ "flags": "",
+ "sampling": "{\"temperature\":0}",
+ "runs": 8,
+ "clips": [
+  "C007_reveal_pullback",
+  "C010_mixed",
+  "I001_interview",
+  "J001_spoken_interview",
+  "P1003525",
+  "S04_walkthrough",
+  "S06_face_interview",
+  "S07_face_walkthrough",
+  "S10_tilt_up"
+ ],
+ "starts": [
+  {
+   "flags": "8192|",
+   "loadMs": 1103,
+   "firstAskMs": 4934,
+   "firstAskPromptMs": 811,
+   "load1": 4.2,
+   "peakRssMB": 2422,
+   "footprintMB": 1450,
+   "load1End": 3
+  }
+ ],
+ "cases": [
+  {
+   "id": "base",
+   "suite": "base",
+   "change": {
+    "width": 512,
+    "stills": 4,
+    "answer": "app",
+    "oneLine": false,
+    "ctx": 8192,
+    "parallel": 1,
+    "flags": ""
+   },
+   "asks": 8,
+   "failed": 0,
+   "secPerStill": 0.777,
+   "secPerStillMean": 0.795,
+   "secPerAsk": 3.11,
+   "minutesPerHour": 4.66,
+   "encodeMsPerStill": 53,
+   "promptMs": 550,
+   "answerMs": 2553,
+   "promptTokensNew": 648,
+   "promptTokensCached": 462,
+   "cachedRange": [
+    462,
+    462
+   ],
+   "answerTokens": 401,
+   "promptTps": 1177,
+   "answerTps": 152.6,
+   "badJson": 0,
+   "cutOff": 0
+  },
+  {
+   "id": "answer-short-one-line",
+   "suite": "answer",
+   "change": {
+    "width": 512,
+    "stills": 4,
+    "answer": "short",
+    "oneLine": true,
+    "ctx": 8192,
+    "parallel": 1,
+    "flags": ""
+   },
+   "asks": 8,
+   "failed": 0,
+   "secPerStill": 0.589,
+   "secPerStillMean": 0.608,
+   "secPerAsk": 2.36,
+   "minutesPerHour": 3.54,
+   "encodeMsPerStill": 54,
+   "promptMs": 548,
+   "answerMs": 1800,
+   "promptTokensNew": 648,
+   "promptTokensCached": 293,
+   "cachedRange": [
+    293,
+    293
+   ],
+   "answerTokens": 279,
+   "promptTps": 1183,
+   "answerTps": 154.5,
+   "badJson": 0,
+   "cutOff": 0
+  }
+ ],
+ "video": [],
+ "helper": "version: 1.2.0-dev (build 13368, commit 7b923e60a)"
+}

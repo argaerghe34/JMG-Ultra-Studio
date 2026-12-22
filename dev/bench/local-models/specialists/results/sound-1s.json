@@ -1,0 +1,778 @@
+{
+ "esc50": {
+  "dog": {
+   "clips": 5,
+   "loudestLabelRight": 5,
+   "found50": 5,
+   "found30": 5,
+   "falseOnOthers50": 2,
+   "heardAs": [
+    [
+     "dog_bark",
+     0.956,
+     0.96
+    ],
+    [
+     "dog",
+     0.993,
+     0.99
+    ],
+    [
+     "dog",
+     0.964,
+     0.96
+    ],
+    [
+     "dog",
+     0.982,
+     0.98
+    ],
+    [
+     "dog",
+     0.998,
+     1.0
+    ]
+   ],
+   "falseFiles": [
+    "laughing",
+    "crying baby"
+   ]
+  },
+  "door knock": {
+   "clips": 5,
+   "loudestLabelRight": 4,
+   "found50": 5,
+   "found30": 5,
+   "falseOnOthers50": 6,
+   "heardAs": [
+    [
+     "knock",
+     1,
+     1
+    ],
+    [
+     "knock",
+     1,
+     1
+    ],
+    [
+     "knock",
+     0.999,
+     1.0
+    ],
+    [
+     "knock",
+     1,
+     1
+    ],
+    [
+     "hammer",
+     0.927,
+     0.67
+    ]
+   ],
+   "falseFiles": [
+    "breathing",
+    "siren",
+    "footsteps",
+    "clapping",
+    "clapping",
+    "footsteps"
+   ]
+  },
+  "clapping": {
+   "clips": 5,
+   "loudestLabelRight": 5,
+   "found50": 5,
+   "found30": 5,
+   "falseOnOthers50": 0,
+   "heardAs": [
+    [
+     "clapping",
+     0.972,
+     0.97
+    ],
+    [
+     "applause",
+     0.976,
+     0.98
+    ],
+    [
+     "clapping",
+     0.977,
+     0.98
+    ],
+    [
+     "applause",
+     0.946,
+     0.95
+    ],
+    [
+     "clapping",
+     0.928,
+     0.93
+    ]
+   ]
+  },
+  "wind": {
+   "clips": 5,
+   "loudestLabelRight": 0,
+   "found50": 0,
+   "found30": 0,
+   "falseOnOthers50": 0,
+   "heardAs": [
+    [
+     "thunder",
+     0.939,
+     0.27
+    ],
+    [
+     "music",
+     0.348,
+     0.27
+    ],
+    [
+     "door",
+     0.473,
+     0
+    ],
+    [
+     "skateboard",
+     0.613,
+     0.27
+    ],
+    [
+     "music",
+     0.36,
+     0.25
+    ]
+   ]
+  },
+  "footsteps": {
+   "clips": 5,
+   "loudestLabelRight": 1,
+   "found50": 2,
+   "found30": 2,
+   "falseOnOthers50": 0,
+   "heardAs": [
+    [
+     "person_walking",
+     0.896,
+     0.9
+    ],
+    [
+     "firecracker",
+     0.676,
+     0.18
+    ],
+    [
+     "slap_smack",
+     0.577,
+     0.09
+    ],
+    [
+     "crumpling_crinkling",
+     0.904,
+     0.51
+    ],
+    [
+     "knock",
+     0.989,
+     0.12
+    ]
+   ]
+  },
+  "rain": {
+   "clips": 5,
+   "loudestLabelRight": 4,
+   "found50": 5,
+   "found30": 5,
+   "falseOnOthers50": 1,
+   "heardAs": [
+    [
+     "water",
+     0.802,
+     0.8
+    ],
+    [
+     "fire_crackle",
+     0.831,
+     0.76
+    ],
+    [
+     "rain",
+     0.713,
+     0.71
+    ],
+    [
+     "rain",
+     0.947,
+     0.95
+    ],
+    [
+     "rain",
+     0.925,
+     0.93
+    ]
+   ],
+   "falseFiles": [
+    "wind"
+   ]
+  },
+  "laughing": {
+   "clips": 5,
+   "loudestLabelRight": 3,
+   "found50": 5,
+   "found30": 5,
+   "falseOnOthers50": 6,
+   "heardAs": [
+    [
+     "gargling",
+     0.868,
+     0.72
+    ],
+    [
+     "sneeze",
+     0.832,
+     0.76
+    ],
+    [
+     "laughter",
+     0.883,
+     0.88
+    ],
+    [
+     "laughter",
+     0.964,
+     0.96
+    ],
+    [
+     "laughter",
+     0.779,
+     0.78
+    ]
+   ],
+   "falseFiles": [
+    "crying baby",
+    "crying baby",
+    "dog",
+    "crying baby",
+    "crying baby",
+    "crying baby"
+   ]
+  },
+  "engine": {
+   "clips": 5,
+   "loudestLabelRight": 3,
+   "found50": 5,
+   "found30": 5,
+   "falseOnOthers50": 1,
+   "heardAs": [
+    [
+     "truck",
+     0.711,
+     0.71
+    ],
+    [
+     "air_horn",
+     0.635,
+     0.62
+    ],
+    [
+     "motorcycle",
+     0.935,
+     0.94
+    ],
+    [
+     "chainsaw",
+     0.968,
+     0.94
+    ],
+    [
+     "truck",
+     0.763,
+     0.76
+    ]
+   ],
+   "falseFiles": [
+    "siren"
+   ]
+  },
+  "breathing": {
+   "clips": 5,
+   "loudestLabelRight": 5,
+   "found50": 5,
+   "found30": 5,
+   "falseOnOthers50": 4,
+   "heardAs": [
+    [
+     "breathing",
+     0.995,
+     0.99
+    ],
+    [
+     "sigh",
+     1,
+     1
+    ],
+    [
+     "breathing",
+     0.976,
+     0.98
+    ],
+    [
+     "sigh",
+     0.99,
+     0.99
+    ],
+    [
+     "gasp",
+     0.98,
+     0.98
+    ]
+   ],
+   "falseFiles": [
+    "laughing",
+    "crying baby",
+    "crying baby",
+    "coughing"
+   ]
+  },
+  "crying baby": {
+   "clips": 5,
+   "loudestLabelRight": 5,
+   "found50": 5,
+   "found30": 5,
+   "falseOnOthers50": 0,
+   "heardAs": [
+    [
+     "baby_crying",
+     0.953,
+     0.95
+    ],
+    [
+     "baby_crying",
+     0.991,
+     0.99
+    ],
+    [
+     "baby_crying",
+     0.976,
+     0.98
+    ],
+    [
+     "baby_crying",
+     0.966,
+     0.97
+    ],
+    [
+     "baby_crying",
+     0.985,
+     0.98
+    ]
+   ]
+  },
+  "coughing": {
+   "clips": 5,
+   "loudestLabelRight": 4,
+   "found50": 5,
+   "found30": 5,
+   "falseOnOthers50": 1,
+   "heardAs": [
+    [
+     "cough",
+     0.994,
+     0.99
+    ],
+    [
+     "cough",
+     0.998,
+     1.0
+    ],
+    [
+     "cough",
+     0.999,
+     1.0
+    ],
+    [
+     "cough",
+     1,
+     1
+    ],
+    [
+     "crow_caw",
+     0.997,
+     0.69
+    ]
+   ],
+   "falseFiles": [
+    "laughing"
+   ]
+  },
+  "siren": {
+   "clips": 5,
+   "loudestLabelRight": 4,
+   "found50": 5,
+   "found30": 5,
+   "falseOnOthers50": 0,
+   "heardAs": [
+    [
+     "emergency_vehicle",
+     0.974,
+     0.97
+    ],
+    [
+     "air_horn",
+     0.951,
+     0.79
+    ],
+    [
+     "civil_defense_siren",
+     0.991,
+     0.99
+    ],
+    [
+     "emergency_vehicle",
+     0.922,
+     0.92
+    ],
+    [
+     "civil_defense_siren",
+     0.996,
+     1.0
+    ]
+   ]
+  }
+ },
+ "esc50ms": 3933,
+ "esc50firstMs": 113,
+ "concert0.5": {
+  "ms": 1529,
+  "windows": 581,
+  "applause": {
+   "0.3": [
+    [
+     272.25,
+     272.75
+    ],
+    [
+     279.25,
+     279.75
+    ],
+    [
+     281.75,
+     282.25
+    ]
+   ],
+   "0.5": [
+    [
+     272.25,
+     272.75
+    ],
+    [
+     279.25,
+     279.75
+    ]
+   ]
+  },
+  "music": {
+   "0.3": [
+    [
+     3.25,
+     3.75
+    ],
+    [
+     11.75,
+     12.25
+    ],
+    [
+     13.25,
+     13.75
+    ],
+    [
+     14.75,
+     75.25
+    ],
+    [
+     82.25,
+     170.25
+    ],
+    [
+     174.75,
+     271.25
+    ],
+    [
+     272.25,
+     272.75
+    ],
+    [
+     273.75,
+     275.25
+    ],
+    [
+     277.75,
+     278.25
+    ],
+    [
+     278.75,
+     280.75
+    ],
+    [
+     281.75,
+     282.75
+    ],
+    [
+     283.75,
+     287.25
+    ],
+    [
+     287.75,
+     288.25
+    ],
+    [
+     289.25,
+     291.0
+    ]
+   ],
+   "0.5": [
+    [
+     14.75,
+     75.25
+    ],
+    [
+     82.75,
+     170.25
+    ],
+    [
+     175.75,
+     271.25
+    ],
+    [
+     272.25,
+     272.75
+    ],
+    [
+     274.25,
+     274.75
+    ],
+    [
+     278.75,
+     279.25
+    ],
+    [
+     285.75,
+     287.25
+    ],
+    [
+     289.25,
+     291.0
+    ]
+   ]
+  },
+  "laughing": {
+   "0.3": [
+    [
+     287.75,
+     288.25
+    ]
+   ],
+   "0.5": []
+  },
+  "crying baby": {
+   "0.3": [],
+   "0.5": []
+  },
+  "speech": {
+   "0.3": [],
+   "0.5": []
+  },
+  "applauseSeconds0.3": {
+   "found%": 3.1,
+   "false s": 0.0
+  },
+  "applauseSeconds0.5": {
+   "found%": 2.0,
+   "false s": 0.0
+  },
+  "topByPart": {
+   "applause1": [
+    "firecracker",
+    0.712
+   ],
+   "song1": [
+    "synthesizer",
+    0.945
+   ],
+   "applause2": [
+    "fire_crackle",
+    0.641
+   ],
+   "talk": [
+    "trombone",
+    0.921
+   ],
+   "song2": [
+    "keyboard_musical",
+    0.952
+   ],
+   "applause3": [
+    "firecracker",
+    0.753
+   ],
+   "song3": [
+    "keyboard_musical",
+    0.943
+   ],
+   "song4": [
+    "keyboard_musical",
+    0.954
+   ],
+   "closing": [
+    "fire_crackle",
+    0.864
+   ]
+  }
+ },
+ "music_120bpm.wav": {
+  "ms": 240,
+  "windows": 79,
+  "musicWindows50": 79
+ },
+ "music_92bpm.wav": {
+  "ms": 185,
+  "windows": 59,
+  "musicWindows50": 59
+ },
+ "events0.5": {
+  "ms": 801,
+  "windows": 265,
+  "laughing 0.3": {
+   "found": 5,
+   "of": 5,
+   "falseSpans": 12,
+   "startOff": 0.24,
+   "endOff": 0.71
+  },
+  "laughing 0.5": {
+   "found": 5,
+   "of": 5,
+   "falseSpans": 11,
+   "startOff": 0.24,
+   "endOff": 0.71
+  },
+  "clapping 0.3": {
+   "found": 5,
+   "of": 5,
+   "falseSpans": 0,
+   "startOff": 0.27,
+   "endOff": 0.22
+  },
+  "clapping 0.5": {
+   "found": 5,
+   "of": 5,
+   "falseSpans": 0,
+   "startOff": 0.27,
+   "endOff": 0.08
+  },
+  "crying baby 0.3": {
+   "found": 5,
+   "of": 5,
+   "falseSpans": 1,
+   "startOff": 0.1,
+   "endOff": 0.4
+  },
+  "crying baby 0.5": {
+   "found": 5,
+   "of": 5,
+   "falseSpans": 1,
+   "startOff": 0.08,
+   "endOff": 0.65
+  }
+ },
+ "show0.5": {
+  "ms": 784,
+  "windows": 274,
+  "laughing 0.3": {
+   "found": 0,
+   "of": 0,
+   "falseSpans": 1,
+   "startOff": [],
+   "endOff": []
+  },
+  "laughing 0.5": {
+   "found": 0,
+   "of": 0,
+   "falseSpans": 1,
+   "startOff": [],
+   "endOff": []
+  },
+  "clapping 0.3": {
+   "found": 3,
+   "of": 3,
+   "falseSpans": 0,
+   "startOff": 0.25,
+   "endOff": 0.21
+  },
+  "clapping 0.5": {
+   "found": 3,
+   "of": 3,
+   "falseSpans": 0,
+   "startOff": 0.25,
+   "endOff": 0.21
+  },
+  "crying baby 0.3": {
+   "found": 0,
+   "of": 0,
+   "falseSpans": 0,
+   "startOff": [],
+   "endOff": []
+  },
+  "crying baby 0.5": {
+   "found": 0,
+   "of": 0,
+   "falseSpans": 0,
+   "startOff": [],
+   "endOff": []
+  }
+ },
+ "cremad": {
+  "files": 60,
+  "filesWithNoResult": 0,
+  "windows": 176,
+  "ms": 2804,
+  "dog >=0.5": 0,
+  "rain >=0.5": 0,
+  "wind >=0.5": 0,
+  "crying baby >=0.5": 1,
+  "clapping >=0.5": 0,
+  "breathing >=0.5": 0,
+  "coughing >=0.5": 0,
+  "footsteps >=0.5": 0,
+  "laughing >=0.5": 5,
+  "door knock >=0.5": 1,
+  "siren >=0.5": 0,
+  "engine >=0.5": 1,
+  "speech >=0.5": 125,
+  "music >=0.5": 11
+ },
+ "talk": {
+  "files": 15,
+  "filesWithNoResult": 0,
+  "windows": 1479,
+  "ms": 4141,
+  "dog >=0.5": 0,
+  "rain >=0.5": 0,
+  "wind >=0.5": 0,
+  "crying baby >=0.5": 0,
+  "clapping >=0.5": 0,
+  "breathing >=0.5": 21,
+  "coughing >=0.5": 0,
+  "footsteps >=0.5": 0,
+  "laughing >=0.5": 0,
+  "door knock >=0.5": 0,
+  "siren >=0.5": 0,
+  "engine >=0.5": 5,
+  "speech >=0.5": 1325,
+  "music >=0.5": 201
+ }
+}
