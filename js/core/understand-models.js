@@ -404,11 +404,13 @@
 
   /* ---------- quick checks: set questions about pictures and sound, answered with probabilities ----------
      A decision model writes nothing; llama-server answers for it at /v1/systemone. Only the three kinds of question the
-     helper of today knows (b12359): yes/no, one of a list, a score. set_size 1: each question is answered by itself. A
-     newer helper (b13368) otherwise reads them together, and the same question then gets another probability (up to 0.4
-     apart, 22 Dec 2026) – the limits the tools go by would no longer hold. Like every model here it runs in the helper on
-     127.0.0.1, and nothing else is ever asked. */
-  const PER_ASK = 16;   // questions, and files, in one request
+     helper of today knows (b12359): yes/no, one of a list, a score.
+     Each question goes in a request of its own: b12359 answers them one by one anyway (no slower), while a newer helper
+     (b13368) reads the questions of a request together, and the same question then gets another probability (up to 0.4
+     apart, 22 Dec 2026). Alone, both give the same, so the limits the tools go by hold whichever helper is here.
+     Like every model here it runs in the helper on
+     127.0.0.1; US.ai.helper asks it, and refuses any other address. */
+  const FILES = 16;   // pictures and pieces of sound in one request: the most the model takes
   const KINDS = { noul: () => true, choice: q => q.criteria && typeof q.criteria === 'object' && !Array.isArray(q.criteria) && Object.keys(q.criteria).length > 1 && !q.multiple, score: q => Array.isArray(q.criteria) && q.criteria.length >= 2 && q.criteria.length <= 10 };
   /** The model that makes quick checks – chosen, here and able to run – or null. */
   function decider() {
@@ -416,28 +418,11 @@
     return m && m.use.includes('decide') && installed(m) && runtime.installed() && !tooOld(m) ? m : null;
   }
   const inPieces = (list, n) => Array.from({ length: Math.ceil(list.length / n) }, (_, i) => list.slice(i * n, i * n + n));
-  /** POST questions to the helper: this computer only; Stop ends it. -> {status, json, text} */
-  function postHere(url, body, job) {
-    return new Promise((resolve, reject) => {
-      if (!/^http:\/\/127\.0\.0\.1:\d+$/.test(url)) return reject(new Error('not the helper’s own address: ' + url));
-      const data = Buffer.from(JSON.stringify(body));
-      let t = null;
-      const fail = e => { clearInterval(t); reject(e); };
-      const req = require('http').request({ host: '127.0.0.1', port: +url.split(':').pop(), path: '/v1/systemone', method: 'POST', headers: { 'content-type': 'application/json', 'content-length': data.length }, timeout: 120000 }, res => {
-        const c = []; res.on('data', b => c.push(b)); res.on('error', fail);
-        res.on('end', () => { clearInterval(t); const text = Buffer.concat(c).toString('utf8'); let json = null; try { json = JSON.parse(text); } catch (e) { /* said by the caller */ } resolve({ status: res.statusCode, json, text }); });
-      });
-      req.on('error', fail); req.on('timeout', () => req.destroy(new Error('no answer for two minutes')));
-      if (job && job.check) t = setInterval(() => { try { job.check(); } catch (e) { fail(e); req.destroy(); } }, 200);
-      req.end(data);
-    });
-  }
   // One line per job in “What was sent to AI”, however many small questions the job asks: opened by the first, its
   // totals brought up to date as it goes on (at most every two seconds).
   const checkLines = new WeakMap();
   function checkLine(job, feature, m, req) {
-    const S = US.ai && US.ai.sent;
-    if (!S) return { add() {} };
+    const S = US.ai.sent;
     if (job && !checkLines.has(job)) checkLines.set(job, new Map());
     const by = job ? checkLines.get(job) : new Map(), key = feature + '|' + m.id;
     if (!by.has(key)) {
@@ -469,8 +454,8 @@
   /**
    * Ask the decision model set questions about pictures and sound – on this computer only.
    * stills / sounds: base64, or {data, mime} (JPEG; 16 kHz WAV); state: text or an object to judge, or null;
-   * questions: {id: {type: 'noul' (yes/no) | 'choice' | 'score', instructions, criteria}}. More than 16 questions are
-   * asked in turns; more than 16 files too, and their answers averaged. job: whose it is – for Stop, and for the one
+   * questions: {id: {type: 'noul' (yes/no) | 'choice' | 'score', instructions, criteria}}. They are asked
+   * one by one; more than 16 files in turns, and the answers averaged. job: whose it is – for Stop, and for the one
    * line it gets in What was sent to AI (without a job: any object that stands for the piece of work); model: an id,
    * when it isn't the one chosen in Settings.
    * -> {answers: {id: {type, noul: 0–1 | choice, probabilities | score, probabilities}}, ms: how long the answers took}
@@ -483,34 +468,34 @@
     if (!ids.length || odd.length) throw bad('That can’t be asked as a quick check.', 'Check for a newer version of Ultra Studio.', odd.length ? 'not yes/no, one of a list or a score: ' + odd.join(', ') : 'no questions');
     const dataUrl = (x, mime) => (typeof x === 'string' ? `data:${mime};base64,${x}` : `data:${x.mime || mime};base64,${x.data}`);
     const files = stills.map(x => dataUrl(x, 'image/jpeg')).concat(sounds.map(x => dataUrl(x, 'audio/wav')));
-    const lots = files.length ? inPieces(files, PER_ASK) : [[]];
+    const lots = files.length ? inPieces(files, FILES) : [[]];
     const what = [stills.length ? US.plural(stills.length, 'still') : '', sounds.length ? US.plural(sounds.length, 'piece') + ' of sound' : ''].filter(Boolean).join(' and ');
     const stateText = state == null ? '' : (typeof state === 'string' ? state : JSON.stringify(state)) + '\n';
     const line = checkLine(job, feature, m, { system: ids.map(id => questions[id].instructions + (questions[id].criteria ? ' ' + JSON.stringify(questions[id].criteria) : ' (yes or no)')).join('\n'),
       user: `${stateText}[${what || 'no pictures or sound'} at a time, on this computer; the pictures and the sound themselves aren’t kept here]` });
     if (job && !job.check) job = null;   // it only stood for the piece of work
+    if (!line.h) throw bad('Quick checks only run with a line in “What was sent to AI”.', 'Settings › What was sent to AI: switch on “Keep a copy of everything sent to AI”, then try again.', 'the record is off, or couldn’t be written');
     return use(m.id, { job }, async url => {
       const t0 = Date.now(), got = [];
       for (const lot of lots) {
         const answers = {};
-        for (const some of inPieces(ids, PER_ASK)) {
+        for (const id of ids) {
           if (job && job.check) job.check();
           let r;
-          try { r = await postHere(url, { state, files: lot, set_size: 1, questions: Object.fromEntries(some.map(id => [id, questions[id]])) }, job); }
+          try { r = await US.ai.helper({ url, path: '/v1/systemone', record: line.h, job, body: { state, files: lot, questions: { [id]: questions[id] } } }); }
           catch (e) {
-            line.add(0, String(e && e.message || e));
-            if (e && e.code === 'CANCELLED') throw e;
-            throw bad(`${m.name} didn’t answer.`, 'Try again. If it keeps happening, close other apps: it may have run out of memory.', String(e && e.message || e));
+            line.add(0, String(e && (e.detail || e.message) || e));
+            throw e;
           }
           const a = r.status === 200 && r.json && r.json.answers, detail = `${r.status}: ${String(r.text || '').slice(0, 400)}`;
-          if (!a || some.some(id => !a[id])) {
+          if (!a || !a[id]) {
             line.add(0, r.status === 200 ? 'an answer was missing' : 'HTTP ' + r.status);
             if (r.status === 501) throw bad(`${m.name} can’t make quick checks with the helper that’s here.`, 'Settings › Vision & listening models: check for updates.', detail);
             if (r.status === 400) throw bad(`${m.name} couldn’t take that question.`, 'Check for updates to Ultra Studio, and to the models in Settings › Vision & listening models.', detail);
             throw bad(`${m.name} gave no proper answer.`, 'Try again.', detail);
           }
           line.add(r.json.usage && r.json.usage.input_tokens);
-          for (const id of some) answers[id] = a[id];
+          answers[id] = a[id];
         }
         got.push(answers);
       }

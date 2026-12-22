@@ -1,10 +1,10 @@
 // Quick checks (US.models.decide): the decision model in the list; set questions sent only to the helper on this
-// computer, sixteen at a time, with one line per job in What was sent to AI and errors in plain words. A stand-in
+// computer, one at a time, with one line per job in What was sent to AI and errors in plain words. A stand-in
 // helper answers /v1/systemone: no model, no network beyond 127.0.0.1.
 const assert = require('assert'), http = require('http'), fs = require('fs'), os = require('os'), path = require('path'), EventEmitter = require('events');
 const { load, test, ROOT } = require('./harness');
 global.addEventListener = global.addEventListener || (() => {});
-const US = load(['time', 'audio', 'dsp', 'vision', 'ai', 'understand-models', 'understand', 'js/tools/10-selects-look.js', 'js/tools/10-selects.js']);
+const US = load(['time', 'audio', 'dsp', 'vision', 'ai', 'ai-helper', 'understand-models', 'understand', 'js/tools/10-selects-look.js', 'js/tools/10-selects.js']);
 const M = US.models;
 const D1 = 'd1-omni-2b';
 const newJob = () => { const j = { id: US.uid('j'), title: 'A job', set() { return j; }, progress() { return j; }, busy() { return j; }, range() { return j; }, check() {}, log() {} }; return j; };
@@ -50,13 +50,13 @@ test('the decision model’s entry: quick checks only, runs in today’s helper,
   assert.ok(M.recommended('vision').id !== D1 && M.recommended('listening').id !== D1);
 });
 
-test('asking: pictures and sound as data URLs to the helper on this computer; more than sixteen questions in turns; more than sixteen files averaged', async () => {
+test('asking: pictures and sound as data URLs to the helper on this computer; each question by itself (a newer helper would otherwise answer differently); more than sixteen files in turns, averaged', async () => {
   let n = 0;
   const T = withModel(b => { n++; return yes(b.files && b.files.length === 16 ? 1 : 0)(b); });
   try {
-    const r = await M.decide({ stills: ['QUJD'], sounds: [{ data: 'REVG', mime: 'audio/wav' }], state: 'context', questions: YN(20), job: newJob() });
-    assert.deepStrictEqual(T.asked.map(a => [a.url, Object.keys(a.questions).length, a.state, a.files]), [16, 4].map(k => ['/v1/systemone', k, 'context', ['data:image/jpeg;base64,QUJD', 'data:audio/wav;base64,REVG']]));
-    assert.strictEqual(Object.keys(r.answers).length, 20); assert.ok(r.ms >= 0);
+    const r = await M.decide({ stills: ['QUJD'], sounds: [{ data: 'REVG', mime: 'audio/wav' }], state: 'context', questions: YN(3), job: newJob() });
+    assert.deepStrictEqual(T.asked.map(a => [a.url, Object.keys(a.questions).length, a.state, a.files]), [1, 1, 1].map(k => ['/v1/systemone', k, 'context', ['data:image/jpeg;base64,QUJD', 'data:audio/wav;base64,REVG']]));
+    assert.strictEqual(Object.keys(r.answers).length, 3); assert.ok(r.ms >= 0);
     T.asked.length = 0;
     const many = await M.decide({ stills: Array(20).fill('QUJD'), questions: YN(1), job: newJob() });
     assert.deepStrictEqual([T.asked.map(a => a.files.length), many.answers.q0.noul], [[16, 4], 0.5]);
@@ -98,6 +98,14 @@ test('what goes wrong is said plainly, and Stop ends a question that isn’t ans
     await assert.rejects(M.decide({ questions: YN(1), job }), e => e.code === 'CANCELLED');
     assert.strictEqual(M.helper.holds.size, 0);
   } finally { T.undo(); }
+});
+
+test('with What was sent to AI switched off nothing is asked: said plainly, and quick listening doesn’t wait for it', async () => {
+  const T = withModel(yes(1)); US.settings.set('ai.sentLog', false);
+  try {
+    await assert.rejects(M.decide({ questions: YN(1) }), e => /What was sent to AI/.test(e.title) && /Keep a copy/.test(e.action));
+    assert.deepStrictEqual([T.asked.length, US.understand.plan().quick], [0, null]);
+  } finally { US.settings.set('ai.sentLog', true); T.undo(); }
 });
 
 test('What was sent to AI: one line per job, however many questions it asks, with no picture or sound in it', async () => {
@@ -198,4 +206,35 @@ test('a model that names a sound in silence or a tone isn’t listened to; a rec
     assert.strictEqual(U.needs(U.peek(it.path)).quick, false, 'not tried again and again');
     assert.ok(/laughter/.test(US.settings.get('understand.quickHearing')[D1 + '@1'].detail));
   } finally { undo(); T.undo(); }
+});
+
+/* ---------- Selects ---------- */
+test('Selects: the decision model’s answer in today’s shape – sure of a fault: unusable; unsure: maybe; “in the way” never spoils a shot; four out of five at most', () => {
+  const L = US.selectsLook._pure, F = p => L.tidy(L.fromDecision({ probabilities: Object.assign({ none: 0, blurred: 0, dark: 0, bright: 0, shaky: 0, blocked: 0 }, p) }));
+  assert.deepStrictEqual(F({ none: 0.9, blocked: 0.1 }), { usable: 'yes', score: 4, problems: [], good: ['sharp', 'well exposed'], note: '' });
+  assert.deepStrictEqual(F({ dark: 0.9, none: 0.05 }), { usable: 'no', score: 1, problems: ['too dark'], good: [], note: '' });
+  assert.deepStrictEqual([F({ blurred: 0.55, shaky: 0.4 }).usable, F({ blurred: 0.4, none: 0.3 }).usable, F({ blocked: 0.95 }).usable], ['no', 'maybe', 'maybe']);
+  assert.deepStrictEqual(F({ none: 0.7, dark: 0.3 }).good, ['sharp']);
+  assert.strictEqual(L.tidy(L.fromDecision(null)), null, 'no answer: nothing kept');
+  assert.ok(Object.values(L.QUICK.faults).every(f => US.selectsLook.PROBLEMS.includes(f.problem)));
+});
+
+test('Selects uses the model for quick checks when one is chosen – one small question a select, no written answer asked for – and the looking model otherwise', async () => {
+  const L = US.selectsLook, SEL = US.selects;
+  const T = withModel(b => ({ json: { answers: { fault: { type: 'choice', choice: 'dark', probabilities: { none: 0.02, blurred: 0.02, dark: 0.94, bright: 0, shaky: 0.01, blocked: 0.01 } } } } }));
+  T.put('lfm3-vl-2b'); US.settings.set('understand.visionModel', 'lfm3-vl-2b');
+  const grab = US.footage, widths = [], p = clipOf('S.mp4').path;
+  US.footage = { grab: async (it, times, o) => { widths.push(o.width); return { stills: times.map(t => ({ t, data: 'SU1H', w: 384, h: 216 })) }; } };
+  SEL.state.clips = [{ item: { id: 'i', path: p, name: 'S.mp4', duration: 30 }, data: { samples: [] } }];
+  const s = { key: 'k', clipId: 'i', clipName: 'S.mp4', start: 2, end: 10, dur: 8, score: 90, tier: 'BEST', reasons: [], flags: {}, issues: [] };
+  SEL.state.result = { selects: [s], rejected: [], stats: {} }; SEL.state.forced = [];
+  try {
+    assert.deepStrictEqual([L.local().kind, L.local().label], ['decide', 'd1-Omni 2B']);
+    const r = await L.check(newJob(), { list: [s] });
+    assert.deepStrictEqual([r.counts, widths, T.asked.length, T.asked[0].files.length, Object.keys(T.asked[0].questions)], [{ yes: 0, maybe: 0, no: 1 }, [384], 1, 3, ['fault']]);
+    assert.ok(/nothing left this computer/.test(r.summary));
+    assert.deepStrictEqual(L.adjustResult({ selects: [s], rejected: [], stats: {} }).rejected.map(x => x.why), ['Unusable to d1-Omni 2B: too dark']);
+    M.setJob('decide', '');
+    assert.deepStrictEqual([L.local().kind, L.local().label], ['helper', 'LFM3-VL 2B']);
+  } finally { US.footage = grab; L.forget([p]); T.undo(); }
 });

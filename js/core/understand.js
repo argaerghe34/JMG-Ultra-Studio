@@ -139,9 +139,13 @@
        wind      alone 0.12–0.53;                          engines and sirens up to 0.36
        singing, cheering, music: no real recording was at hand; speech got at most 0.23, 0.33 and 0.02
      So a sound counts when it is the likeliest answer and gets at least `least` – chosen to miss some rather than to make
-     any up. A sound without one is only there as a look-alike. All of it is here: change a number, nothing else. */
+     any up. Then tried through this code on 15 minutes of computer-made speech it hadn't seen: singing named twice at 0.5
+     and rain twice (so singing went up to 0.6 and rain became a look-alike). With each sound placed at random: laughter
+     5 of 5 alone but 1 of 5 under speech just as loud, applause 4 and 0, crying 3 and 0, coughs 3 and 1, wind 0 and 0.
+     Half-overlapping pieces (step 2.5) took twice as long and found two more. These are small public and computer-made
+     samples: no real interview, nor real music, singing or cheering, has been tried. A sound without one is only there as a look-alike. All of it is here: change a number, nothing else. */
   const HEAR = {
-    piece: 5, max: 1440,   // seconds a piece; pieces a clip (two hours; a longer one: spread evenly)
+    piece: 5, step: 5, max: 1440,   // seconds a piece, and from one to the next; pieces a clip (a longer one: spread evenly)
     quiet: -55,            // dB: a piece below this isn't asked about
     question: 'What can be heard besides plain talking?',
     sounds: {
@@ -151,14 +155,14 @@
       cheering: { ask: 'a crowd cheering or shouting', least: 0.5 },
       crying: { ask: 'someone crying or sobbing', least: 0.45 },
       music: { ask: 'music, instruments playing', least: 0.4 },
-      singing: { ask: 'someone singing', least: 0.5 },
+      singing: { ask: 'someone singing', least: 0.6 },
       crowd: { ask: 'the murmur of many people' },
       wind: { ask: 'wind', least: 0.45 },
       traffic: { ask: 'traffic, an engine or a siren' },
       cough: { ask: 'coughing or clearing the throat', least: 0.5, type: 'other', text: 'coughing' },
       breath: { ask: 'breathing or sighing' },
       knock: { ask: 'knocking, banging or footsteps' },
-      water: { ask: 'rain or running water', least: 0.5, type: 'noise', text: 'rain or running water' },
+      water: { ask: 'rain or running water' },
       animal: { ask: 'an animal' },
       silence: { ask: 'silence' },
       tone: { ask: 'a plain electronic tone or hum' }
@@ -330,7 +334,7 @@
     else out.vision.needsModel = true;
     const l = String(set('listenModel') || 'builtin'), lm = M && l !== 'builtin' && M.get(l) && M.get(l).use.includes('listening') && M.installed(l) && M.runtime.installed() ? M.get(l) : null;
     if (lm) out.listenModel = { kind: 'helper', id: lm.id + '@' + lm.version, label: lm.name, model: lm, chunkSec: lm.chunkSec || 30, max: 20 };
-    const dm = M && M.decider ? M.decider() : null;
+    const dm = M && M.decider && US.ai.sent.on() ? M.decider() : null;   // no record of what is asked: nothing is asked
     if (dm) out.quick = { kind: 'helper', id: dm.id + '@' + dm.version, label: dm.name, model: dm };
     return out;
   }
@@ -547,7 +551,7 @@
    */
   async function quickListen(P, item, rec, a, { job = null, keepGoing = () => true } = {}) {
     if (!(await quickCheck(P, job)).ok) { rec.quick = { by: P.quick.id, cant: true, why: 'it named a sound in silence', at: Date.now() }; save(item, rec); return true; }
-    const pieces = listenChunks(a.duration, { chunk: HEAR.piece, max: HEAR.max }), as = {};
+    const pieces = listenChunks(a.duration, { chunk: HEAR.step, max: HEAR.max }).map(c => ({ start: c.start, end: Math.min(a.duration, c.start + HEAR.piece) })), as = {};
     const had = rec.quick && rec.quick.by === P.quick.id && !rec.quick.done && rec.quick.next ? rec.quick : null;
     const others = () => (rec.sounds || []).filter(s => !s.quick);
     const found = had ? (rec.sounds || []).filter(s => s.quick) : [];
@@ -559,7 +563,7 @@
       const s = await quickPiece(P, a.data.subarray(Math.floor(pieces[i].start * a.sr), Math.floor(pieces[i].end * a.sr)), a.sr, pieces[i], { job, as });
       if (s) found.push(s);
     }
-    keep({ by: P.quick.id, label: P.quick.label, done: true, pieces: pieces.length, partial: pieces.length * HEAR.piece < a.duration - 1, at: Date.now() });
+    keep({ by: P.quick.id, label: P.quick.label, done: true, pieces: pieces.length, partial: pieces.length * HEAR.step < a.duration - 1, at: Date.now() });
     return true;
   }
   const loudness = d => { let t = 0; for (let i = 0; i < d.length; i++) t += d[i] * d[i]; return 10 * Math.log10(t / Math.max(1, d.length) + 1e-12); };
