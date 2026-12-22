@@ -196,3 +196,88 @@ test('review fixes: ordinary speech isn’t a restart; curly apostrophes; traili
   l.text = 'That was the end then we moved on.'; l.w = [0, 30, 30, 60, 60, 90, 90, 120, 750, 800, 800, 850, 850, 900, 900, 950];
   assert.ok(M.cues(l, { main: 'Ruth' }).some(c => c.kind === 'pause'), 'mid-sentence it still counts');
 });
+
+/* ---------- what was heard beside a line (US.understand's record) ---------- */
+const CHAT = [
+  mk('w1', 0, 8, 'Ruth', 'We moved to the coast when I was seven.'),
+  mk('w2', 8.4, 14, 'Ruth', 'He put the whole cake in the oven, box and all.'),
+  mk('w3', 17, 24, 'Ruth', 'My mother passed away the next spring, and I cried for weeks.'),
+  mk('w4', 24.5, 30, 'Ruth', 'The shop was on the corner by the station.'),
+  mk('w5', 60, 66, 'Ruth', 'We sold bread and milk and newspapers.')
+];
+const heardIn = (sounds, lines = CHAT) => M.detect([{ key: 'k', lines }], { heardOf: () => sounds });
+const snd = (type, start, end, o) => Object.assign({ type, start, end, conf: 0.6, by: 'a listener' }, o);
+
+test('heard: with no record, or an empty one, moments are exactly as the words have them', () => {
+  const plain = M.detect([{ key: 'k', lines: RUTH }]);
+  for (const heardOf of [null, () => null, () => []]) assert.deepStrictEqual(M.detect([{ key: 'k', lines: RUTH }], { heardOf }), plain);
+  assert.deepStrictEqual(heardIn([snd('music', 8, 14), snd('silence', 8, 14), snd('noise', 0, 30), snd('constructor', 8, 14)]), heardIn(null), 'other sounds say nothing');
+});
+
+test('heard: a laugh goes to the one line it answers, and says it is from the sound; far away or unsure it counts for nothing', () => {
+  const only = byId(heardIn([snd('laughter', 14.3, 16)]));
+  const m = only.get('w2');
+  assert.deepStrictEqual([m.type, m.heardOnly, m.reasons], ['funny', true, ['Laughter heard just after – from the sound, not the words']]);
+  assert.ok(!only.has('w1') && !only.has('w4'), 'its neighbours aren’t touched');
+  assert.strictEqual(byId(heardIn([snd('laughter', 10, 11)])).get('w2').reasons[0], 'Laughter heard during this line – from the sound, not the words');
+  assert.ok(!byId(heardIn([snd('laughter', 40, 44)])).has('w5'), '16 seconds before a line isn’t beside it');
+  assert.ok(byId(heardIn([snd('laughter', 58, 59)])).get('w5').reasons[0].startsWith('Laughter heard just before'), 'one second before is');
+  assert.ok(!byId(heardIn([snd('laughter', 14.3, 16, { conf: 0.3 })])).has('w2'), 'not sure enough');
+  assert.ok(byId(heardIn([snd('laughter', 14.3, 16, { conf: 0.8 })])).get('w2').score > byId(heardIn([snd('laughter', 14.3, 16, { conf: 0.45 })])).get('w2').score, 'surer scores higher');
+});
+
+test('heard: the quick listener’s five-second pieces: the line with most of it, and “around” when it straddles an edge', () => {
+  const q = (a, b) => byId(heardIn([snd('laughter', a, b, { quick: true })]));
+  assert.deepStrictEqual([q(10, 15).get('w2').reasons[0], q(10, 15).size], ['Laughter heard around this line – from the sound, not the words', byId(heardIn(null)).size + 1]);
+  assert.ok(q(5, 10).get('w1') && !q(5, 10).get('w2'), 'three seconds of the first line, not 1.6 of the next');
+  assert.ok(/just after/.test(q(66, 70).get('w5').reasons[0]));
+});
+
+test('heard: crying backs up moving words without “from the sound”; applause is warm, funny only when the words are; built-in applause makes nothing alone', () => {
+  const before = byId(heardIn(null)).get('w3'), after = byId(heardIn([snd('crying', 18, 23)])).get('w3');
+  assert.ok(after.score > before.score && after.type === 'poignant' && !after.heardOnly);
+  assert.ok(after.reasons.includes('Crying heard during this line'), after.reasons.join());
+  const long = byId(heardIn([snd('crying', 17, 30)])); assert.ok(long.get('w4').heardOnly && /not the words/.test(long.get('w4').reasons[0]), 'crying through two lines is on both, said for the plain one');
+  assert.strictEqual(byId(heardIn([snd('applause', 30.2, 34)])).get('w4').type, 'poignant');
+  assert.ok(!byId(heardIn([snd('applause', 30.2, 34, { by: 'built-in' })])).has('w4'));
+  const f = M.detect([{ key: 'k', lines: [mk('x', 0, 5, 'Ruth', 'It was hilarious, honestly.')] }], { heardOf: () => [snd('cheering', 5, 7)] })[0];
+  assert.deepStrictEqual([f.type, f.reasons.includes('Cheering heard just after')], ['funny', true]);
+});
+
+test('heard and AI: a note among the cues, no extra line sent and no extra request; what the sound says stays beside the AI’s reason', async () => {
+  const lines = RUTH.concat(CHAT.map(l => Object.assign({}, l, { start: l.start + 100, end: l.end + 100 }))), sounds = [snd('laughter', 24, 26), snd('laughter', 114.3, 116), snd('crying', 118, 123)];
+  const without = M.detect([{ key: 'k', lines }]), withS = M.detect([{ key: 'k', lines }], { heardOf: () => sounds });
+  const by = new Map(lines.map(l => [l.id, l])), o = { lineOf: id => by.get(id), ctxOf: () => ({}) };
+  const a = M.requests(without, o), b = M.requests(withS, o);
+  assert.ok(withS.length > without.length, 'the sound made a moment');
+  assert.deepStrictEqual([b.length, b[0].part.map(m => m.lineId).sort()], [a.length, a[0].part.map(m => m.lineId).sort()], 'the same lines are sent');
+  const sent = x => [].concat(x[0].req.user).map(p => p.text || p.cache || (typeof p === 'string' ? p : JSON.stringify(p))).join('\n');
+  assert.ok(/laughter-heard-during/.test(sent(b)) && !/w2(\t|\\t)/.test(sent(b)), sent(b));
+  assert.ok(sent(b).length > sent(a).length && sent(b).length - sent(a).length < 80, 'only a short note more');
+  const keep = US.ai; let asked = 0;
+  US.ai = { available: () => true, label: () => 'AI', json: async () => { asked++; return { moments: [{ lineId: 'w3', type: 'poignant', reason: 'Loses her mother', score: 0.9 }] }; } };
+  try {
+    const got = byId(await M.classifyAI(withS, Object.assign({ job }, o)));
+    assert.strictEqual(asked, 1);
+    assert.ok(got.get('w3').reasons[0] === 'Loses her mother' && got.get('w3').reasons.includes('Crying heard during this line'), got.get('w3').reasons.join());
+    assert.strictEqual(got.get('w2').by, 'basic', 'the sound’s own moment is kept as it was');
+  } finally { US.ai = keep; }
+});
+
+test('heard in Story: an interview’s kept record is used, a new one is noticed, and the screen’s count of what has been listened to', async () => {
+  const keep = US.understand, recs = {}, U = { route: () => 'local', peek: p => recs[p] || null, plan: () => ({ route: 'local', quick: {} }) };
+  US.understand = U;
+  try {
+    S._useState({ transcripts: [{ key: 'k', name: 'Ruth', path: '/m/Ruth.mov', lines: CHAT }, { key: 'n', name: 'No clip', path: '', lines: [mk('z', 0, 4, 'Ruth', 'We lived by the park.')] }] });
+    assert.deepStrictEqual(S.heardState(), { of: 2, done: 0, off: false, canHear: true });
+    const ids = async () => (await S.findMoments(job)).moments.map(m => m.lineId);
+    assert.ok(!(await ids()).includes('w2'));
+    recs['/m/Ruth.mov'] = { at: 5, sounds: [snd('laughter', 14.3, 16)], quick: { done: true } };
+    assert.ok((await ids()).includes('w2'), 'listened to since: found without a restart');
+    assert.strictEqual(S.heardState().done, 1);
+    assert.ok(S.momentsPlan().found < (await ids()).length, 'the AI isn’t asked about it');
+    recs['/m/Ruth.mov'].quick = null; recs['/m/Ruth.mov'].listening = { done: true }; assert.strictEqual(S.heardState().done, 0, 'the built-in listener can’t tell laughter: not counted');
+    U.route = () => 'off'; U.plan = () => ({ route: 'off' });
+    assert.ok(!(await ids()).includes('w2') && S.heardState().off, 'switched off: not used');
+  } finally { US.understand = keep; S._useState({}); }
+});

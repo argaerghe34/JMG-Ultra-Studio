@@ -17,7 +17,7 @@ const encodersBefore = encoders();
 for (let i = 0; i < 100 && US.jobs.current; i++) await T.sleep(200);
 // the background queue may have been at work since the panel opened: hold it (after the request in hand), and say what it had kept
 const release = await U.pause();
-const before = U.kept().filter(r => clips.some(c => c.path === r.path));
+const before = U.kept().filter(r => r.kept !== false && clips.some(c => c.path === r.path));   // known clips with nothing kept are listed too
 
 // what is put back at the end: each clip's record (cache, the project's Footage.json copy and index), and the project's choice
 const store = US.projectStore(US.ctx.project.path || US.ctx.project.name);

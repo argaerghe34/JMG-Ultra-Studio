@@ -170,3 +170,102 @@ Unit tests and the browser preview only (22 Dec 2026), apart from the user playi
 - **Games:** no key may reach Premiere while a game is on (C, V, Delete, Space, arrows, Return), and all of them must
   work again in Premiere after Back to work (`registerKeyEventsInterest`, Mac key codes; Windows has its own list, untried).
 - **Windows and Resolve:** the top bar's two menus open and read well; the games draw.
+
+## Local model helper fixes and the one model catalogue (branches claude/local-helper-fixes and claude/local-model-catalogue) – no version yet
+Passed on the Mac in Premiere 27.0.1, 22 Dec 2026 (catalogue branch, which holds both): `58-understand`, `61-delivery`,
+`10c-selects-fast-look`. In the panel by script: LFM3-VL 2B and the helper downloaded into an empty folder (19 s), four
+clips looked at (a real V-Log one described rightly), three asks to two models at once (one helper at a time, “Waiting
+for … to finish”), an answer that took 200 s (not cut off; the helper stopped by itself about 3 minutes later), and
+Premiere quit and killed in the middle of an answer: the panel's process goes about 7 s after Premiere and the helper
+with it. Unit tests also pass on Node 17.7.1 (three quickstart ones fail there on main too). The same three
+tests pass in Resolve Studio 21.2 (22 Dec 2026). Quitting Resolve in the middle of an answer first left the helper
+running; a small watcher now stops it (gone 2 s after, checked in Resolve again). Still to run:
+- **By hand, either editor:** Settings › Vision & listening models: Download LFM3-VL (the licence question first), the
+  row for a retired model, and Look again after choosing another vision model.
+- **Windows:** the same by hand with Task Manager (the watcher is a hidden PowerShell there: no window may show, and
+  `llama-server.exe` must go when the editor is quit in the middle of an answer); Download a model from nothing (the helper is now unpacked in
+  `helper-<version>.new\out` and tried with `--version` before it is used).
+
+## Not in a version yet – finding shots by meaning (js/core/find.js)
+Tested on the Mac on 22 Dec 2026 with the real model and helper b12359 outside the editors, and with unit and jsdom tests.
+Still to do, in the test project, with EmbeddingGemma 2 downloaded and chosen (Settings › Vision & listening models › Finding shots):
+- Premiere and Resolve, Mac: leave the panel quiet until the status line stops saying “works for … of … clips”; then in Ask
+  “find moments that look like a face” and the Selects search box: word matches at once, “Looks like it” rows under them;
+  something that isn’t there: “Nothing close”. Playback stays smooth while it works.
+- Windows: the same; note the seconds per still (`US.settings.get('understand.findSpeed')`) and that it isn’t refused with “doesn’t work properly on this computer”.
+- Hours of real footage: how often it shows something that isn’t like the words (the limits in find.js come from 40 photos).
+
+## Quick checks and finding shots by meaning (branch claude/local-new-models, 22 Dec 2026) – no version yet
+Passed on the Mac outside the editors with the real models (LFM3-VL, d1-Omni, EmbeddingGemma 2 on helper b12359): six
+test clips in 54 s with each model started once; “Hebrew plaque”, “a man being interviewed” and a Hebrew search found
+the right moment; a horse and an aeroplane found nothing.
+Passed in Premiere 27.0.1 and Resolve Studio 21.2, 22 Dec 2026: `71-local-models` (new: everything at once), `58-understand`,
+`10c-selects-fast-look`, `61-delivery`, and quitting in the middle of an answer. Still to run:
+- **By hand:** Settings › Vision & listening models: the five pickers; type “a red bus” in Selects' search and in Ask.
+- **Real footage:** a real interview and a real wedding or event, for laughter, applause and false finds.
+- **Windows:** all of it.
+
+## Who is speaking: Nemotron 3 Diarization (branch claude/local-speakers, 22 Dec 2026) – no version yet
+Tested on the Mac outside the editors with the real program (NeMo-Speech.cpp 0.3.1, unpacked and tried by the panel's own
+code) and model, through Story's own “Tell the voices apart”, on made conversations with known turns (`say` voices,
+actors' clips, Hebrew with Carmit). Not yet run in an editor, on Windows or on an Intel Mac, and not on a real interview
+(the clips in `dev/test-media` have speech-like noise, no people: it rightly heard nobody). Then `74-speakers` passed in Premiere (15 of 16 lines) and failed in Resolve Studio 21.2 (8 of 16): made voices with
+digital silence between them, which the model hears differently when the sound starts a moment later. A soft hiss is now
+laid under what it hears; both ways of reading the sound give 16 of 16 outside the editors. To run again in both.
+Still to run:
+- **Premiere and Resolve, Mac:** `node dev/e2e/run.js 74-speakers` (and `--resolve 74-speakers`), with the model
+  downloaded or copies in `dev.modelsFrom`. Then `50-voices-names-proof` with Built-in chosen, to see that today's way is as it was.
+- **By hand:** Settings › Vision & listening models: Download Nemotron 3 Diarization (107 MB and its program), the “Who is
+  speaking” picker, Story › 1 Interviews › Tell the voices apart; name two, join two, Listen again (both kept), Put the
+  speakers back; Stop in the middle; Delete the model (its program goes too).
+- **Real recordings:** an interview with two similar voices (the model's weak spot: it can take them for one person), one
+  longer than an hour (heard in parts), and real Hebrew or Yiddish with two people. Check that the times still fit: 0.24 s
+  off each start and 0.09 s off each end were measured on made conversations.
+- **Windows:** the same by hand. The zip's inside (`nemo-speech-0.3.1-windows-x86_64-cpu/bin/nemo-speech.exe`) was read
+  from its makers' packaging script, not from the file. No window may show; try a user name with Hebrew letters in it.
+
+## This Mac's own hearing and face finding (js/core/mac-senses.js, branch claude/local-mac-senses) – no version yet
+Tested on 22 Dec 2026 on macOS 27.3 (Apple silicon) outside the editors, with the real sounds and photos
+(`dev/bench/mac-senses/README.md`), the panel's canvas in a headless Chromium, and unit tests with stand-ins. Still to run:
+- **Premiere and Resolve, Mac:** `node dev/e2e/run.js 73-mac-senses` and `--resolve 73-mac-senses`; then `10b-selects-stills`,
+  `10-selects` and `58-understand`. Note whether each editor's panel has its own FaceDetector (the test prints it): this
+  Mac's faces are only used where it doesn't.
+- **By hand:** Settings › Vision & listening models › What it's doing: the switch, on as it comes; off stops it. Playback
+  stays smooth while old clips are topped up in the background. No Dock icon or permission question appears.
+- **Other versions of macOS – none tried but 27.3:** 12 (the oldest it is offered on), 13, 14 (no picture quality before 15),
+  15, 26, and an Intel Mac. Expect the check to pass, or everything to work as before with one line in the log saying why.
+- **Real footage:** an interview and a wedding or event: false laughter, singing and cheering (no real recording tried).
+- **Windows:** `73-mac-senses` skips; no switch in Settings; Selects and listening as before.
+
+## Heard moments and shots from the project's own footage (branch claude/local-heard-moments, 22 Dec 2026) – no version yet
+Unit and jsdom tests pass. Matching was tried outside the editors with the real EmbeddingGemma 2, through the panel's own
+code, on 22 test clips and 40 photos together: of 38 made-up interview lines with a fitting photo 33 were offered one and
+5 nothing (3 of the 41 pictures offered didn't fit); of 60 lines with none, 1 wrongly got something (“standing on stage and
+the crowd was cheering”: test clips with the words STAGE and CROWD on them). Nothing has run in an editor yet:
+- **Premiere and Resolve, Mac, then Windows:** `node dev/e2e/run.js 72-heard-own-shots` (and `--resolve`), then
+  `22f-story-moments`, `22h-story-promo` and `59-brollfinder` again.
+- **By hand:** B-roll finder: “From your own footage” above the web results, its three buttons on a row; Story › Build ›
+  Make it a promo › Look for shots: tick one, Make the promo: the shot is over its line.
+- **Real footage:** how often a line is wrongly offered a shot; laughter, applause and crying in a real interview (the
+  quick listener hears five seconds at a time, so a laugh can land on the line beside the right one).
+
+## Listen to delivery on this computer: measured notes and guesses instead of a score (branch claude/local-delivery-notes) – no version yet
+Unit tests pass on Node 26 and 17.7.1. Tried outside the editors with the real d1-Omni 2B on 22 Dec 2026, on computer voices,
+acted sentences and the made-up test interview: no wrong guess on 300 lines without a hesitation or a laugh. Still to run:
+- **Premiere and Resolve, Mac:** `node dev/e2e/run.js 61-delivery` and `65-best-lines` (and with `--resolve`). Expect: no
+  “/5” from a model on this computer; “quieter than usual”, “long pause” and the like in Pro View's Delivery column.
+- **By hand:** Story › 1 Interviews › Listen to delivery with no model at all, then with d1-Omni chosen under Quick checks;
+  Settings › Listening models for Story reads well at a narrow width; Pro View's filter hides the score choices without Gemini.
+- **By hand, with a Gemini key:** listen in the cloud, go back to This computer, reword a line: every other score stays, and
+  the card says whose they are. Tell the voices apart: the measured notes are made again by themselves.
+- **By hand:** a clip with In and Out whose sound has to be rendered: the notes sit on the right lines.
+- **Real footage:** a real interview with two named speakers – do the measured notes agree with the ear? – and real
+  hesitation and laughter within speech, for missed and wrong guesses.
+- **Windows:** all of it.
+
+## The capability branch as a whole (claude/local-capability, 22 Dec 2026) – what the notes above still asked of the Mac
+Run on the Mac with the real models, everything joined, and passed: **Premiere 27.0.1** 71-local-models,
+72-heard-own-shots, 73-mac-senses, 74-speakers, 61-delivery, 65-best-lines, 10c-selects-fast-look; **Resolve Studio
+21.2** the same without 65-best-lines. Before the last speaker fix, 58-understand passed in both. So where a note above
+asks for one of these in Premiere or Resolve on the Mac, it is done. Still to run: 65-best-lines and 50-voices-names-proof
+in Resolve, everything by hand, real interviews and events, Windows, Intel Macs, older macOS versions.

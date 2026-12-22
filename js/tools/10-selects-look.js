@@ -6,6 +6,9 @@
    about USABILITY and QUALITY as B-roll – sharp or soft, well or badly exposed, steady, well framed, something in the
    way, the camera still adjusting, anything happening – not to label what is in the shot.
 
+   - With a model chosen for Quick checks (d1-Omni) that one is used instead: it answers one set question about the
+     same frames – what is the main thing wrong? – and fromDecision() turns the answer into the same shape. It gives no
+     note in words, and never more than 4 out of 5: it finds faults, it doesn’t know a beautiful shot.
    - Only on this computer: never the cloud, whatever the project's footage choice is. A model is never downloaded
      from here – with none installed, the card says where to get one.
    - What it says is kept per media file (on this computer), by the stretch it looked at: changing a slider re-grades
@@ -55,6 +58,36 @@
     const list = (x, ok) => Array.from(new Set((Array.isArray(x) ? x : []).map(String).filter(v => ok.includes(v)))).slice(0, 4);
     return usable ? { usable, score, problems: list(r.problems, PROBLEMS), good: list(r.good, GOOD), note: clip(r.note, 120) } : null;
   }
+  /* A decision model (US.models.decide) picks one answer and says how sure it is of each. Limits set on 22 Dec 2026 with
+     a small public set – 40 good photos, 14 of them also blurred, a little soft, dark, blown out and smeared – so not on
+     real rushes: all 70 spoilt ones came out unusable; of the good ones 33 usable, 6 maybe, 1 unusable. “Something
+     in the way” was often wrong, so it never makes a select unusable. All the numbers are here. */
+  const QUICK = {
+    width: 384,       // as good as 512 and 640 in that test, and twice as quick
+    spoilt: 0.7,      // this sure of a fault that spoils a shot: unusable
+    fine: 0.4,        // this sure that nothing is wrong: usable; in between: maybe
+    clear: 0.1,       // a fault less likely than this is worth a good word
+    question: 'What is the main thing wrong with this footage?',
+    none: 'nothing: a clear, usable picture',
+    faults: {
+      blurred: { ask: 'blurred or out of focus', problem: 'blurry or out of focus', spoils: true },
+      dark: { ask: 'much too dark', problem: 'too dark', spoils: true },
+      bright: { ask: 'blown out, much too bright', problem: 'too bright', spoils: true },
+      shaky: { ask: 'smeared by camera movement', problem: 'shaky', spoils: true },
+      blocked: { ask: 'something in the way of the subject', problem: 'something in the way' }
+    }
+  };
+  const QUICK_Q = { type: 'choice', instructions: QUICK.question, criteria: Object.assign({ none: QUICK.none }, Object.fromEntries(Object.keys(QUICK.faults).map(k => [k, QUICK.faults[k].ask]))) };
+  /** Its answer in the shape a vision model gives (tidy() then checks it like any other). */
+  function fromDecision(answer) {
+    const p = (answer && answer.probabilities) || {}, F = QUICK.faults, none = +p.none;
+    if (!(none >= 0)) return {};
+    const top = Object.keys(F).sort((a, b) => (+p[b] || 0) - (+p[a] || 0))[0], sure = +p[top] || 0;
+    const soft = top === 'blurred' || top === 'shaky' ? (+p.blurred || 0) + (+p.shaky || 0) : sure;   // a smeared picture is a bit of both
+    const usable = F[top].spoils && soft >= QUICK.spoilt ? 'no' : none >= QUICK.fine ? 'yes' : 'maybe';
+    const low = (...ks) => ks.every(k => (+p[k] || 0) < QUICK.clear);
+    return { usable, score: { yes: 4, maybe: 3, no: 1 }[usable], problems: usable === 'yes' ? [] : [F[top].problem], good: usable !== 'yes' ? [] : [low('blurred', 'shaky') ? 'sharp' : '', low('dark', 'bright') ? 'well exposed' : ''].filter(Boolean), note: '' };
+  }
   /** The opinion kept for a stretch that covers most of a select ({start, end, …} looks of its clip), or null. */
   function lookFor(s, looks) {
     let best = null, most = 0;
@@ -99,13 +132,15 @@
   }
 
   /* =================== the model on this computer =================== */
-  /** Who would look: {kind: 'helper'|'own'|'none', id, label, model, own, perAsk} – never the cloud. */
+  /** Who would look – the model for quick checks when there is one, else the one for looking: {kind: 'decide'|'helper'|'own'|'none', id, label, model, own, perAsk} – never the cloud. */
   function local() {
     const M = US.models;
     if (!M || !M.jobs) return { kind: 'none', id: '', label: '', why: 'no-models' };
+    const quick = M.decider ? M.decider() : null;
+    if (quick) return { kind: 'decide', id: quick.id + '@' + quick.version, label: quick.name, model: quick, perAsk: 3 };
     const look = M.jobs().look || '', own = /^own:/.test(look) ? look.slice(4) : '';
     const pick = /^us:/.test(look) && M.runtime.installed() ? M.get(look.slice(3)) : null;
-    if (pick && M.installed(pick.id)) return { kind: 'helper', id: pick.id + '@' + pick.version, label: pick.name, model: pick, perAsk: Math.max(1, Math.min(3, pick.stillsPerAsk || 1)) };
+    if (pick && M.installed(pick.id)) return { kind: 'helper', id: pick.id + '@' + pick.version, label: pick.name, model: pick, perAsk: Math.max(1, Math.min(3, pick.framesPerCheck || pick.stillsPerAsk || 1)) };
     if (own) return { kind: 'own', id: 'own:' + own, label: `${own} (your own model)`, own, perAsk: 2 };
     return { kind: 'none', id: '', label: '', why: 'model' };
   }
@@ -117,11 +152,11 @@
   }
   /* routes (tests swap these) */
   const routes = {
-    grab: (item, times) => US.footage.grab(item, times, { width: 640 }),
+    grab: (item, times, P) => US.footage.grab(item, times, { width: P && P.kind === 'decide' ? QUICK.width : 640 }),
     async ask(P, req, { job } = {}) {
+      if (P.kind === 'decide') return fromDecision((await US.models.decide({ stills: req.user.filter(b => b.image).map(b => b.image), questions: { fault: QUICK_Q }, job, feature: req.feature, model: P.model.id })).answers.fault);
       if (P.kind === 'own') return US.ai.json(Object.assign({}, req, { use: { provider: 'local', model: P.own } }));
-      const url = await US.models.start(P.model.id, { job });
-      try { return await US.ai.localAt(Object.assign({}, req, { url, model: P.model.id })); } finally { US.models.touch(); }
+      return US.models.ask(P.model.id, req, { job });
     }
   };
 
@@ -185,7 +220,7 @@
       job.set({ who: 'computer', msg: `${P.label} is looking at ${s.clipName} · ${i + 1} of ${all.length}` });
       job.progress(i / all.length);
       if (!it || !it.path) { failed++; continue; }
-      const g = await routes.grab(it, stillTimes(s, P.perAsk));
+      const g = await routes.grab(it, stillTimes(s, P.perAsk), P);
       if (!g || !g.stills || !g.stills.length) { failed++; continue; }
       let ans = null;
       try { ans = tidy(await routes.ask(P, request(s, g.stills), { job })); }
@@ -226,8 +261,8 @@
     const howSeg = ui.segmented({ options: [{ value: 30, label: 'Best 30' }, { value: 100, label: 'Best 100' }, { value: 'all', label: `All ${n}` }], value: how, onChange: x => { setSetting('how', x); render(); } });
     const c = tally(r.selects.map(s => s.look).concat(r.rejected.map(s => s.look)));
     return h('div.card.sel-look', { dataset: { section: 'look' } },
-      h('div.card-title', 'Check usability with a vision model', h('span.right', 'on this computer')),
-      h('div.muted', 'A vision model running on this computer looks at two or three small frames of each select and judges it as B-roll: sharp or soft, exposure, shake, framing, something in the way, the camera still adjusting, anything happening. It doesn’t label what’s in the shot. Nothing leaves this computer.'),
+      h('div.card-title', P.kind === 'decide' ? 'Check usability with quick checks' : 'Check usability with a vision model', h('span.right', 'on this computer')),
+      h('div.muted', P.kind === 'decide' ? 'The model for quick checks looks at two or three small frames of each select and says what is wrong with it, if anything: blurred, too dark, too bright, smeared by movement, something in the way. It judges nothing else – not framing, and not whether anything happens. Nothing leaves this computer.' : 'A vision model running on this computer looks at two or three small frames of each select and judges it as B-roll: sharp or soft, exposure, shake, framing, something in the way, the camera still adjusting, anything happening. It doesn’t label what’s in the shot. Nothing leaves this computer.'),
       P.kind === 'none'
         ? h('div', ui.note('There’s no vision model on this computer yet. Download one in Settings › Vision & listening models (nothing downloads until you press Download there), or choose your own model in Ollama or LM Studio.', 'info'),
           h('div.row', ui.button('Vision & listening models', { small: true, onClick: () => US.tools.open('settings', { section: 'understand' }) })))
@@ -242,5 +277,5 @@
   }
 
   US.selectsLook = { VERSION, PROBLEMS, GOOD, local, check, adjustResult, opinion, pills, card, settings, setSetting, toCheck, looksOf, forget, routes,
-    _pure: { stillTimes, request, tidy, lookFor, adjust, tally, SCHEMA, SYSTEM } };
+    _pure: { QUICK, QUICK_Q, fromDecision, stillTimes, request, tidy, lookFor, adjust, tally, SCHEMA, SYSTEM } };
 })();

@@ -9,7 +9,7 @@ const assert = require('assert'), fs = require('fs'), os = require('os'), path =
 const { load, test, ROOT } = require('./harness');
 global.addEventListener = global.addEventListener || (() => {});
 global.ResizeObserver = global.ResizeObserver || function () { return { observe() {} }; };
-const US = load(['time', 'audio', 'dsp', 'vision', 'transcript', 'ai', 'understand-models', 'understand', 'delivery', 'ui', 'app',
+const US = load(['time', 'audio', 'dsp', 'vision', 'transcript', 'ai', 'understand-models', 'understand', 'delivery-notes', 'delivery', 'ui', 'app',
   'js/tools/22-story-board.js', 'js/tools/22-story-captions.js', 'js/tools/22-story-export.js', 'js/tools/22-story-timeline.js', 'js/tools/22-story-narrative.js', 'js/tools/22-story-moments.js', 'js/tools/22-story-ai.js',
   'js/tools/22-story-ask.js', 'js/tools/22-story-context.js', 'js/tools/22-story-glossary.js', 'js/tools/22-story-questions.js', 'js/tools/22-story-lines.js', 'js/tools/22-story.js', 'js/tools/22-story-delivery.js', 'js/tools/22-story-english.js']);
 const E = US.storyEnglish, P = E._pure, S = US.story, T = US.transcript, C = US.storyContext;

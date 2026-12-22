@@ -1,7 +1,8 @@
 // Story › Listen to delivery (US.delivery, US.storyDelivery, US.ai.media with purpose 'delivery'): off until switched
 // on and then nothing is sent; the cloud refused without this project's own yes and always for a project kept on this
 // computer; the sound in pieces that keep the transcript's lines and times; a model's answer tidied; records that carry
-// on where they stopped and are made again when the model, the languages or the transcript change; the note on each
+// on where they stopped and are made again when the model, the languages or the transcript change; no score from a model
+// on this computer anywhere (its words count, Gemini's score stays); the note on each
 // line Story sends to its AI (and none when off); the languages in the prompt; honest estimates; the background only on
 // this computer and only when calm; Overnight prep inside its limit; heard words offered to Names and terms, never
 // added by themselves; Pro View's column, sort and filter. Stand-in models throughout: no model, no network, no cost.
@@ -9,7 +10,7 @@ const assert = require('assert'), fs = require('fs'), os = require('os'), path =
 const { load, test, ROOT } = require('./harness');
 global.addEventListener = global.addEventListener || (() => {});
 global.ResizeObserver = global.ResizeObserver || function () { return { observe() {} }; };
-const US = load(['time', 'audio', 'dsp', 'vision', 'transcript', 'ai', 'understand-models', 'understand', 'delivery', 'ui', 'app',
+const US = load(['time', 'audio', 'dsp', 'vision', 'transcript', 'ai', 'understand-models', 'understand', 'delivery-notes', 'delivery', 'ui', 'app',
   'js/tools/14-footage.js', 'js/tools/01-overnight.js', 'js/tools/22-story-board.js', 'js/tools/22-story-export.js', 'js/tools/22-story-timeline.js', 'js/tools/22-story-narrative.js', 'js/tools/22-story-moments.js', 'js/tools/22-story-ai.js',
   'js/tools/22-story-ask.js', 'js/tools/22-story-context.js', 'js/tools/22-story-glossary.js', 'js/tools/22-story-questions.js', 'js/tools/22-story-lines.js', 'js/tools/22-story.js', 'js/tools/22-story-delivery.js']);
 const D = US.delivery, P = D._pure, S = US.story, T = US.transcript, C = US.storyContext, M = US.models;
@@ -62,6 +63,8 @@ function fakeRoutes({ listen = null, sound = null, hear = null, hearing = null }
   return { calls, restore() { Object.assign(D.routes, keep); } };
 }
 const LOCAL = (id = 'gemma-test@1', label = 'Test listener') => ({ on: true, where: 'local', kind: 'helper', id, label, langs: P.langsOf(null), chunkSec: 30, model: { id: 'gemma-test', name: label, version: '1' } });
+/** The same stand-in as the cloud: its scores count. (The key and the yes are checked elsewhere: here only the route is stood in for.) */
+const CLOUD = () => ({ on: true, where: 'cloud', kind: 'cloud', id: 'cloud:gemini-3.8-flash', label: 'Gemini 3.8 Flash', cloudModel: 'gemini-3.8-flash', langs: P.langsOf(null), chunkSec: 30 });
 /** A listening model on this computer, as if downloaded (the catalogue checks out; the files are a few bytes). */
 function tinyListener(id = 'tiny-listen', name = 'Tiny Listener') {
   const crypto = require('crypto');
@@ -71,14 +74,14 @@ function tinyListener(id = 'tiny-listen', name = 'Tiny Listener') {
     models: [{ id, name, use: ['vision', 'listening'], version: '1', licence: 'MIT', source: 'https://huggingface.co/x/y', memory: 'little', stillsPerAsk: 2, chunkSec: 30, assume: [1, 2], what: 'test', files: files.map(x => ({ role: x.role, name: x.name, url: x.url, bytes: x.bytes, sha256: x.sha256 })) },
       { id: 'looks-only', name: 'Looks Only', use: ['vision'], version: '1', licence: 'MIT', source: 'https://huggingface.co/x/z', memory: 'little', stillsPerAsk: 2, assume: [1, 2], what: 'test', files: files.map(x => ({ role: x.role, name: 'l-' + x.name, url: x.url + 'l', bytes: x.bytes, sha256: x.sha256 })) }] };
   US.settings.set('understand.modelsDir', fs.mkdtempSync(path.join(os.tmpdir(), 'us-models-')));
-  US.settings.set('understand.manifest', man);
+  US.settings.set('understand.catalogue', man);
   const m = M.get(id);
   fs.mkdirSync(M.modelDir(m), { recursive: true });
   for (const x of files) fs.writeFileSync(path.join(M.modelDir(m), x.name), x.body);
   const exe = path.join(M.runtime.info().dir, 'bin', 'llama-server'); fs.mkdirSync(path.dirname(exe), { recursive: true }); fs.writeFileSync(exe, '#!');
-  return { undo() { M.stop(); US.settings.set('understand.manifest', null); US.settings.set('understand.modelsDir', ''); } };
+  return { undo() { M.stop(); US.settings.set('understand.catalogue', null); US.settings.set('understand.modelsDir', ''); } };
 }
-const done = () => { US.settings.set('delivery.hearing', {}); US.ai.setDelivery(false); US.ai.setMedia(false); US.ai.setProjectOffline(false); US.secrets.set('geminiKey', ''); US.secrets.set('anthropicKey', ''); US.ctx = CTX0; D.reset(); };
+const done = () => { US.settings.set('delivery.hearing', {}); US.settings.set('delivery.quickHearing', {}); US.ai.setDelivery(false); US.ai.setMedia(false); US.ai.setProjectOffline(false); US.secrets.set('geminiKey', ''); US.secrets.set('anthropicKey', ''); US.ctx = CTX0; D.reset(); };
 
 test('off until switched on: nothing listens, nothing is sent, no line carries a note – whoever asks', async () => {
   project();
@@ -218,7 +221,8 @@ test('listening to an interview: a record per media file with every line’s del
     assert.ok(/^r4\t/m.test(R.calls.listen[1].user[0]) && !/^r1\t/m.test(R.calls.listen[1].user[0]));
     const rec = D.peek(ruth.path);
     assert.deepStrictEqual([rec.by, rec.label, rec.where, rec.langs, rec.total, rec.next], ['gemma-test@1', 'Test listener', 'local', 'hebrew,yiddish', 3, 3]);
-    assert.deepStrictEqual([rec.lines.r2.score, rec.lines.r2.start, rec.lines.r2.end, rec.lines.r2.heard[0].said], [5, 6, 11, HEB], 'times from the transcript');
+    assert.deepStrictEqual([rec.lines.r2.score, rec.lines.r2.notes, rec.lines.r2.start, rec.lines.r2.end, rec.lines.r2.heard[0].said], [null, [], 6, 11, HEB], 'the words and the transcript’s times are kept; the small model’s 5/5 isn’t');
+    assert.ok(rec.facts.lines.r2 && !rec.quick, 'measured too; no guesses without a model for quick checks');
     assert.deepStrictEqual(rec.missed.map(m => [m.after, m.at, m.tr]), [['r2', 11, 'nu']]);
     assert.strictEqual(rec.lines['made-up'], undefined);
     // done: nothing is asked again
@@ -245,7 +249,7 @@ test('listening to an interview: a record per media file with every line’s del
     assert.ok(k.length === 1 && /^ruth\.mp4\|\d+$/.test(k[0]) && kept.interviews[k[0]].lines.r2.heard[0].tr === 'b’ezrat Hashem' && !('path' in kept.interviews[k[0]]), 'keyed by file name and size, without this computer’s path');
     // on another computer (nothing in the cache): read from the travelling copy
     fs.unlinkSync(US.cache.file('delivery', P.keyOf(ruth.path))); D.reset();
-    assert.strictEqual(D.peek(ruth.path).lines.r2.score, 5);
+    assert.strictEqual(D.peek(ruth.path).lines.r2.heard[0].said, HEB);
     // forget() and unforget(), for the e2e test
     const saved = D.forget(ruth.path);
     assert.strictEqual(D.peek(ruth.path), null);
@@ -288,7 +292,7 @@ test('what Story sends to its AI: every row carries the line’s note, the AI is
     D.setOn(true);
     const before = { row: C.row(S.lineOf('r2')), ai: T.aiRow(S.lineOf('r2')), sys: C.requests(S.scopeTranscripts(), { task: () => 'Task' })[0].req.system };
     assert.ok(!/delivery/.test(before.row + before.ai) && before.sys === C.SYSTEM, 'switched on but not listened to yet: nothing is added');
-    for (const iv of D.interviews()) await D.analyse(iv, { job, plan: LOCAL() });
+    for (const iv of D.interviews()) await D.analyse(iv, { job, plan: CLOUD() });
     assert.strictEqual(D.active(), true);
     const note = `[delivery 5/5 – warm, laughing; says “${HEB}” (b’ezrat Hashem, Hebrew: with God’s help)]`;
     assert.strictEqual(D.note(S.lineOf('r2')), ' ' + note);
@@ -307,7 +311,7 @@ test('what Story sends to its AI: every row carries the line’s note, the AI is
     const nar = US.storyNarrative.aiRequest([{ id: 'r2', strength: 0.8 }, { id: 's1', strength: 0.2 }], { topic: 'the bakery', seconds: 30 }, { lineOf: id => S.lineOf(id) });
     assert.ok(nar.user[0].text.includes(note) && nar.user[1].endsWith(D.HINT), 'the narrative from a brief reads them too');
     // Ask your interviews: its task rides on the shared transcript
-    assert.ok(/best-delivered/.test(D.digestLine()) && /6 lines have a delivery score/.test(D.digestLine()) && /Test listener/.test(D.digestLine()), D.digestLine());
+    assert.ok(/best-delivered/.test(D.digestLine()) && /6 lines have a delivery score/.test(D.digestLine()) && /Gemini 3.8 Flash/.test(D.digestLine()), D.digestLine());
     // a line reworded since it was listened to is left alone
     S.lineOf('s1').text = 'We always managed.';
     assert.strictEqual(D.note('s1'), '');
@@ -351,8 +355,8 @@ test('Listen now and the background: on this computer it works in quiet slices; 
     release();
     // no listening model here: said plainly, with where to get one – and nothing is downloaded
     TL.undo();
-    assert.deepStrictEqual([D.plan().kind, D.plan().why, D.status().state, D.status().offers], ['none', 'model', 'needs-model', ['models']]);
-    await assert.rejects(() => D.runAll(job, {}), e => /no listening model on this computer yet/.test(e.title) && /Vision & listening models/.test(e.action));
+    assert.deepStrictEqual([D.plan().kind, D.plan().noWords, D.plan({ force: true }).kind, D.plan({ force: true }).why], ['measured', 'model', 'none', 'model'], 'measuring needs no model; translating by listening does');
+    assert.ok(D.status().offers.includes('models') && /Wrong words in the transcript aren’t looked for: that needs a listening model/.test(D.status().note), JSON.stringify(D.status()));
     // the cloud: chosen and agreed – and still nothing in the background
     US.secrets.set('geminiKey', 'g-test');
     D.setWhere('cloud'); US.ai.setDelivery(true);
@@ -394,8 +398,9 @@ test('a lot of listening isn’t started while the editor works: it is scheduled
     const st = D.status();
     assert.deepStrictEqual([st.state, st.offers], ['scheduled', ['overnight', 'now']]);
     assert.ok(/too much to do while you edit/.test(st.text) && /an assumption until it has run here/.test(st.note) && /Overnight prep/.test(st.note), JSON.stringify(st));
-    assert.strictEqual(await D.tick(), false);
-    assert.strictEqual(R.calls.listen.length, 0);
+    assert.strictEqual(await D.tick(), true, 'measuring takes seconds: done meanwhile');
+    assert.deepStrictEqual([R.calls.listen.length, R.calls.hear.length, !!D.peek(D.interviews()[0].path).facts, D.status().state], [0, 0, true, 'scheduled'], 'the model isn’t asked');
+    while (await D.tick()) { /* the other interview */ }
     US.settings.set('understand.heavyInBackground', true);
     assert.strictEqual(D.status().state, 'working', '“Let big jobs run in the background too” lets it');
     US.settings.set('understand.background', false);
@@ -422,9 +427,9 @@ test('honest estimates: this computer measured or said to be assumed; the cloud 
   try {
     const n = US.storyDelivery.numbers(), t = US.storyDelivery.estimateText(n);
     assert.ok(/^2 interviews, .* of speech, 7 lines$/.test(t.interviews), t.interviews);
-    assert.ok(/Needs a listening model downloaded once/.test(t.local) && /Cost: nothing/.test(t.local));
+    assert.ok(/needs no model/.test(t.local) && /downloaded once/.test(t.local) && /Cost: nothing/.test(t.local));
     assert.ok(/Gemini 3\.8 Flash/.test(t.cloud) && /Cost at Google’s paid rate/.test(t.cloud) && /prices read on 19 Nov 2026/.test(t.cloud) && /is an assumption/.test(t.cloud) && /free allowance/.test(t.cloud), t.cloud);
-    assert.ok(/weaker at Hebrew and Yiddish/.test(US.storyDelivery.HONEST) && /tested on real footage/.test(US.storyDelivery.HONEST));
+    assert.ok(/weaker at Hebrew and Yiddish/.test(US.storyDelivery.HONEST) && /No score is made on this computer/.test(US.storyDelivery.HONEST) && /tested on real footage/.test(US.storyDelivery.HONEST));
   } finally { done(); }
 });
 
@@ -442,7 +447,7 @@ test('words it heard are offered to Names and terms – never added by themselve
     assert.deepStrictEqual(pr.st.glossary, [{ right: 'b’ezrat Hashem', heard: ['bizarre a sham'], hide: false, lines: ['r2'] }]);
     assert.strictEqual(S.lineOf('r2').text, 'And I said b’ezrat Hashem we will manage.');
     assert.deepStrictEqual(US.storyDelivery.offers(), [], 'once in Names and terms it isn’t offered again');
-    assert.ok(D.forLine('r2') && D.forLine('r2').score === 5, 'the corrected line keeps what was heard');
+    assert.ok(D.forLine('r2') && D.forLine('r2').heard.length === 1, 'the corrected line keeps what was heard');
     // names kept out of AI are no hint for the listener
     pr.st.glossary.push({ right: 'Whitechapel', heard: [], hide: false }, { right: 'Gersch', heard: ['Gersh'], hide: true });
     const n0 = R.calls.listen.length;
@@ -474,7 +479,7 @@ test('where it shows: a Settings section, an Overnight prep step that is off unl
   assert.ok(!o.steps.includes('delivery'), 'not ticked until “Do it in Overnight prep”');
   const overnight = fs.readFileSync(path.join(ROOT, 'js', 'tools', '01-overnight.js'), 'utf8');
   assert.ok(/id: 'delivery', label: 'Listen to the delivery of the interviews'/.test(overnight) && /limitUsd/.test(overnight) && /confirmCloud\(\{ overnight: true/.test(overnight));
-  assert.ok(/'understand', 'delivery'[,\]]/.test(fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8')), 'index.html loads js/core/delivery.js');
+  assert.ok(/'understand', 'delivery-notes', 'delivery'[,\]]/.test(fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8')), 'index.html loads js/core/delivery.js');
   const tour = fs.readFileSync(path.join(ROOT, 'js', 'tools', '04-tour-steps.js'), 'utf8');
   assert.ok((tour.match(/target: 'text:Listen to delivery'/g) || []).length === 1 && /target: 'text:Listening models for Story'/.test(tour));
   assert.ok(US.actions.get('delivery.run') && US.actions.get('delivery.run').match('listen to the delivery of my interviews'));
@@ -489,7 +494,7 @@ test('in the panel (jsdom): the card in Story › 1 Interviews is off until swit
   let o; try { o = JSON.parse(last); } catch (e) { throw new Error('delivery-ui.js gave no result:\n' + (r.stdout || '').slice(-1500) + (r.stderr || '').slice(-1500)); }
   assert.deepStrictEqual(o.errors, []);
   assert.deepStrictEqual(o.card, { there: true, title: 'Listen to delivery', toggle: false, where: false, buttons: [] }, 'off: only the switch');
-  assert.deepStrictEqual(o.on, { toggle: true, where: ['This computer', 'Cloud'], state: 'needs-model', offers: ['Open the models'], honest: true, langs: true });
+  assert.deepStrictEqual(o.on, { toggle: true, where: ['This computer', 'Cloud'], state: 'working', offers: ['Listen now', 'Open the models'], honest: true, langs: true });
   assert.ok(o.confirm && /Let Gemini 3\.8 Flash listen to the interviews/.test(o.confirm.title) && o.confirm.says && o.confirm.separate, JSON.stringify(o.confirm));
   assert.deepStrictEqual(o.confirm.buttons.length, 2);
   assert.deepStrictEqual(o.afterNo, { where: 'local', deliveryOn: false, mediaOn: false });
@@ -500,7 +505,7 @@ test('in the panel (jsdom): the card in Story › 1 Interviews is off until swit
   assert.deepStrictEqual(o.settings.cloudModels, 3);
   assert.ok(o.settings.claude && o.settings.honest && o.settings.estimate && o.settings.noDownload, JSON.stringify(o.settings));
   assert.deepStrictEqual(o.offline, { cloudRefused: true, where: 'local', deliveryOn: false });
-  assert.deepStrictEqual(o.lines, { pill: '♪ 5/5', heard: true, pillOff: false }, 'a listened-to line shows its pill and corrected words in Story’s lists – and neither when switched off');
+  assert.deepStrictEqual(o.lines, { pill: '♪ long pause', heard: true, pillOff: false }, 'a line listened to here shows what was measured – never the model’s 5/5 – and its corrected words; neither when switched off');
 });
 
 /* ---------- 1.3.42: does the model really listen? (Gemma 4 E2B scored a clip with no speech “5/5 clear, warm” from the transcript) ---------- */
@@ -548,7 +553,9 @@ test('a model on this computer listens first, without the transcript: a piece wh
   try {
     const piece2 = { start: 0, end: 12, lines: [piece.lines[0], { id: 'r2', start: 6, end: 11, speaker: 'Ruth', text: 'And beside bizarre sham villa manager.' }] };
     const t = await D.listenPiece(Pl, iv, piece2, TALK().subarray(0, sr * 12), sr, {});
-    assert.deepStrictEqual([t.lines.r1.score, t.lines.r1.unheard], [4, undefined]);
+    assert.deepStrictEqual([t.lines.r1.score, t.lines.r1.notes, t.lines.r1.unheard], [null, [], undefined], 'heard – and its score left out');
+    const raw = await D.listenPiece(Pl, iv, piece2, TALK().subarray(0, sr * 12), sr, { raw: true });
+    assert.strictEqual(raw.lines.r1.score, 4, 'only the hearing check sees what it would have scored');
     assert.deepStrictEqual([t.lines.r2.score, t.lines.r2.notes, t.lines.r2.unheard, t.lines.r2.heard.map(h => h.said)], [null, [], 'words', [HEB]], 'no score for words that weren’t heard; the correction that WAS heard is kept, the invented one dropped');
     assert.deepStrictEqual(t.missed, [], '“missed” speech the model never wrote down is dropped too');
     assert.ok(/What you wrote down a moment ago when you listened to this piece without the transcript: “We opened the bakery/.test(R.calls.listen[0].user[0]));
@@ -591,24 +598,25 @@ test('the hearing check: a model that scores a silent clip from the transcript f
   try {
     D.setOn(true);
     assert.deepStrictEqual([D.plan().kind, D.hearing()], ['helper', {}], 'not checked yet');
-    await assert.rejects(() => D.runAll(job, {}), e => /doesn’t seem to listen – it judged a silent clip from the transcript/.test(e.title) && /another listening model/.test(e.action) && /Cloud/.test(e.action));
+    const run = await D.runAll(job, {});
+    assert.ok(/2 interviews measured on this computer \(no model\)/.test(run.summary) && /Tiny Listener isn’t used: it judged a silent clip from the transcript/.test(run.summary), run.summary);
     const h = D.hearing()['tiny-listen@1'];
     assert.ok(h && h.ok === false && /a silent clip: 5\/5 clear, warm/.test(h.detail), JSON.stringify(h));
     assert.strictEqual(R.calls.hear.length, 2, 'two short pieces: near-silence and a tone');
     assert.ok(R.calls.hear.every(q => q.user[1].media.seconds === 8) && R.calls.listen.every(q => /^h1\t/m.test(q.user[0])), 'only the made-up lines were ever sent – no interview was listened to');
     const kept = D.peek(D.interviews()[0].path);
-    assert.ok(!kept || !kept.done, 'nothing is kept as listened to');
-    assert.deepStrictEqual([D.plan().kind, D.plan().why, D.status().state, D.status().offers], ['none', 'deaf', 'deaf', ['settings', 'recheck']]);
-    assert.ok(/doesn’t seem to listen/.test(D.status().text) && /Tiny Listener gave a delivery score to made-up lines over a silent clip/.test(D.status().note) && /none are kept, shown or sent/.test(D.status().note), JSON.stringify(D.status()));
-    assert.strictEqual(await D.tick(), false, 'and the background doesn’t try');
+    assert.ok(kept.facts && !kept.done && !Object.keys(kept.lines).length, 'measured; nothing is kept from the model');
+    assert.deepStrictEqual([D.plan().kind, D.plan().noWords, D.plan({ force: true }).why, D.status().state, D.status().offers], ['measured', 'deaf', 'deaf', 'up-to-date', ['settings', 'recheck']]);
+    assert.ok(/Tiny Listener isn’t used: it judged a silent clip/.test(D.status().note), JSON.stringify(D.status()));
+    assert.strictEqual(await D.tick(), false, 'nothing left to do');
     const n = R.calls.hear.length;
-    await assert.rejects(() => D.runAll(job, {}), e => /doesn’t seem to listen/.test(e.title));
+    await D.runAll(job, { force: true });
     assert.strictEqual(R.calls.hear.length, n, 'the check is kept per model and version: not run again');
-    // scores an earlier version made with this model are not shown or sent either
-    const iv = D.interviews()[0];
-    US.cache.set('delivery', P.keyOf(iv.path), { v: D.VERSION, by: 'tiny-listen@1', label: 'Tiny Listener', where: 'local', langs: 'hebrew,yiddish', sig: P.sigOf(iv.lines), next: 1, total: 1, done: true, lines: { r1: { t: P.lineSig(iv.lines[0]), start: 1, end: 5, score: 5, notes: ['clear'], heard: [] } }, missed: [] });
+    // words an earlier version heard with this model are not shown or sent either
+    const iv = D.interviews()[0], said = { said: HEB, tr: 'b’ezrat Hashem', lang: 'Hebrew', meaning: 'with God’s help', had: 'x', kind: 'word', conf: 'sure' };
+    US.cache.set('delivery', P.keyOf(iv.path), { v: D.VERSION, by: 'tiny-listen@1', label: 'Tiny Listener', where: 'local', langs: 'hebrew,yiddish', sig: P.sigOf(iv.lines), next: 1, total: 1, done: true, lines: { r1: { t: P.lineSig(iv.lines[0]), start: 1, end: 5, score: 5, notes: ['clear'], heard: [said] } }, missed: [] });
     D.reset();
-    assert.deepStrictEqual([D.active(), D.note('r1')], [false, '']);
+    assert.strictEqual(D.note('r1'), '');
     R.restore();
     // “Check again” (or another model): an honest one passes – on silence it hears nobody, so nothing is judged
     R = fakeRoutes({ hearing: 'real', hear: () => ({ speech: false, text: '' }) });
@@ -616,7 +624,7 @@ test('the hearing check: a model that scores a silent clip from the transcript f
     assert.deepStrictEqual([D.plan().kind, D.hearing()], ['helper', {}]);
     const ok = await D.ensureHearing(D.plan(), job);
     assert.deepStrictEqual([ok.ok, ok.detail, R.calls.hear.length, R.calls.listen.length, D.hearing()['tiny-listen@1'].ok], [true, '', 2, 0, true]);
-    assert.deepStrictEqual([D.active(), D.note('r1')], [true, ' [delivery 5/5 – clear]'], 'a model that passes has its records used');
+    assert.deepStrictEqual([D.active(), D.note('r1'), D.forLine('r1').score], [true, ` [says “${HEB}” (b’ezrat Hashem, Hebrew: with God’s help)]`, null], 'a model that passes has its words used – its old 5/5 stays out');
     // the cloud has no such check (it would cost money): it relies on “audible”, the notes and the silence gate
     assert.deepStrictEqual(await D.ensureHearing({ kind: 'cloud', id: 'cloud:x' }), { ok: true });
   } finally { US.understand.calm = keepCalm; R.restore(); TL.undo(); done(); }

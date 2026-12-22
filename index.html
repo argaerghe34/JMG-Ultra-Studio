@@ -20,7 +20,7 @@
   (function () {
     const fs = require('fs'), path = require('path');
     const dir = US.host.extensionDir();
-    const engines = ['time', 'audio', 'encoder', 'dsp', 'vision', 'transcript', 'ai', 'understand-models', 'understand', 'delivery', 'mcp'].filter(n => fs.existsSync(path.join(dir, 'js', 'core', n + '.js'))).map(n => 'js/core/' + n + '.js');
+    const engines = ['time', 'audio', 'encoder', 'dsp', 'mac-senses', 'vision', 'transcript', 'ai', 'ai-helper', 'understand-models', 'understand', 'delivery-notes', 'delivery', 'find', 'speakers', 'mcp'].filter(n => fs.existsSync(path.join(dir, 'js', 'core', n + '.js'))).map(n => 'js/core/' + n + '.js');
     // the paused tools (US.PAUSED_TOOLS) aren't loaded at start-up: a stand-in loads each when it is first opened
     const paused = (US.PAUSED_TOOLS || []).filter(id => US.PAUSED_FILES && US.PAUSED_FILES[id]);
     const skip = new Set(paused.map(id => US.PAUSED_FILES[id]));

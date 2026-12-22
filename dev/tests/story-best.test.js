@@ -7,7 +7,7 @@ const assert = require('assert');
 const { load, test } = require('./harness');
 global.addEventListener = global.addEventListener || (() => {});
 global.ResizeObserver = global.ResizeObserver || function () { return { observe() {} }; };
-const US = load(['time', 'audio', 'dsp', 'vision', 'transcript', 'ai', 'understand-models', 'understand', 'delivery', 'ui', 'app',
+const US = load(['time', 'audio', 'dsp', 'vision', 'transcript', 'ai', 'understand-models', 'understand', 'delivery-notes', 'delivery', 'ui', 'app',
   'js/tools/14-footage.js', 'js/tools/22-story-board.js', 'js/tools/22-story-captions.js', 'js/tools/22-story-export.js', 'js/tools/22-story-timeline.js', 'js/tools/22-story-narrative.js', 'js/tools/22-story-moments.js', 'js/tools/22-story-ai.js',
   'js/tools/22-story-ask.js', 'js/tools/22-story-context.js', 'js/tools/22-story-glossary.js', 'js/tools/22-story-questions.js', 'js/tools/22-story-lines.js', 'js/tools/22-story.js', 'js/tools/22-story-delivery.js', 'js/tools/22-story-english.js', 'js/tools/22-story-best.js']);
 const B = US.storyBest, P = B._pure, S = US.story, D = US.delivery;
@@ -49,7 +49,7 @@ test('each line scored on its own: a clear, heartfelt soundbite of a good length
 test('how it is said counts only when Listen to delivery is on and has heard the line – and Best lines says so; switched off here, nothing about delivery is used', async () => {
   stateWith();
   const keep = { settings: D.settings, plan: D.plan, forLine: D.forLine };
-  const heard = { b2: { score: 5, energy: 'lively', notes: ['warm, laughing'], in: true, out: true }, a1: { score: 2, energy: 'flat', notes: ['mumbled'], in: true, out: false } };
+  const heard = { b2: { score: 5, energy: 'lively', notes: ['warm, laughing'], in: true, out: true, who: { where: 'cloud', label: 'Gemini 3.8 Flash' } }, a1: { score: 2, energy: 'flat', notes: ['mumbled'], in: true, out: false, who: { where: 'cloud', label: 'Gemini 3.8 Flash' } } };
   try {
     // off: the words only
     let u = B.uses(S.scopeLines());
@@ -59,7 +59,7 @@ test('how it is said counts only when Listen to delivery is on and has heard the
     D.forLine = l => heard[l && l.id] || null;
     US.settings.set('story.bestDelivery', true);
     u = B.uses(S.scopeLines());
-    assert.deepStrictEqual([u.delivery.on, u.delivery.heard, u.delivery.of, u.delivery.label, u.use], [true, 2, 8, 'Gemma 4 E2B', true]);
+    assert.deepStrictEqual([u.delivery.on, u.delivery.heard, u.delivery.of, u.delivery.label, u.use], [true, 2, 8, 'Gemini 3.8 Flash', true]);
     const words = await (async () => { US.settings.set('story.bestDelivery', false); const r = await B.find(job, { count: 10 }); US.settings.set('story.bestDelivery', true); return r; })();
     const r = await B.find(job, { count: 10 });
     assert.deepStrictEqual([r.withDelivery, r.usedDelivery, words.withDelivery, words.usedDelivery], [true, 2, false, 0]);

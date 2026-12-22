@@ -545,13 +545,13 @@
         try { m = await ed.read(job, scope); } catch (e) { if (e instanceof US.UserError && e.code === 'NOTHING_FOUND') return explain(e).title; throw e; }
         const raw = await F.listClips(job, { binId: scope.binId }), byId = new Map(raw.map(x => [x.id, x]));
         const all = m.items.map(it => ({ it, item: byId.get(it.itemId) })).filter(r => r.item && F.describable([r.item]).length).map(r => ({ id: r.it.id, item: r.item, look: F.lookOf(r.item) }));
-        const have = all.filter(r => r.look), hits = F.find(all, a.query, { limit: Math.max(5, Math.min(120, +a.limit || 40)) });
+        const have = all.filter(r => r.look), S = await F.findSmart(all, a.query, { limit: Math.max(5, Math.min(120, +a.limit || 40)), job }), hits = S.rows;
         note(a.query ? `${US.plural(hits.length, 'clip')} for “${clip(a.query, 40)}”` : `${have.length} of ${US.plural(all.length, 'clip')} described`);
         const missing = all.length - have.length, L = F.looker();
         const tail = missing ? `\n${missing} of ${all.length} clips here have no description yet${L.where === 'cloud' ? ` (describing them would cost about ${US.ai.fmtUSD(F.costFor(missing, 2, L.provider === 'claude' ? L.model : null))} with ${L.label})` : L.where === 'local' ? ` (${L.label} can describe them on this computer, free)` : ''}: offer the panel tool footage.describe${a.bin ? ` with bin "${a.bin}"` : ''}.` : '';
-        if (!have.length) return `None of the ${all.length} clips ${a.bin ? `in “${scope.binName}”` : 'in the project'} has been described yet.${tail}`;
-        if (!hits.length) return `Nothing in the descriptions matches “${a.query}”. Try other words (what is seen, not what it means).${tail}`;
-        return `${hits.length} clips (id, name, shot, description, setting, people, text in picture, tags)${a.query ? ', best first' : ''}:\n` + hits.map(r => `${r.id}\t${F.rowOf(r.item, r.look)}`).join('\n') + tail;
+        if (!have.length && !hits.length) return `None of the ${all.length} clips ${a.bin ? `in “${scope.binName}”` : 'in the project'} has been described yet.${tail}`;
+        if (!hits.length) return `Nothing in the descriptions matches “${a.query}”. Try other words (what is seen, not what it means).${S.state === 'nothing' ? ' Nothing close in the pictures or sound themselves either.' : ''}${tail}`;
+        return `${hits.length} clips (id, name, shot, description, setting, people, text in picture, tags)${a.query ? ', best first' : ''}:\n` + hits.map(r => { const l = S.like.get(r); return `${r.id}\t${r.look ? F.rowOf(r.item, r.look) : clip(r.item.name, 220) + '\t(not described)'}${l ? `\t${l.kind === 'sounds' ? 'sounds' : 'looks'} like “${clip(a.query, 60)}” at ${F.fmtT(l.start)}–${F.fmtT(l.end)}` : ''}`; }).join('\n') + (S.like.size ? '\n“looks like” / “sounds like” compares the picture or sound itself with the words, not a description: a likeness, not a certainty – say so.' : '') + tail;
       });
       case 'look': {
         const F = US.footage; if (!F) return 'Looking at footage isn’t available here.';

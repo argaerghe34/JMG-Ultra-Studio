@@ -30,13 +30,13 @@ function tinyCatalogue(id = 'tiny', name = 'Tiny') {
   const man = { version: 5, runtime: { id: 'llama-server', version: 't1', builds: { [M.platformKey()]: { name: 'h.tar.gz', url: 'https://github.com/x/h.tar.gz', bytes: 3, sha256: 'a'.repeat(64), exe: 'bin/llama-server' } } },
     models: [{ id, name, use: ['vision', 'listening'], version: '1', licence: 'MIT', source: 'https://huggingface.co/x/y', memory: 'little', stillsPerAsk: 2, chunkSec: 30, assume: [1, 2], what: 'test', files: files.map(x => ({ role: x.role, name: x.name, url: x.url, bytes: x.bytes, sha256: x.sha256 })) }] };
   US.settings.set('understand.modelsDir', fs.mkdtempSync(path.join(os.tmpdir(), 'us-models-')));
-  US.settings.set('understand.manifest', man);
+  US.settings.set('understand.catalogue', man);
   const m = M.get(id);
   fs.mkdirSync(M.modelDir(m), { recursive: true });
   for (const x of files) fs.writeFileSync(path.join(M.modelDir(m), x.name), x.body);
   const exe = path.join(M.runtime.info().dir, 'bin', 'llama-server'); fs.mkdirSync(path.dirname(exe), { recursive: true }); fs.writeFileSync(exe, '#!');
   US.settings.set('understand.visionModel', id);
-  return { man, files, undo() { M.stop(); US.settings.set('understand.manifest', null); US.settings.set('understand.modelsDir', ''); US.settings.set('understand.visionModel', ''); US.settings.set('understand.listenModel', 'builtin'); } };
+  return { man, files, undo() { M.stop(); US.settings.set('understand.catalogue', null); US.settings.set('understand.modelsDir', ''); US.settings.set('understand.visionModel', ''); US.settings.set('understand.listenModel', 'builtin'); } };
 }
 
 test('when to look and listen: about a still every ten seconds (1–24 a clip); sound in pieces a model can take', () => {
@@ -77,18 +77,22 @@ test('the built-in listener: silence, wind and a burst of noise are found in mad
   assert.deepStrictEqual([wav.length, wav.readUInt32LE(24), wav.readInt16LE(46), wav.readInt16LE(48), wav.readInt16LE(50)], [52, 16000, 16384, -32767, 32767]);
 });
 
-test('the models’ list: every file is HTTPS from its makers with a size and checksum; models.json in the repository is the same list', () => {
+test('the models’ list: every file is HTTPS from its makers with a size and checksum; models-2.json in the repository is the same list; models.json, for older copies, stays as it was', () => {
   assert.ok(M.validManifest(M.BUILTIN));
-  for (const m of M.BUILTIN.models) { assert.ok(/^(Apache-2\.0|MIT)$/.test(m.licence), m.id + ' has a licence that allows this use'); assert.ok(m.files.find(f => f.role === 'model') && m.files.find(f => f.role === 'mmproj') && m.what && m.memory && m.source); }
+  for (const m of M.BUILTIN.models) { assert.ok(/^(Apache-2\.0|MIT|OpenMDW-1\.1)$/.test(m.licence) || (m.licenceNote && /US\$10 million/.test(m.licenceNote)), m.id + ' has a licence that allows this use, or says who may use it'); assert.ok(m.files.find(f => f.role === 'model') && (m.runtime || m.files.find(f => f.role === 'mmproj')) && m.what && m.memory && m.source); }
   assert.ok(M.BUILTIN.models.some(m => m.use.includes('vision')) && M.BUILTIN.models.some(m => m.use.includes('listening')));
   assert.deepStrictEqual(Object.keys(M.BUILTIN.runtime.builds).sort(), ['darwin-arm64', 'darwin-x64', 'win32-x64']);
-  assert.deepStrictEqual(JSON.parse(fs.readFileSync(path.join(ROOT, 'models.json'), 'utf8')), JSON.parse(JSON.stringify(M.BUILTIN)), 'models.json (what “Check for updates” reads) matches the list built in');
+  assert.deepStrictEqual(JSON.parse(fs.readFileSync(path.join(ROOT, 'models-2.json'), 'utf8')), JSON.parse(JSON.stringify(M.BUILTIN)), 'models-2.json (what “Check for updates” reads) matches the list built in');
+  // copies from before models-2.json read models.json and would show and start newer entries wrongly: it is never added to
+  const old = JSON.parse(fs.readFileSync(path.join(ROOT, 'models.json'), 'utf8'));
+  assert.deepStrictEqual([old.version, old.models.map(m => m.id), old.runtime.version], [1, ['smolvlm2-500m', 'smolvlm2-2.2b', 'gemma-4-e2b', 'gemma-4-e4b'], 'b12359']);
+  for (const o of old.models) assert.ok(M.get(o.id) && M.get(o.id).version === o.version, o.id + ' is still in the list: a model someone has is retired, never dropped');
   // a list that doesn't check out is never believed
   const bad = JSON.parse(JSON.stringify(M.BUILTIN)); bad.version = 9; bad.models[0].files[0].url = 'http://example.com/x.gguf';
   assert.strictEqual(M.validManifest(bad), false);
   const bad2 = JSON.parse(JSON.stringify(M.BUILTIN)); bad2.runtime.builds['darwin-arm64'].exe = '../../evil';
   assert.strictEqual(M.validManifest(bad2), false);
-  US.settings.set('understand.manifest', bad); assert.strictEqual(M.manifest(), M.BUILTIN, 'the built-in list is used instead'); US.settings.set('understand.manifest', null);
+  US.settings.set('understand.catalogue', bad); assert.strictEqual(M.manifest(), M.BUILTIN, 'the built-in list is used instead'); US.settings.set('understand.catalogue', null);
   assert.strictEqual(M.autoUpdate(), false, '“Update models automatically” is off until switched on');
   assert.strictEqual(M.BUILTIN.models.some(m => M.installed(m.id)), false, 'nothing is on the computer until Download is pressed');
 });
@@ -142,6 +146,227 @@ test('the helper starts hidden on this computer only, at its own address, and a 
   } finally { T.undo(); }
 });
 
+// a stand-in helper program: it answers /health; every one started is kept, with whether it is still going
+function fakeSpawn(started) {
+  return (exe, args) => {
+    const p = new EventEmitter(), srv = http.createServer((q, rs) => { rs.writeHead(200); rs.end('{}'); });
+    srv.listen(+args[args.indexOf('--port') + 1], '127.0.0.1');
+    const one = { exe, model: path.basename(args[args.indexOf('-m') + 1]), alive: true };
+    p.pid = 0; p.stderr = new EventEmitter(); p.kill = () => { if (!one.alive) return; one.alive = false; srv.close(); p.emit('exit'); };
+    started.push(one); return p;
+  };
+}
+// a second model beside the tiny one
+function addSecond(T) {
+  const man = JSON.parse(JSON.stringify(T.man)); man.models.push(Object.assign(JSON.parse(JSON.stringify(man.models[0])), { id: 'second', name: 'Second' }));
+  US.settings.set('understand.catalogue', man);
+  fs.mkdirSync(M.modelDir(M.get('second')), { recursive: true });
+  for (const x of T.files) fs.writeFileSync(path.join(M.modelDir(M.get('second')), x.name), x.body);
+}
+const soon = ms => new Promise(r => setTimeout(r, ms));
+
+test('one model at a time: an answer is never cut off by another model or the idle clock; two starts at once leave nothing running behind; Stop works while waiting', async () => {
+  const T = tinyCatalogue(), started = [], spawn = fakeSpawn(started), keepStart = M.start;
+  try {
+    addSecond(T);
+    M.start = (id, o) => keepStart(id, Object.assign({ spawn }, o));
+    // two at the same moment: one after the other, never two left
+    await Promise.all([M.start('tiny'), M.start('second')]);
+    assert.deepStrictEqual(started.map(x => x.alive), [false, true], 'the first was stopped, not forgotten');
+    assert.strictEqual(M.helper.model, 'second');
+    // a long answer from one while another is asked for: the second waits
+    const order = []; let finish;
+    const long = M.use('second', {}, async () => { order.push('second begins'); await new Promise(r => { finish = r; }); assert.ok(started[1].alive, 'still running at the end of its answer'); order.push('second ends'); });
+    await soon(30);
+    const other = M.use('tiny', {}, async () => { order.push('tiny'); });
+    // someone who gives up while waiting
+    let stop = false; const said = [];
+    const given = M.use('tiny', { job: { check() { if (stop) throw new US.UserError('CANCELLED'); }, busy: m => said.push(m) } }, async () => { order.push('never'); });
+    await soon(250);
+    assert.deepStrictEqual(order, ['second begins'], 'nobody pushed in');
+    // the idle clock running out in the middle of an answer changes nothing
+    const keepST = global.setTimeout; let idle = null;
+    global.setTimeout = (fn, ms) => { if (ms > 60000) { idle = fn; return { unref() {} }; } return keepST(fn, ms); };
+    try { M.touch(); M.helper.last = 0; idle(); } finally { global.setTimeout = keepST; }
+    assert.ok(started[1].alive, 'not stopped for being idle while it is answering');
+    stop = true; await assert.rejects(() => given, e => e.code === 'CANCELLED');
+    finish(); await long; await other;
+    assert.deepStrictEqual(order, ['second begins', 'second ends', 'tiny']);
+    assert.deepStrictEqual(started.map(x => x.alive), [false, false, true]);
+    // an answer that fails lets go too
+    await assert.rejects(() => M.use('tiny', {}, async () => { throw new Error('no'); }), /no/);
+    assert.strictEqual(M.helper.holds.size, 0);
+    // stopped while it is starting: nothing is left, and the next start works
+    const p = M.start('second'); await soon(0); M.stop(); await p.catch(() => {});
+    M.stop(); assert.ok(started.every(x => !x.alive), 'nothing left running');
+    await M.start('tiny'); assert.strictEqual(started.filter(x => x.alive).length, 1);
+  } finally { M.start = keepStart; T.undo(); }
+});
+
+test('an app update that wants a newer helper: the one here goes on working, the newer one is offered, and a computer can keep its own version', async () => {
+  const T = tinyCatalogue(), started = [], key = M.platformKey();
+  try {
+    const man = JSON.parse(JSON.stringify(T.man)); man.version = 7; man.runtime.version = 't2';
+    US.settings.set('understand.catalogue', man);   // as if the app had been updated: the new list is simply in use
+    assert.ok(M.runtime.installed() && M.runtime.info().version === 't1' && M.runtime.info().wanted === 't2', 'the older helper is used');
+    await M.start('tiny', { spawn: fakeSpawn(started) });
+    assert.ok(/helper-t1/.test(started[0].exe));
+    assert.deepStrictEqual(M.pendingUpdates().map(u => [u.id, u.from, u.to]), [['llama-server', 't1', 't2']], 'offered without a check');
+    man.runtime.builds[key].version = 't1'; US.settings.set('understand.catalogue', man);
+    assert.deepStrictEqual(M.pendingUpdates(), [], 'this kind of computer stays on t1');
+    delete man.runtime.builds[key].version; man.runtime.version = 't0'; US.settings.set('understand.catalogue', man);
+    assert.deepStrictEqual(M.pendingUpdates(), [], 'an older one is never an update');
+    for (const v of ['../x', 'a/b', '']) { const bad = JSON.parse(JSON.stringify(man)); bad.runtime.version = v; assert.ok(!M.validManifest(bad), 'a version is a folder name: ' + v); }
+  } finally { T.undo(); }
+});
+
+test('taking updates: nothing is lost when the download fails; the old helper goes only once the new one has run; one that won’t run here is thrown away', async () => {
+  if (process.platform === 'win32') return;   // the stand-in helper is a shell script
+  const T = tinyCatalogue(), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'us-helper-')), key = M.platformKey();
+  // a real little archive with a program in it, already “downloaded” (so nothing is fetched)
+  const pack = (v, script) => {
+    const d = path.join(dir, v, 'bin'); fs.mkdirSync(d, { recursive: true }); fs.writeFileSync(path.join(d, 'llama-server'), script, { mode: 0o755 });
+    const file = path.join(dir, v + '.tar.gz'); require('child_process').execFileSync('/usr/bin/tar', ['-czf', file, '-C', path.join(dir, v), 'bin']);
+    const body = fs.readFileSync(file); return { name: 'h.tar.gz', url: 'https://github.com/x/h.tar.gz', bytes: body.length, sha256: crypto.createHash('sha256').update(body).digest('hex'), exe: 'bin/llama-server', body };
+  };
+  const offer = (v, b) => { const next = JSON.parse(JSON.stringify(M.manifest())); next.version++; next.runtime.version = v; const { body, ...rest } = b; next.runtime.builds[key] = rest; US.settings.set('understand.cataloguePending', next); return next; };
+  const put = (v, b) => { const d = path.join(M.dir(), `helper-${v}.new`); fs.mkdirSync(d, { recursive: true }); fs.writeFileSync(path.join(d, b.name), b.body); };
+  try {
+    // no way to fetch it: everything stays as it was, and it is still offered
+    const good = pack('t2', '#!/bin/sh\nexit 0\n'), n2 = offer('t2', good), https = require('https'), keepGet = https.get;
+    https.get = () => { const r = new EventEmitter(); r.destroy = () => {}; setImmediate(() => { r.emit('error', new Error('offline')); r.emit('close'); }); return r; };
+    try { await assert.rejects(() => M.applyUpdates(null), e => /Couldn’t reach the download/.test(e.title)); } finally { https.get = keepGet; }
+    assert.ok(M.manifest().version === 5 && M.runtime.installed() && M.runtime.info().version === 't1');
+    assert.strictEqual(M.pendingUpdates().length, 1, 'still offered');
+    // it comes down: tried, used, and the old one goes
+    US.settings.set('understand.cataloguePending', n2); put('t2', good);
+    assert.ok(/1 update downloaded/.test((await M.applyUpdates(null)).summary));
+    assert.deepStrictEqual([M.manifest().version, M.runtime.info().version, fs.readdirSync(M.dir()).filter(x => /^helper-/.test(x))], [6, 't2', ['helper-t2']]);
+    // the next one doesn't run on this computer: thrown away, said, not offered again, the one here kept
+    const broken = pack('t3', '#!/bin/sh\nexit 1\n'); offer('t3', broken); put('t3', broken);
+    assert.ok(/doesn’t run on this computer/.test((await M.applyUpdates(null)).summary));
+    assert.deepStrictEqual([M.runtime.installed(), M.runtime.info().version, M.pendingUpdates().length, fs.readdirSync(M.dir()).filter(x => /^helper-/.test(x))], [true, 't2', 0, ['helper-t2']]);
+  } finally { US.settings.set('understand.helperSkip', ''); US.settings.set('understand.cataloguePending', null); T.undo(); }
+});
+
+test('a list that only adds models is taken as it is: they show up to download, and nothing is downloaded', async () => {
+  const T = tinyCatalogue();
+  try {
+    const next = JSON.parse(JSON.stringify(T.man)); next.version = 6; next.models.push(Object.assign(JSON.parse(JSON.stringify(next.models[0])), { id: 'brand-new', name: 'Brand new' }));
+    const r = await M.checkUpdates({ fetch: async () => JSON.stringify(next) });
+    assert.deepStrictEqual([r.checked, r.updates.length, M.pendingUpdates().length], [true, 0, 0]);
+    assert.ok(M.get('brand-new') && !M.installed('brand-new') && M.installed('tiny'));
+  } finally { US.settings.set('understand.cataloguePending', null); T.undo(); }
+});
+
+test('updates that were stopped part-way: what is here is taken, old versions go, a deleted model isn’t offered again, and a model dropped from the list stays', async () => {
+  const T = tinyCatalogue(), dirs = () => fs.readdirSync(M.dir()).filter(x => !/^helper/.test(x)).sort();
+  const fill = (id, v) => { const d = path.join(M.dir(), `${id}-v${v}`); fs.mkdirSync(d, { recursive: true }); for (const x of T.files) fs.writeFileSync(path.join(d, x.name), x.body); };
+  try {
+    addSecond(T);
+    const next = JSON.parse(JSON.stringify(M.manifest())); next.version = 6; next.models.forEach(m => { m.version = '2'; });
+    US.settings.set('understand.cataloguePending', next); fill('tiny', '2');   // the first came down, then Stop
+    assert.deepStrictEqual(M.pendingUpdates().map(u => u.id), ['second']);
+    fill('second', '2');   // the second too, but the list was never taken
+    assert.deepStrictEqual(M.pendingUpdates(), []);
+    await soon(50);
+    assert.deepStrictEqual([M.manifest().version, dirs()], [6, ['second-v2', 'tiny-v2']], 'in use, and the old ones have gone');
+    fill('tiny', '1'); M.remove('tiny');
+    assert.deepStrictEqual([dirs(), M.pendingUpdates()], [['second-v2'], []], 'every version deleted: nothing to offer');
+    // a list without a model that is here
+    const less = JSON.parse(JSON.stringify(next)); less.version = 7; less.models = less.models.filter(m => m.id !== 'second');
+    await M.checkUpdates({ fetch: async () => JSON.stringify(less) });
+    assert.ok(M.manifest().version === 7 && M.installed('second') && M.get('second').retired, 'still listed, so it works and can be deleted');
+  } finally { US.settings.set('understand.cataloguePending', null); T.undo(); }
+});
+
+test('a helper that is slow to go: the next model waits for it; one that won’t go is made to; and nothing starts once the panel is closing', async () => {
+  const T = tinyCatalogue(), log = []; let slow = 0;
+  const spawn = (exe, args) => {
+    const p = new EventEmitter(), srv = http.createServer((q, rs) => { rs.writeHead(200); rs.end('{}'); }); srv.listen(+args[args.indexOf('--port') + 1], '127.0.0.1');
+    let gone = false; const end = () => { if (!gone) { gone = true; srv.close(); log.push('gone'); p.emit('exit'); } };
+    p.pid = 0; p.stderr = new EventEmitter(); p.kill = sig => { log.push(sig || 'asked'); if (sig === 'SIGKILL') end(); else if (slow !== Infinity) setTimeout(end, slow); };
+    log.push('start'); return p;
+  };
+  const keepST = global.setTimeout;
+  try {
+    addSecond(T); slow = 300;
+    await M.start('tiny', { spawn }); M.stop();
+    await M.start('second', { spawn });
+    assert.deepStrictEqual(log, ['start', 'asked', 'gone', 'start'], 'never two at once, also after a Stop');
+    log.length = 0; slow = Infinity;
+    global.setTimeout = (fn, ms, ...a) => keepST(fn, ms === 5000 ? 100 : ms, ...a);
+    M.stop(); await M.start('tiny', { spawn });
+    assert.deepStrictEqual(log, ['asked', 'SIGKILL', 'gone', 'start']);
+    slow = 0;
+  } finally { global.setTimeout = keepST; T.undo(); }
+});
+
+test('one place asks Ultra Studio’s models: the entry’s own settings, JSON on one line, and how the helper is started for it', async () => {
+  const T = tinyCatalogue(), keepS = M.start, keepA = US.ai.localAt, seen = [];
+  try {
+    const man = JSON.parse(JSON.stringify(T.man)); Object.assign(man.models[0], { oneLine: true, ask: { temperature: 0.1 }, serve: { topK: 50, repeatPenalty: 1.1, ctx: 4096, ubatch: 2048 }, needs: 1 });
+    US.settings.set('understand.catalogue', man);
+    M.start = async () => 'http://127.0.0.1:1'; US.ai.localAt = async r => { seen.push(r); return {}; };
+    const req = { system: 'Log it.', user: 'x', schema: { type: 'object' } };
+    await M.ask('tiny', req); await M.ask('tiny', { system: 'Say it.', user: 'x', temperature: 0 });
+    assert.deepStrictEqual(seen.map(r => [r.model, r.temperature, /ONE line/.test(r.system), r.url]), [['tiny', 0.1, true, 'http://127.0.0.1:1'], ['tiny', 0, false, 'http://127.0.0.1:1']]);
+    assert.strictEqual(req.system, 'Log it.', 'the caller’s request isn’t changed');
+    const a = M.startArgs(M.get('tiny'), 5, 8), at = f => a[a.indexOf(f) + 1];
+    assert.deepStrictEqual([at('--host'), at('--port'), at('--threads'), at('--ctx-size'), at('--top-k'), at('--repeat-penalty'), at('--ubatch-size'), at('--batch-size'), at('--parallel'), at('--cache-ram')], ['127.0.0.1', '5', '4', '4096', '50', '1.1', '2048', '2048', '1', '0']);
+    // a model that needs a newer helper than the one here says so
+    man.models[0].needs = 99; US.settings.set('understand.catalogue', man); M.start = keepS;
+    assert.ok(M.tooOld(M.get('tiny')));
+    await assert.rejects(() => M.start('tiny'), e => /needs a newer helper/.test(e.title));
+    // an entry for something this version can't do isn't shown
+    man.models.push(Object.assign({}, man.models[0], { id: 'later', use: ['smelling'] })); US.settings.set('understand.catalogue', man);
+    assert.ok(M.validManifest(man) && !M.get('later') && M.get('tiny'));
+  } finally { M.start = keepS; US.ai.localAt = keepA; T.undo(); }
+});
+
+test('choosing another vision model doesn’t start the project again; “Look again” does those clips with the new one, and what was heard stays', async () => {
+  project('Relook film'); const T = tinyCatalogue(), R = fakeRoutes({}), item = { id: 'r1', path: tmp('R1.mp4'), name: 'R1.mp4', duration: 20 };
+  try {
+    await U.analyse(item); const first = U.peek(item.path);
+    assert.strictEqual(first.vision.by, 'tiny@1');
+    addSecond(T); US.settings.set('understand.visionModel', 'second');
+    U.queue.items = [item]; U.queue.listed = true; U.queue.project = US.ctx.project.path;
+    assert.deepStrictEqual([U.needs(U.peek(item.path)).vision, U.others().clips, U.others().by], [false, 1, 'Tiny']);
+    const n = R.calls.vision.length; await U.runAll(job, { heavy: false }); assert.strictEqual(R.calls.vision.length, n, 'nothing to do');
+    await U.runAll(job, { heavy: false, again: true });
+    const now = U.peek(item.path);
+    assert.ok(R.calls.vision.length > n && now.vision.by === 'second@1' && now.sounds.length === first.sounds.length && U.others().clips === 0);
+  } finally { R.restore(); T.undo(); }
+});
+
+test('a small model’s “nothing” isn’t an event', () => {
+  const say = (from, to, description) => ({ from, to, description, shot: 'wide', setting: '', people: '', tags: [] });
+  assert.deepStrictEqual(P.tidyVision({ shots: [say(0, 5, 'A wall of notes.'), say(5, 10, 'Same as above, a little closer'), say(10, 20, 'A plaque.')], events: [] }, [2, 7, 15], 20, 6).shots.map(x => [x.start, x.end, x.text]), [[0, 10, 'A wall of notes.'], [10, 18, 'A plaque.']], '“same as above”: the shot before goes on');
+  const ev = ['none', 'Reaction: none', 'no gesture visible', 'No visible reaction.', 'nothing', 'N/A', 'she nods', 'no one looks up'].map(what => ({ at: 1, kind: 'reaction', what }));
+  assert.deepStrictEqual(P.tidyVision({ shots: [], events: ev }, [1], 10, 10).events.map(e => e.text), ['she nods', 'no one looks up']);
+});
+
+test('a panel that is cut off: the helper is stopped all the same; and the watcher ends when the helper does', async () => {
+  const cp = require('child_process'), idle = () => cp.spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });
+  const gone = (p, ms) => new Promise(r => { if (p.exitCode !== null || p.signalCode) return r(true); const t = setTimeout(() => r(false), ms); p.on('exit', () => { clearTimeout(t); r(true); }); });
+  const panel = idle(), helper = idle(), w = M.watch(helper.pid, panel.pid);
+  try {
+    assert.ok(w && !(await gone(helper, 2500)), 'nothing happens while the panel is there');
+    panel.kill('SIGKILL');
+    assert.ok(await gone(helper, 9000), 'the panel went without a word: the helper is stopped');
+    const panel2 = idle(), helper2 = idle(), w2 = M.watch(helper2.pid, panel2.pid);
+    await soon(300); helper2.kill();
+    assert.ok(await gone(w2, 9000), 'no watcher left behind'); panel2.kill();
+    assert.strictEqual(M.watch(0), null);
+  } finally { for (const p of [panel, helper]) { try { p.kill('SIGKILL'); } catch (e) { /* gone */ } } }
+});
+
+test('Describe footage: with no Claude or Gemini key, Ultra Studio’s own model on this computer is found', () => {
+  const T = tinyCatalogue(), keep = US.settings.get('footage.with'), keepC = US.ai.choices;
+  try { US.settings.set('footage.with', 'cloud'); US.ai.choices = () => []; const L = US.footage.looker(); assert.deepStrictEqual([L.where, L.helper], ['local', 'tiny']); }
+  finally { US.ai.choices = keepC; US.settings.set('footage.with', keep); T.undo(); }
+});
+
 test('model updates: found from a short list, told – and only downloaded when asked', async () => {
   const T = tinyCatalogue();
   try {
@@ -157,7 +382,7 @@ test('model updates: found from a short list, told – and only downloaded when 
     assert.strictEqual(off.checked, false);
     const junk = await M.checkUpdates({ fetch: async () => '{"version":99,"models":[{"id":"x","files":[{"url":"http://evil"}]}]}' });
     assert.strictEqual(junk.checked, false, 'a list that doesn’t check out is ignored');
-  } finally { US.settings.set('understand.pending', null); T.undo(); }
+  } finally { US.settings.set('understand.cataloguePending', null); T.undo(); }
 });
 
 test('sound and stills for the cloud: refused until “Cloud” is chosen for the project, never for a project kept here; the record keeps sizes, not the sound', async () => {
@@ -210,7 +435,7 @@ test('a clip is looked at and listened to once: the record has shots, moments an
     const pl = U.plan();
     assert.deepStrictEqual([pl.route, pl.vision.kind, pl.listening.kind, pl.listenModel.kind], ['local', 'helper', 'builtin', 'helper']);
     const r = await U.analyse(item, { job });
-    assert.deepStrictEqual(r.did, { vision: true, listening: true, listenModel: true });
+    assert.deepStrictEqual(r.did, { vision: true, listening: true, listenModel: true, quick: false });
     assert.deepStrictEqual(R.calls.grab, [[4.67, 14], [23.33]], 'three stills, two to a request for this model');
     assert.ok(R.calls.vision[0].user.filter(b => b.image).every(b => b.image.w <= 512) && !JSON.stringify(R.calls.vision[0].user.filter(b => !b.image)).includes(path.dirname(item.path)), 'small stills, no file paths');
     assert.strictEqual(R.calls.listen[0].user[1].media.mime, 'audio/wav');
@@ -220,8 +445,8 @@ test('a clip is looked at and listened to once: the record has shots, moments an
     assert.ok(rec.vision.done && rec.listening.done && rec.listenModel.done);
     // once: nothing is asked again
     const again = await U.analyse(item, { job });
-    assert.deepStrictEqual([again.did, R.calls.vision.length], [{ vision: false, listening: false, listenModel: false }, 2]);
-    assert.deepStrictEqual(U.needs(rec), { vision: false, listening: false, listenModel: false });
+    assert.deepStrictEqual([again.did, R.calls.vision.length], [{ vision: false, listening: false, listenModel: false, quick: false }, 2]);
+    assert.deepStrictEqual(U.needs(rec), { vision: false, listening: false, listenModel: false, quick: false });
     // quoted for a moment with no speech
     const d = await U.describe({ path: item.path, start: 1, end: 6 });
     assert.ok(/market stall/.test(d.text) && /laughs and looks away/.test(d.text) && /Sound: laughter \(a woman laughs\)/.test(d.text), d.text);
@@ -387,7 +612,7 @@ test('Settings › Vision & listening models in jsdom: both routes with pros, co
   assert.deepStrictEqual([o.inSettings.ownCards, o.inSettings.cardTitles], [0, []], 'no cards inside Settings’ card (they would break Settings’ order)');
   assert.ok(o.prosCons.pros >= 6 && o.prosCons.cons >= 6, 'pros and cons for both');
   assert.deepStrictEqual(o.estimate, { footage: true, local: true, cloud: true, assumed: true }, 'the estimate is for this project, and says what is assumed');
-  assert.ok(o.downloads.length === 4 && o.downloads.every(t => /\d (MB|GB)/.test(t)) && o.deleteButtons === 0, 'nothing downloaded; each size is on its button: ' + o.downloads);
+  assert.ok(o.downloads.length === 6 && o.downloads.some(t => /107 MB \+ \d+ MB helper/.test(t)) && o.downloads.every(t => /\d (MB|GB)/.test(t)) && o.deleteButtons === 0, 'nothing downloaded; each size is on its button: ' + o.downloads);
   assert.ok(o.kept && o.autoUpdate && o.status && o.statusText);
   assert.ok(o.confirm && /see and hear/.test(o.confirm.title) && o.confirm.says && /Keep it on this computer/.test(o.confirm.buttons[0]) && /Yes – up to about/.test(o.confirm.buttons[1]), JSON.stringify(o.confirm));
   assert.deepStrictEqual(o.afterNo, { route: 'local', mediaOn: false }, 'cloud stays off on “no”');
@@ -550,7 +775,8 @@ test('Settings in jsdom with Qwen 3.5 in Ollama and Ultra Studio’s Gemma 4 E2B
   // one list, in one section: each model a single row (in 1.3.40 Qwen had a row and a dropdown entry in Footage, and another in Vision & listening models)
   assert.deepStrictEqual(o.rows.map(x => x.section), ['understand', 'understand', 'understand', 'understand']);
   assert.deepStrictEqual(o.rows.map(x => x.title), ['Gemma 4 E2Bfrom Ultra Studio', 'Qwen 3.5 (4B)from Ollamain use for reading and writing and looking', 'llama3.2:latestfrom Ollama', 'SmolVLM2 500M']);
-  assert.deepStrictEqual(o.jobs, ['Reading and writing', 'Looking at footage', 'Listening']);
+  assert.ok(o.mac.shown === o.mac.here && o.mac.on === o.mac.here, 'the switch for this Mac’s own hearing: on a Mac only, and on as it comes');
+  assert.deepStrictEqual(o.jobs, ['Reading and writing', 'Looking at footage', 'Listening', 'Quick checks', 'Finding shots', 'Who is speaking']);
   assert.deepStrictEqual(o.explains, { why: true, ways: true, two: true, app: true }, 'the three questions are answered on screen');
   assert.deepStrictEqual(o.buttons, { here: ['Delete', 'Remove', 'Remove'], more: ['Download (437 MB)'] }, 'nothing is lost: Ultra Studio’s can be deleted, Ollama’s removed, the rest downloaded');
   assert.deepStrictEqual(o.footage, { link: true, downloads: 0, permission: true, who: true });

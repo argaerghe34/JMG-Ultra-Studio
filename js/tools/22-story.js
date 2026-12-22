@@ -1365,31 +1365,40 @@
   /* ================= promo: a narrative with B-roll, captions and a vertical version ================= */
   /**
    * Build a narrative group, cover its jump cuts with B-roll from a bin, add captions, and make a 9:16 version.
-   * o: {broll: binId or '', captions: 'social' | 'subtitles' | '', vertical: bool} -> {seq, vertical, summary}
+   * o: {broll: binId or '', shots: [{lineId, hit}] the editor chose from the project's own footage, captions: 'social' | 'subtitles' | '', vertical: bool} -> {seq, vertical, summary}
    */
   async function makePromo(job, col, o = {}) {
-    const total = 1 + (o.broll ? 1 : 0) + (o.vertical ? 1 : 0) + (o.captions ? (o.vertical ? 2 : 1) : 0);
+    const picks = o.shots || [], total = 1 + (o.broll || picks.length ? 1 : 0) + (o.vertical ? 1 : 0) + (o.captions ? (o.vertical ? 2 : 1) : 0);
     let n = 0; const stage = () => { job.range(n / total, (n + 1) / total); n++; };
     const done = [];
     stage();
     let seq = (await buildNarrative(job, col, { alternates: false })).seq;   // a promo is the story only
     done.push(`“${seq.name}”`);
-    if (o.broll) {
+    if (o.broll || picks.length) {
       stage();
       // the B-roll engine is Story's own (22-story-broll.js); say so plainly if this copy hasn't got it
       if (!US.broll || typeof US.broll.cover !== 'function') throw new US.UserError('BAD_INPUT', { title: `“${seq.name}” is built, but the B-roll step isn’t in this copy of Ultra Studio.`, action: 'Make the promo again with B-roll set to none, or reinstall Ultra Studio.', detail: 'US.broll.cover (js/tools/22-story-broll.js) is missing' });
       // jump cuts (and cuts back to someone) first; a short promo of different people has few, so then every 6 s
       let r = null;
-      for (const mode of ['cuts', 'every']) {
-        try { r = await US.broll.cover(job, { seqId: seq.id, binId: o.broll, mode, every: 6 }); break; } catch (e) { if (US.errors.explain(e).code !== 'NOTHING_FOUND' || mode === 'every') { if (US.errors.explain(e).code !== 'NOTHING_FOUND') throw e; } }
+      const chosen = picks.length ? await placesFor(job, seq.id, picks) : [];
+      if (!o.broll && chosen.length) r = await US.broll.cover(job, { seqId: seq.id, chosen, onlyChosen: true });
+      else if (o.broll) for (const mode of ['cuts', 'every']) {
+        try { r = await US.broll.cover(job, { seqId: seq.id, binId: o.broll, mode, every: 6, chosen }); break; } catch (e) { if (US.errors.explain(e).code !== 'NOTHING_FOUND' || mode === 'every') { if (US.errors.explain(e).code !== 'NOTHING_FOUND') throw e; } }
       }
-      if (r) { seq = r.copy; done.push(`${US.plural(r.shots.length, 'B-roll cutaway')}`); } else done.push('no spots for B-roll (too short)');
+      if (r) { seq = r.copy; done.push(`${US.plural(r.shots.length, 'B-roll cutaway')}${chosen.length ? ` (${chosen.length} chosen by you)` : ''}`); } else done.push('no spots for B-roll (too short)');
+      if (chosen.length < picks.length) done.push(`${US.plural(picks.length - chosen.length, 'chosen shot')} left out (the line isn’t in the sequence)`);
     }
     const fin = await finishSocial(job, seq, { vertical: o.vertical, captions: o.captions, stage });
     done.push(...fin.done);
     job.range(0, 1);
     await US.host.call('openSequence', { seqId: (fin.vertical || seq).id }); await US.refreshContext();
     return { seq, vertical: fin.vertical, summary: `Promo: ${done.join(', ')}` };
+  }
+  /** Where the shots chosen for lines go in a built sequence: over their own line. -> US.broll.cover's `chosen` */
+  async function placesFor(job, seqId, picks) {
+    const at = new Map(); for (const e of (await timelineTranscript(job, { seqId })).result.entries) if (!at.has(e.lineId)) at.set(e.lineId, e);
+    const O = US.ownShots;
+    return picks.map(p => { const e = at.get(p.lineId), o = e && O.over(e.start, e.end); if (!o) return null; const c = O.piece(p.hit, o.len); return { clipId: p.hit.id, path: p.hit.path, name: p.hit.name, in: c.in, out: c.out, at: +o.at.toFixed(3) }; }).filter(Boolean);
   }
   /**
    * The social steps after a build: a vertical version (aspect 9:16, 4:5 or 1:1 – the host's own reframe, then fitted to
@@ -1761,14 +1770,26 @@
     for (const t of state.transcripts) t.lines.forEach((l, i) => m.set(l.id, { prev: t.lines[i - 1] || null, next: t.lines[i + 1] || null }));
     return id => m.get(id) || {};
   }
-  /** The candidates found from the words and timing (worked out again only when the transcripts or names change). */
+  /** What is kept about an interview's sound (US.understand), or null: not listened to, or seeing and hearing is off. */
+  function heardRecord(t) {
+    const U = US.understand;
+    if (!U || !U.peek || !t || !t.path) return null;
+    try { return U.route() === 'off' ? null : U.peek(t.path); } catch (e) { return null; }
+  }
+  /** Have the interviews in scope been listened to by something that hears laughter? -> {of, done, off, canHear} */
+  function heardState() {
+    const U = US.understand, P = U ? U.plan() : { route: 'off' }, keys = new Set(scopeTranscripts().map(t => t.key));
+    return Object.assign(MO().listened(state.transcripts.filter(t => keys.has(t.key)), heardRecord), { off: P.route === 'off', canHear: !!(P.mac || P.quick || P.listenModel) });
+  }
+  /** The candidates found from the words and timing (worked out again only when the transcripts or names change), and from what was heard. */
+  const lineShots = new Map();   // shots offered and chosen for a narrative's lines (shotsBox)
   let linesStamp = 0, candMemo = null, planMemo = null;
   /** Moments in the lines chosen to work on (found with each whole interview around them, for the timing cues). */
   function momentCandidates() {
-    const sc = scopeOf(), key = linesStamp + '|' + state.transcripts.length + '|' + JSON.stringify(state.speakers) + '|' + sc.kind + (sc.keys || []).join(',');
+    const sc = scopeOf(), key = linesStamp + '|' + state.transcripts.length + '|' + JSON.stringify(state.speakers) + '|' + sc.kind + (sc.keys || []).join(',') + '|' + state.transcripts.map(t => (heardRecord(t) || {}).at || 0).join();
     if (!candMemo || candMemo.key !== key) {
       const ids = sc.kind === 'all' ? null : new Set(scopeLines().map(l => l.id));
-      candMemo = { key, list: MO().detect(state.transcripts, { speakerName }).filter(m => !ids || ids.has(m.lineId)) };
+      candMemo = { key, list: MO().detect(state.transcripts, { speakerName, heardOf: t => (heardRecord(t) || {}).sounds || null }).filter(m => !ids || ids.has(m.lineId)) };
     }
     return candMemo.list;
   }
@@ -1777,7 +1798,7 @@
    * the best 240, Only the best the best 120. -> {found, checked, cap, every, calls, usd, free, name}
    */
   function momentsPlan({ opts = pickyFor(null) } = {}) {
-    const found = momentCandidates(), cap = MO().capFor(opts.s), ai = US.ai && US.ai.available();
+    const found = MO().sendable(momentCandidates()), cap = MO().capFor(opts.s), ai = US.ai && US.ai.available();
     const key = [candMemo.key, cap, ai ? US.ai.label() : 'none', ctxOn(), Math.floor(Date.now() / 60000)].join('|');
     if (planMemo && planMemo.key === key) return planMemo.plan;
     const plan = { found: found.length, checked: Math.min(found.length, cap), cap, every: cap === Infinity, calls: 0, usd: 0, free: false, name: ai ? US.ai.label() : '' };
@@ -3219,7 +3240,7 @@
             ui.field('Longest line', ui.segmented({ options: [[15, '15 s'], [30, '30 s'], [60, '1 min']].map(([x, l]) => ({ value: x, label: l })), value: o.maxLen, onChange: x => { setO('maxLen', x); upd(); } }))),
           ui.toggle({ label: 'Mix the speakers', hint: 'At most 3 lines from any one interview.', value: o.per === 3, onChange: x => setO('per', x ? 3 : 0) }),
           aiOn ? ui.toggle({ label: `Let ${US.ai.label()} choose`, hint: 'It reads the strongest candidates as text and picks what would stand on its own in a highlight video.', value: o.useAI, onChange: x => { setO('useAI', x); render(); } })
-            : noAINote('Best lines scores each line on its own: a clear, complete soundbite, how much feeling it carries, and – when it has been listened to – how it is said. With AI, it also judges which lines would work best in a highlight video.'),
+            : noAINote('Best lines scores each line on its own: a clear, complete soundbite, how much feeling it carries, and – when Gemini has listened to it – how it is said. With AI, it also judges which lines would work best in a highlight video.'),
           aiOn && o.useAI ? costEl : null,
           ui.actionButton(saved ? 'Find the best lines again' : 'Find the best lines', () => US.jobs.run({ title: 'Finding the best lines', tool: 'story' }, async job => {
             const r = await B.find(job, { useAI: !!(aiOn && o.useAI), count: o.count, maxLen: o.maxLen, per: o.per });
@@ -3230,20 +3251,33 @@
         if (!saved) return box;
         const rows = saved.list.filter(x => lineById.has(x.lineId)), p = picked();
         box.appendChild(h('div.story-moments-bar', h('div.row', h('span.field-hint.grow', saved.summary), selectAllToggle(rows.map(x => x.lineId)))));
+        if (B.oldScores(saved)) box.appendChild(ui.note('These were found when delivery scores made on this computer still counted. They don’t any more – find the best lines again.', 'info'));
         const lst = h('div.story-results.story-best');
         if (!rows.length) lst.appendChild(ui.empty({ icon: 'star', title: 'None of those lines is here any more', text: 'The transcripts have changed – find the best lines again.' }));
         rows.forEach((x, i) => {
           const l = lineById.get(x.lineId);
-          lst.appendChild(lineRow(l, { reasons: x.reasons, checked: p.has(l.id), onCheck: on => togglePick(l.id, on), tag: ui.pill(`#${i + 1}`, i < 3 ? '#3ecf8e' : 'var(--text-2)') }));
+          lst.appendChild(lineRow(l, { reasons: B.reasonsOf(saved, x), checked: p.has(l.id), onCheck: on => togglePick(l.id, on), tag: ui.pill(`#${i + 1}`, i < 3 ? '#3ecf8e' : 'var(--text-2)') }));
         });
         box.appendChild(lst);
         return box;
+      }
+      /** What was heard in the interviews: used, or what listening to them first would add. */
+      function heardLine() {
+        const H = heardState(), box = t => h('div.field-hint.story-moments-heard', t);
+        if (!H.of) return null;
+        if (H.done === H.of) return box(`${H.of === 1 ? 'This interview has' : `All ${H.of} interviews have`} been listened to: what was heard is used.`);
+        const some = H.done ? `${H.done} of ${H.of} interviews ${H.done === 1 ? 'has' : 'have'} been listened to. Listening to the rest` : `${H.of === 1 ? 'This interview hasn’t' : 'These interviews haven’t'} been listened to, so moments come from the words and timing alone. Listening first`;
+        const why = H.off ? 'Seeing and hearing is off for this project.' : !H.canHear ? 'It needs a model that hears more than words.' : 'It’s done in quiet moments, or in Overnight prep; then press Find moments again.';
+        return h('div.row.story-moments-heard', h('span.field-hint.grow', `${some} would add laughter, applause and crying heard beside a line. ${why}`),
+          H.off || !H.canHear ? ui.button('Open its settings', { small: true, kind: 'ghost', onClick: () => US.tools.open('settings', { section: 'understand' }) })
+            : US.understandUI && US.understandUI.addToOvernight ? ui.button('Do it in Overnight prep', { small: true, kind: 'ghost', onClick: () => US.understandUI.addToOvernight() }) : null);
       }
       function momentsView() {
         const aiOn = US.ai && US.ai.available(), M = MO(), saved = state.moments;
         const box = h('div', h('div.card', { dataset: { section: 'moments' } },
           h('div.card-title', 'Moments', saved ? h('span.right', saved.by === 'ai' ? `checked by ${aiOn ? US.ai.label() : 'AI'}` : 'basic – no AI') : null),
-          h('div.muted', 'Bloopers, funny bits, off-camera voices and poignant moments – found from what’s said and how it’s timed: restarts and retakes, “are we rolling?”, laughter, swearing, a second voice, the interviewer reacting, long pauses mid-thought and emotional words.'),
+          h('div.muted', 'Bloopers, funny bits, off-camera voices and poignant moments – found from what’s said and how it’s timed: restarts and retakes, “are we rolling?”, laughter, swearing, a second voice, the interviewer reacting, long pauses mid-thought and emotional words. Laughter, applause, cheering and crying heard beside a line count too, once the interviews have been listened to.'),
+          heardLine(),
           aiOn ? ui.toggle({ label: `Let ${US.ai.label()} check each moment`, hint: 'Sends the text of each moment with a line either side – nothing else.', value: momentsAI, onChange: x => { momentsAI = x; US.settings.set('story.momentsAI', x); render(); } })
             : noAINote('Moments are found from the words and timing alone. With AI each one is checked and described.'),
           aiOn && momentsAI ? momentsCostLine() : null,
@@ -4195,6 +4229,45 @@
           h('ol.story-alts', shown.map((a, i) => { const l = lineById.get(a.lineId); return h('li.story-alt' + (on && i < n ? '' : '.dim'), h('div.story-beat-main', a.why ? h('div.story-beat-purpose', a.why) : null, h('div.story-text', `“${l.text}”`), h('div.story-meta', `${whoSaid(l)} · ${(l.end - l.start).toFixed(1)} s`)), playButton(l)); }))
         ], { open: false });
       }
+      /* Shots from the project for what each line says (US.ownShots). Kept while the panel is open: narrative id ->
+         Map line id -> {q: what is looked for, r: what was found, pick: the moment the editor ticked}. Nothing is ticked by itself. */
+      const linesOfStory = col => col.cards.filter(k => k.lineId && !k.hidden && lineById.has(k.lineId)).map(k => trimOf(k) ? Object.assign({}, lineById.get(k.lineId), trimOf(k)) : lineById.get(k.lineId));
+      const shotsOf = col => lineShots.get(col.id) || lineShots.set(col.id, new Map()).get(col.id);
+      const chosenShots = col => { const S = shotsOf(col); return linesOfStory(col).filter(l => (S.get(l.id) || {}).pick).map(l => ({ lineId: l.id, hit: S.get(l.id).pick })); };
+      function shotsBox(col) {
+        const O = US.ownShots; if (!O || !O.on()) return null;
+        const S = shotsOf(col), lines = linesOfStory(col), box = h('div', { dataset: { story: 'shots' } });
+        const interviews = state.transcripts.map(t => t.path).filter(Boolean), start = []; lines.reduce((t, l) => (start.push(t), t + l.end - l.start), 0);
+        const lookFor = async (l, job) => { const x = S.get(l.id) || {}; x.q = x.q == null ? O.question(l.text) : x.q; S.set(l.id, x); x.r = await O.look(x.q, { exclude: interviews, limit: 60, job }); };
+        // shots chosen for lines less than a minute away aren't offered again
+        const usedNear = i => lines.map((l, k) => (k !== i && Math.abs(start[k] - start[i]) < 60 && (S.get(l.id) || {}).pick) || null).filter(Boolean);
+        const draw = () => {
+          US.clear(box);
+          const n = chosenShots(col).length, any = lines.some(l => (S.get(l.id) || {}).r);
+          US.append(box, [h('div.row', h('span.field-hint.grow', `${any ? `${US.plural(n, 'shot')} chosen. ` : ''}Or choose shots from your own footage that show what a line says. They go over that line; the bin above covers the rest.`),
+            ui.button(any ? 'Look again' : 'Look for shots', { small: true, icon: 'search', onClick: () => US.jobs.run({ title: 'Looking for shots that match the lines', tool: 'story' }, async job => {
+              job.set({ who: 'computer', msg: 'Looking in your own footage' });
+              let found = 0, bad = 0;
+              for (let i = 0; i < lines.length && bad < 2; i++) {
+                job.check(); job.progress(i / lines.length, `Line ${i + 1} of ${lines.length}`); await lookFor(lines[i], job);
+                const r = S.get(lines[i].id).r; if (O.offer(r.hits).length) found++;
+                if (r.state === 'empty') break;   // no clip is ready: the other lines would say the same
+                if (r.state === 'late' || r.state === 'failed') bad++;   // the model doesn't answer: not a minute more for every line
+              }
+              draw(); return { summary: `Shots to choose from for ${found} of ${US.plural(lines.length, 'line')}` };
+            }) }))]);
+          if (any) lines.forEach((l, i) => {
+            const x = S.get(l.id); if (!x || !x.r) return;
+            const hits = O.offer(x.r.hits, { exclude: interviews, used: usedNear(i) }), shown = x.pick && !hits.some(y => y.path === x.pick.path && y.start === x.pick.start) ? [x.pick].concat(hits) : hits;
+            const state2 = x.r.state === 'found' && !hits.length ? Object.assign({}, x.r, { state: 'nothing' }) : x.r;
+            const again = async v => { x.q = String(v || '').trim(); await lookFor(l, null); draw(); };
+            box.appendChild(h('div.sel-like', { dataset: { line: l.id } }, h('div.story-text', '“', US.keep(l.text), '”'),
+              h('div.row', h('div.grow', ui.input({ value: x.q, placeholder: 'What the shot should show', onEnter: again }))),
+              shown.length ? h('div.list', shown.map(hit => O.row(hit, { pick: { on: !!x.pick && x.pick.path === hit.path && x.pick.start === hit.start, set: v => { x.pick = v ? hit : null; draw(); } } }))) : h('div.field-hint', O.sentence(state2))));
+          });
+        };
+        draw(); return box;
+      }
       /** "Make it a promo": the same build, then B-roll, captions and a vertical version. */
       function promoBox(col) {
         const P = Object.assign({ broll: '', captions: 'social', vertical: true }, US.settings.get('story.promo', {}));
@@ -4205,8 +4278,8 @@
         const vert = ui.toggle({ label: 'A vertical 9:16 version too', hint: 'Auto Reframe, at full size (1080×1920)', value: P.vertical, onChange: x => { P.vertical = x; save(); } });
         return ui.section('Make it a promo', [
           h('div.field-hint', 'Builds this narrative, then covers its jump cuts with your best B-roll, adds captions timed to the words, and makes a vertical version for Reels, TikTok and Shorts. Each step makes a new sequence; nothing is changed in place.'),
-          ui.field('B-roll from', bin), ui.field('Captions', caps), vert,
-          ui.actionButton('Make the promo', () => US.jobs.run({ title: 'Making a promo', tool: 'story' }, job => makePromo(job, col, Object.assign({}, P, { broll: bin.get(), captions: caps.get(), vertical: vert.get() }))), { icon: 'film' })
+          ui.field('B-roll from', bin), shotsBox(col), ui.field('Captions', caps), vert,
+          ui.actionButton('Make the promo', () => US.jobs.run({ title: 'Making a promo', tool: 'story' }, job => makePromo(job, col, Object.assign({}, P, { shots: chosenShots(col), broll: bin.get(), captions: caps.get(), vertical: vert.get() }))), { icon: 'film' })
         ], { open: false });
       }
       function coverageView(r) {
@@ -4589,7 +4662,7 @@
   });
   US.actions.register({
     id: 'story.moments', tool: 'story', title: 'Find moments: bloopers, funny, off camera, poignant', changes: false,
-    describe: 'Finds bloopers (restarts, stumbles, crew chatter, swearing), funny moments (laughter), off-camera voices (a second voice, the interviewer reacting) and poignant moments (emotional words, long pauses) in the interviews.',
+    describe: 'Finds bloopers (restarts, stumbles, crew chatter, swearing), funny moments (laughter, in the words or heard in the sound), off-camera voices (a second voice, the interviewer reacting) and poignant moments (emotional words, long pauses) in the interviews.',
     params: { type: { type: 'enum', options: ['all', 'funny', 'blooper', 'off-camera', 'poignant'], default: 'all', desc: 'Which kind to show' }, useAI: { type: 'boolean', default: false, desc: 'Let the AI check each moment (only the text around it is sent)' } },
     examples: ['find the bloopers', 'show me the funny moments', 'any off-camera voices?', 'find poignant moments'],
     match(t) {
@@ -4612,7 +4685,7 @@
   });
   US.actions.register({
     id: 'story.best', tool: 'story', title: 'Find the best lines for a highlight video', changes: false,
-    describe: 'Finds the most impactful, quotable lines in the interviews – for a simple highlight video of an event, no themes needed. Judged on the words, and on how each line is said only when Listen to delivery is on and has heard it (the result says which).',
+    describe: 'Finds the most impactful, quotable lines in the interviews – for a simple highlight video of an event, no themes needed. Judged on the words, and on how each line is said only when Gemini has listened to it (Listen to delivery, Cloud); the result says which.',
     params: { count: { type: 'number', default: 20, desc: 'How many lines' }, useAI: { type: 'boolean', default: false, desc: 'Let the AI choose from the strongest candidates (only the text is sent)' } },
     examples: ['find the best lines', 'the most impactful soundbites', 'best quotes for a highlight video', 'strongest lines from the event'],
     match(t) {
@@ -4809,7 +4882,7 @@
     selectionMap, highlightStringOut, removeHighlights, guessStringOut, narrativeAlternates: (...a) => narrativeAlternates(...a),
     narrativePool, makeNarrative, narrativeColumn, narrativeGroups, buildNarrative, makePromo, latestNarrative: id => latestNarrative(id), trimOf,
     readsFor, setReads, readsPlan, rankCandidates,
-    findMoments, momentsPlan, pickMoments, addMomentsToBoard, momentsTheme, buildMoments, themeGroups, BOARD, markMoments, removeMomentMarkers,
+    findMoments, momentsPlan, heardState: () => heardState(), pickMoments, addMomentsToBoard, momentsTheme, buildMoments, themeGroups, BOARD, markMoments, removeMomentMarkers,
     askInterviews, askCut, askLeaveOut, askSpans, askGroups, buildAsk, markAsk, removeAskMarkers, askThemes, askText, askCard: (...a) => askCard(...a), asks: () => (loadState(), state.asks || []),
     findAnswers, buildAnswers, answerSpans, scopeTranscripts: (...a) => scopeTranscripts(...a), contextInfo: () => contextInfo(), contextLine: () => contextLine(),
     /** for Pro View (22-story-lines.js): Find’s own search, placing and its options */

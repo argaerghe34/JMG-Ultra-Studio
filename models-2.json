@@ -1,0 +1,397 @@
+{
+  "version": 2,
+  "date": "2026-12-22",
+  "runtime": {
+    "id": "llama-server",
+    "name": "The helper that runs models (llama.cpp)",
+    "version": "b12359",
+    "licence": "MIT",
+    "source": "https://github.com/ggml-org/llama.cpp",
+    "builds": {
+      "darwin-arm64": {
+        "name": "llama-b12359-bin-macos-arm64.tar.gz",
+        "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12359/llama-b12359-bin-macos-arm64.tar.gz",
+        "bytes": 16907811,
+        "sha256": "82b00abc740160e1b9980e6cc79c117345fa34af058c80e6c0a69aa8ddccde75",
+        "exe": "llama-b12359/llama-server"
+      },
+      "darwin-x64": {
+        "name": "llama-b12359-bin-macos-x64.tar.gz",
+        "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12359/llama-b12359-bin-macos-x64.tar.gz",
+        "bytes": 12661621,
+        "sha256": "25320d529077ef5a3d16e7b5da26438f221d88c8c0930a32b0c79457f5eede56",
+        "exe": "llama-b12359/llama-server"
+      },
+      "win32-x64": {
+        "name": "llama-b12359-bin-win-cpu-x64.zip",
+        "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12359/llama-b12359-bin-win-cpu-x64.zip",
+        "bytes": 25097509,
+        "sha256": "837c1655e87df3b66989f4be33a792a1399c785bf259038dc75c900096683e69",
+        "exe": "llama-server.exe"
+      }
+    }
+  },
+  "runtimes": {
+    "nemo-speech": {
+      "id": "nemo-speech",
+      "name": "The program that tells speakers apart (NeMo-Speech.cpp)",
+      "short": "the program that tells speakers apart",
+      "version": "0.3.1",
+      "licence": "Apache-2.0",
+      "source": "https://github.com/NVIDIA/NeMo-Speech.cpp",
+      "builds": {
+        "darwin-arm64": {
+          "name": "nemo-speech-0.3.1-macos-aarch64-metal.tar.gz",
+          "url": "https://github.com/NVIDIA/NeMo-Speech.cpp/releases/download/v0.3.1/nemo-speech-0.3.1-macos-aarch64-metal.tar.gz",
+          "bytes": 7251038,
+          "sha256": "97f776f7dfb2c17c591105b1fab5125908ce7ac235d8d34fe0193e47595df326",
+          "exe": "nemo-speech-0.3.1-macos-aarch64-metal/bin/nemo-speech"
+        },
+        "darwin-x64": {
+          "name": "nemo-speech-0.3.1-macos-x86_64-cpu.tar.gz",
+          "url": "https://github.com/NVIDIA/NeMo-Speech.cpp/releases/download/v0.3.1/nemo-speech-0.3.1-macos-x86_64-cpu.tar.gz",
+          "bytes": 7754922,
+          "sha256": "4cbb90da580458391f768f4f3c4cb3650b0e5837972f06a84e231923577bbc1a",
+          "exe": "nemo-speech-0.3.1-macos-x86_64-cpu/bin/nemo-speech"
+        },
+        "win32-x64": {
+          "name": "nemo-speech-0.3.1-windows-x86_64-cpu.zip",
+          "url": "https://github.com/NVIDIA/NeMo-Speech.cpp/releases/download/v0.3.1/nemo-speech-0.3.1-windows-x86_64-cpu.zip",
+          "bytes": 8704456,
+          "sha256": "18b422adc6866fcc0778c6505a5ea0bd5d4e10e4916cde6b8687b63ac25ae3c8",
+          "exe": "nemo-speech-0.3.1-windows-x86_64-cpu/bin/nemo-speech.exe"
+        }
+      }
+    }
+  },
+  "models": [
+    {
+      "id": "lfm3-vl-2b",
+      "name": "LFM3-VL 2B",
+      "use": [
+        "vision"
+      ],
+      "version": "1",
+      "licence": "LFM Open License v1.0",
+      "source": "https://huggingface.co/LiquidAI/LFM3-VL-2B-GGUF",
+      "memory": "about 2.5 GB",
+      "needs": 11960,
+      "stillsPerAsk": 1,
+      "framesPerCheck": 3,
+      "assume": [
+        0.7,
+        6
+      ],
+      "best": [
+        "vision"
+      ],
+      "licenceNote": "Free to use, paid work included, for a person or an organisation with less than US$10 million of revenue a year. A larger one needs its own licence from Liquid AI.",
+      "ask": {
+        "temperature": 0.1
+      },
+      "serve": {
+        "topK": 50,
+        "repeatPenalty": 1.1
+      },
+      "what": "Quick and accurate: tells soft, dark and blown-out shots from good ones, and says what is in a picture. Looks only – it doesn’t listen.",
+      "files": [
+        {
+          "role": "model",
+          "name": "LFM3-VL-2B-QAD-Q4_0.gguf",
+          "url": "https://huggingface.co/LiquidAI/LFM3-VL-2B-GGUF/resolve/1add221a5ea6c047fcf1eaaf2d247939d7cf8849/LFM3-VL-2B-QAD-Q4_0.gguf",
+          "bytes": 1049615648,
+          "sha256": "621c455376cb96a20891697deb9975c6fb47dd5ea98ed3ad1f3b7e8f24f0b1e6"
+        },
+        {
+          "role": "mmproj",
+          "name": "mmproj-LFM3-VL-2B-Q8_0.gguf",
+          "url": "https://huggingface.co/LiquidAI/LFM3-VL-2B-GGUF/resolve/1add221a5ea6c047fcf1eaaf2d247939d7cf8849/mmproj-LFM3-VL-2B-Q8_0.gguf",
+          "bytes": 203031872,
+          "sha256": "c5c5b58d544a18da919172d2d0368090ea1a4a351b6feb7f8a326a264a5918ab"
+        }
+      ]
+    },
+    {
+      "id": "smolvlm2-500m",
+      "name": "SmolVLM2 500M",
+      "use": [
+        "vision"
+      ],
+      "version": "1",
+      "licence": "Apache-2.0",
+      "source": "https://huggingface.co/ggml-org/SmolVLM2-500M-Video-Instruct-GGUF",
+      "memory": "about 1 GB",
+      "stillsPerAsk": 1,
+      "retired": {
+        "since": "2026-12",
+        "use": "lfm3-vl-2b"
+      },
+      "assume": [
+        1,
+        6
+      ],
+      "what": "The smallest. Quick, plain descriptions – for a computer with little memory, or to try it out.",
+      "files": [
+        {
+          "role": "model",
+          "name": "SmolVLM2-500M-Video-Instruct-Q8_0.gguf",
+          "url": "https://huggingface.co/ggml-org/SmolVLM2-500M-Video-Instruct-GGUF/resolve/main/SmolVLM2-500M-Video-Instruct-Q8_0.gguf",
+          "bytes": 436808704,
+          "sha256": "6f67b8036b2469fcd71728702720c6b51aebd759b78137a8120733b4d66438bc"
+        },
+        {
+          "role": "mmproj",
+          "name": "mmproj-SmolVLM2-500M-Video-Instruct-Q8_0.gguf",
+          "url": "https://huggingface.co/ggml-org/SmolVLM2-500M-Video-Instruct-GGUF/resolve/main/mmproj-SmolVLM2-500M-Video-Instruct-Q8_0.gguf",
+          "bytes": 108785184,
+          "sha256": "921dc7e259f308e5b027111fa185efcbf33db13f6e35749ddf7f5cdb60ef520b"
+        }
+      ]
+    },
+    {
+      "id": "smolvlm2-2.2b",
+      "name": "SmolVLM2 2.2B",
+      "use": [
+        "vision"
+      ],
+      "version": "1",
+      "licence": "Apache-2.0",
+      "source": "https://huggingface.co/ggml-org/SmolVLM2-2.2B-Instruct-GGUF",
+      "memory": "about 3 GB",
+      "stillsPerAsk": 1,
+      "retired": {
+        "since": "2026-12",
+        "use": "lfm3-vl-2b"
+      },
+      "assume": [
+        2,
+        10
+      ],
+      "what": "A light all-rounder: better descriptions than the smallest, still modest in size.",
+      "files": [
+        {
+          "role": "model",
+          "name": "SmolVLM2-2.2B-Instruct-Q4_K_M.gguf",
+          "url": "https://huggingface.co/ggml-org/SmolVLM2-2.2B-Instruct-GGUF/resolve/main/SmolVLM2-2.2B-Instruct-Q4_K_M.gguf",
+          "bytes": 1112602656,
+          "sha256": "0cf76814555b8665149075b74ab6b5c1d428ea1d3d01c1918c12012e8d7c9f58"
+        },
+        {
+          "role": "mmproj",
+          "name": "mmproj-SmolVLM2-2.2B-Instruct-Q8_0.gguf",
+          "url": "https://huggingface.co/ggml-org/SmolVLM2-2.2B-Instruct-GGUF/resolve/main/mmproj-SmolVLM2-2.2B-Instruct-Q8_0.gguf",
+          "bytes": 592523200,
+          "sha256": "ae07ea1facd07dd3230c4483b63e8cda96c6944ad2481f33d531f79e892dd024"
+        }
+      ]
+    },
+    {
+      "id": "gemma-4-e2b",
+      "name": "Gemma 4 E2B",
+      "oneLine": true,
+      "use": [
+        "vision",
+        "listening"
+      ],
+      "version": "1",
+      "licence": "Apache-2.0",
+      "source": "https://huggingface.co/ggml-org/gemma-4-E2B-it-GGUF",
+      "memory": "about 4.5 GB",
+      "stillsPerAsk": 4,
+      "chunkSec": 30,
+      "assume": [
+        3,
+        15
+      ],
+      "best": [
+        "listening"
+      ],
+      "what": "The recommended one: sees shots well (reads writing in the picture too) and can also listen, 30 seconds at a time. Listening with it is experimental – Google describes it for speech; how well it names laughter, applause or music is not proven.",
+      "files": [
+        {
+          "role": "model",
+          "name": "gemma-4-E2B-it-Q4_0.gguf",
+          "url": "https://huggingface.co/ggml-org/gemma-4-E2B-it-GGUF/resolve/main/gemma-4-E2B-it-Q4_0.gguf",
+          "bytes": 2841481184,
+          "sha256": "8e30dff3ac4c8434c49a7036fa15564bdbb6044e42bf04550bf1a096ad7e6a52"
+        },
+        {
+          "role": "mmproj",
+          "name": "mmproj-gemma-4-E2B-it-Q8_0.gguf",
+          "url": "https://huggingface.co/ggml-org/gemma-4-E2B-it-GGUF/resolve/main/mmproj-gemma-4-E2B-it-Q8_0.gguf",
+          "bytes": 557368096,
+          "sha256": "042cc2561806cd3b5cb5efb25cab76911e3100c43cc09d854904f921924b1429"
+        }
+      ]
+    },
+    {
+      "id": "gemma-4-e4b",
+      "name": "Gemma 4 E4B",
+      "oneLine": true,
+      "use": [
+        "vision",
+        "listening"
+      ],
+      "version": "1",
+      "licence": "Apache-2.0",
+      "source": "https://huggingface.co/ggml-org/gemma-4-E4B-it-GGUF",
+      "memory": "about 6.5 GB (a computer with 16 GB or more)",
+      "stillsPerAsk": 4,
+      "chunkSec": 30,
+      "assume": [
+        5,
+        25
+      ],
+      "what": "The strongest here: more careful descriptions, slower. Listening is experimental, as with E2B.",
+      "files": [
+        {
+          "role": "model",
+          "name": "gemma-4-E4B-it-Q4_0.gguf",
+          "url": "https://huggingface.co/ggml-org/gemma-4-E4B-it-GGUF/resolve/main/gemma-4-E4B-it-Q4_0.gguf",
+          "bytes": 4590807392,
+          "sha256": "a555b900214b477d8880e7832e0b8925e139b0159640036b09fe472b6f2097f2"
+        },
+        {
+          "role": "mmproj",
+          "name": "mmproj-gemma-4-E4B-it-Q8_0.gguf",
+          "url": "https://huggingface.co/ggml-org/gemma-4-E4B-it-GGUF/resolve/main/mmproj-gemma-4-E4B-it-Q8_0.gguf",
+          "bytes": 559874848,
+          "sha256": "9257f21a0f5358204b4a612cff83fad2e56412f4f607f0049331ce60c0cf9d34"
+        }
+      ]
+    },
+    {
+      "id": "d1-omni-2b",
+      "name": "d1-Omni 2B",
+      "use": [
+        "decide"
+      ],
+      "version": "1",
+      "licence": "LFM Open License v1.0",
+      "source": "https://huggingface.co/LiquidAI/d1-Omni-2B-GGUF",
+      "memory": "about 2 GB",
+      "needs": 12359,
+      "assume": [
+        0.15,
+        1.5
+      ],
+      "best": [
+        "decide"
+      ],
+      "licenceNote": "Free to use, paid work included, for a person or an organisation with less than US$10 million of revenue a year. A larger one needs its own licence from Liquid AI.",
+      "serve": {
+        "ctx": 8192,
+        "ubatch": 4096
+      },
+      "what": "Answers set questions about a picture or a piece of sound, quickly: is this shot usable, is someone laughing. It writes nothing – no descriptions, no notes.",
+      "files": [
+        {
+          "role": "model",
+          "name": "d1-Omni-2B-Q4_0.gguf",
+          "url": "https://huggingface.co/LiquidAI/d1-Omni-2B-GGUF/resolve/7caa4b216831f7bc2db635f1a8e996c4b0e2d2d7/d1-Omni-2B-Q4_0.gguf",
+          "bytes": 1049625376,
+          "sha256": "248f1a8bc88bed55436774178682514fe988f0ccd6c744b72a05d95f235c6a77"
+        },
+        {
+          "role": "mmproj",
+          "name": "mmproj-d1-Omni-2B-Q8_0.gguf",
+          "url": "https://huggingface.co/LiquidAI/d1-Omni-2B-GGUF/resolve/7caa4b216831f7bc2db635f1a8e996c4b0e2d2d7/mmproj-d1-Omni-2B-Q8_0.gguf",
+          "bytes": 326104416,
+          "sha256": "df82c605f811ab76c6ad27dcdadb7573630a4e7fd8207b527bf5184beb2669b3"
+        }
+      ]
+    },
+    {
+      "id": "embeddinggemma-2",
+      "name": "EmbeddingGemma 2",
+      "use": [
+        "find"
+      ],
+      "version": "1",
+      "licence": "Apache-2.0",
+      "source": "https://huggingface.co/ggml-org/embeddinggemma-2-GGUF",
+      "memory": "about 1.5 GB",
+      "needs": 12359,
+      "best": [
+        "find"
+      ],
+      "serve": {
+        "ctx": 4096,
+        "ubatch": 4096,
+        "embeddings": true
+      },
+      "what": "Finds shots by what they look and sound like, even when nobody has described them: type “a red bus” or “people clapping”, in English, Hebrew and many other languages. It only finds – it doesn’t describe.",
+      "files": [
+        {
+          "role": "model",
+          "name": "embeddinggemma-2-Q8_0.gguf",
+          "url": "https://huggingface.co/ggml-org/embeddinggemma-2-GGUF/resolve/6ea3e3a309d12a4779cfda98b8c19800d2d5da71/embeddinggemma-2-Q8_0.gguf",
+          "bytes": 309855456,
+          "sha256": "2188ac1deca4b77dffefd603c2776a9d76d9d74ec01841392982ebb840b09135"
+        },
+        {
+          "role": "mmproj",
+          "name": "mmproj-embeddinggemma-2-Q8_0.gguf",
+          "url": "https://huggingface.co/ggml-org/embeddinggemma-2-GGUF/resolve/6ea3e3a309d12a4779cfda98b8c19800d2d5da71/mmproj-embeddinggemma-2-Q8_0.gguf",
+          "bytes": 554821056,
+          "sha256": "0531309472a6bc6f4b146c3736eee7795ec9db1903c25490d3c937490cef6dd8"
+        }
+      ]
+    },
+    {
+      "id": "nemotron-3-diarization",
+      "name": "Nemotron 3 Diarization",
+      "use": [
+        "speakers"
+      ],
+      "runtime": "nemo-speech",
+      "version": "1",
+      "licence": "OpenMDW-1.1",
+      "source": "https://huggingface.co/nvidia/Nemotron-3-Diarization",
+      "memory": "about 1.5 GB",
+      "best": [
+        "speakers"
+      ],
+      "what": "Hears who is speaking when, for up to eight people, in any language – quickly, and also when they talk over each other. Two very similar voices can still be taken for one person.",
+      "files": [
+        {
+          "role": "model",
+          "name": "Nemotron-3-Diarization.q8_0.gguf",
+          "url": "https://huggingface.co/nvidia/Nemotron-3-Diarization/resolve/52a432672732425e4c19765b9fec9b5810e6f4ba/Nemotron-3-Diarization.q8_0.gguf",
+          "bytes": 107012128,
+          "sha256": "08456d9e22cd9a323c0364d98375f3746d6e68507ebb705cd46438c534c7a3a1"
+        }
+      ]
+    }
+  ],
+  "known": [
+    {
+      "id": "qwen3.5:4b",
+      "name": "Qwen 3.5 (4B)",
+      "size": "3.4 GB",
+      "needs": "about 8 GB of memory",
+      "use": "vision",
+      "best": true,
+      "what": "Looks at stills of your footage and describes them, on this computer.",
+      "where": "Describe the footage (Overnight prep, or “describe my footage” in Ask) and Ask’s “look at this clip” – when you choose “A model on this computer” to do the looking. Not needed if Claude or Gemini describe your footage."
+    },
+    {
+      "id": "minicpm-v4.6:1b",
+      "name": "MiniCPM-V 4.6 (1B)",
+      "size": "1.6 GB",
+      "needs": "about 4 GB of memory",
+      "use": "vision",
+      "what": "A smaller, quicker model for describing stills – for a computer with little memory. Its descriptions are plainer.",
+      "where": "The same places as the one above, instead of it."
+    },
+    {
+      "id": "gemma4:e4b",
+      "name": "Gemma 4 (E4B)",
+      "size": "9.6 GB",
+      "needs": "16 GB of memory or more",
+      "use": "vision",
+      "what": "A larger model for describing stills: better at reading writing in the picture, slower.",
+      "where": "The same places, on a strong computer."
+    }
+  ]
+}

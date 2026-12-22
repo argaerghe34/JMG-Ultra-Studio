@@ -20,19 +20,10 @@
   const fmtT = s => { s = Math.round(Math.max(0, +s || 0)); const m = Math.floor(s / 60), ss = s - m * 60; return `${m}:${ss < 10 ? '0' : ''}${ss}`; };
   const IMAGE = /\.(png|jpe?g|tiff?|bmp|gif|webp|heic)$/i;
 
-  /* ---------- the optional models for this computer (Settings › AI › Models on this computer) ---------- */
-  // Nothing here is downloaded unless the editor presses Download (or says yes when a feature asks).
-  const MODELS = [
-    { id: 'qwen3.5:4b', name: 'Qwen 3.5 (4B)', size: '3.4 GB', needs: 'about 8 GB of memory', use: 'vision', best: true,
-      what: 'Looks at stills of your footage and describes them, on this computer.',
-      where: 'Describe the footage (Overnight prep, or “describe my footage” in Ask) and Ask’s “look at this clip” – when you choose “A model on this computer” to do the looking. Not needed if Claude or Gemini describe your footage.' },
-    { id: 'minicpm-v4.6:1b', name: 'MiniCPM-V 4.6 (1B)', size: '1.6 GB', needs: 'about 4 GB of memory', use: 'vision',
-      what: 'A smaller, quicker model for describing stills – for a computer with little memory. Its descriptions are plainer.',
-      where: 'The same places as the one above, instead of it.' },
-    { id: 'gemma4:e4b', name: 'Gemma 4 (E4B)', size: '9.6 GB', needs: '16 GB of memory or more', use: 'vision',
-      what: 'A larger model for describing stills: better at reading writing in the picture, slower.',
-      where: 'The same places, on a strong computer.' }
-  ];
+  /* ---------- the optional models for this computer ---------- */
+  // One catalogue holds them all (US.models, Settings › Vision & listening models); these are the ones it knows in
+  // Ollama. Nothing is downloaded unless the editor presses Download (or says yes when a feature asks).
+  const ollamaModels = () => (US.models && US.models.known ? US.models.known() : []);
   const visionModel = () => String(US.settings.get('footage.localModel', '') || '').trim();
 
   /* ---------- pure pieces ---------- */
@@ -49,8 +40,8 @@
     properties: { description: { type: 'string' }, shot: { type: 'string', enum: SHOTS }, setting: { type: 'string' }, people: { type: 'string' }, action: { type: 'string' }, text: { type: 'string' }, tags: { type: 'array', items: { type: 'string' } } }
   };
   const SYSTEM = 'You describe footage for a documentary and charity-film editor, from a few small stills of ONE clip (in time order). Say only what the stills show – never guess names, places or events that aren’t visible. ' +
-    '"description": one or two plain sentences an editor could search for (what and who is in the shot, where, what happens across the stills). "shot": the kind of shot. "setting": where it is, in a few words (“a bakery kitchen”, “a beach at dusk”) or "". ' +
-    '"people": who is seen, in a few words (“two women in aprons”, “a child”, “no one”). "action": what happens, or "". "text": any writing clearly readable in the picture (signs, captions, a slate), else "". ' +
+    '"description": one or two plain sentences an editor could search for (what and who is in the shot, where, what happens across the stills). "shot": the kind of shot. "setting": where it is, in a few words, or "". ' +
+    '"people": who is seen, in a few words of your own, or “no one”. "action": what happens, or "". "text": any writing clearly readable in the picture (signs, captions, a slate), else "". ' +
     '"tags": 4–10 short lower-case search words (things, places, colours, weather, mood, time of day). British English.';
   /** The request for one clip: what it is in words, then its stills. */
   function request(item, stills) {
@@ -79,6 +70,18 @@
     const words = String(query).toLowerCase().split(/\W+/).filter(w => w.length > 2);
     return lines.filter(l => words.some(w => l.text.toLowerCase().includes(w))).slice(0, limit).map(l => l.row);
   }
+  /**
+   * find(), then the clips whose own pictures or sound are like the words (US.find – also clips nobody has described):
+   * -> {rows, like: Map row -> its best moment {start, end, kind}, state: as US.find.search}
+   */
+  async function findSmart(rows, query, { limit = 40, job = null } = {}) {
+    const hits = find(rows, query, { limit }), like = new Map(), out = { rows: hits, like, state: 'off' };
+    if (!String(query || '').trim() || !US.find || !US.find.on()) return out;
+    let r; try { r = await US.find.search(query, { paths: rows.map(x => x.item.path).filter(Boolean), limit: limit * 3, job, waitMs: 20000 }); } catch (e) { if (e && e.code === 'CANCELLED') throw e; return Object.assign(out, { state: 'failed' }); }
+    out.state = r.state;
+    for (const h of r.hits) for (const x of rows) if (x.item.path === h.path && !like.has(x)) { like.set(x, h); if (!hits.includes(x)) out.rows = out.rows.concat(x); }
+    out.rows = out.rows.slice(0, limit); return out;
+  }
   /** One row for the AI or a list: name, kind of shot, what's in it. */
   const rowOf = (item, d) => [item.name, d.shot, d.description, d.setting, d.people, d.text ? `text: ${d.text}` : '', (d.tags || []).join(', ')].map(x => clip(x, 220)).join('\t');
   /** Roughly what describing `clips` clips will cost with a Claude model (stills in, a few lines out). */
@@ -103,12 +106,14 @@
     // helper, or the editor's own in Ollama / LM Studio
     const mine = US.models && US.models.jobs ? US.models.jobs().look : '';
     const own = /^us:/.test(mine) && US.models.runtime.installed() ? US.models.get(mine.slice(3)) : null;
-    if (want === 'local' && own) return { where: 'local', helper: own.id, use: { provider: 'local', model: own.id }, label: `${own.name} (on this computer)` };
+    const ours = own ? { where: 'local', helper: own.id, use: { provider: 'local', model: own.id }, label: `${own.name} (on this computer)` } : null;
+    if (want === 'local' && ours) return ours;
     if (want === 'local') {
       const m = visionModel();
       return m ? { where: 'local', use: { provider: 'local', model: m }, label: `${m} (on this computer)` } : { where: 'none', needsModel: true, why: 'No model for looking at footage is chosen on this computer yet.' };
     }
     const cs = (ai.choices ? ai.choices() : []).filter(c => c.provider === 'claude' || c.provider === 'gemini');
+    if (!cs.length && ours) return ours;   // no key: the model on this computer does it, whichever way it came
     if (!cs.length) return visionModel() ? { where: 'local', use: { provider: 'local', model: visionModel() }, label: `${visionModel()} (on this computer)` } : { where: 'none', why: 'There’s no Claude or Gemini key, and no model for looking at footage on this computer.' };
     const chosen = cs.find(c => c.id === US.settings.get('footage.model', ''));
     // describing is simple work: the cheapest model does it well
@@ -125,8 +130,7 @@
   /** Ask whoever looks: Ultra Studio's own model through its helper, else the AI named by L.use (US.ai.json enforces the stills switch). */
   async function lookAI(L, req, job) {
     if (!L.helper) return US.ai.json(Object.assign({}, req, { use: L.use }));
-    const url = await US.models.start(L.helper, { job: job && job.busy ? job : null });
-    try { return await US.ai.localAt(Object.assign({}, req, { url, model: L.helper, maxTokens: Math.max(req.maxTokens || 0, 1200) })); } finally { US.models.touch(); }
+    return US.models.ask(L.helper, Object.assign({}, req, { maxTokens: Math.max(req.maxTokens || 0, 1200) }), { job: job && job.busy ? job : null });
   }
 
   /* ---------- models on this computer: only ever downloaded when the editor says so ---------- */
@@ -141,7 +145,7 @@
     const st = await US.ai.localStatus();
     if (!st.ok) throw new US.UserError('AI_FAILED', { title: 'Ollama isn’t running on this computer.', action: 'Models on this computer run in Ollama, a free app: get it from ollama.com, open it once, then press Download again.' });
     if (st.kind !== 'ollama') throw new US.UserError('AI_FAILED', { title: 'This needs Ollama.', action: 'LM Studio downloads models in its own window – get the model there, then choose it in Settings › AI › Footage. With Ollama (ollama.com), Ultra Studio downloads it for you.' });
-    const m = MODELS.find(x => x.id === id) || { id, name: id, size: '' };
+    const m = ollamaModels().find(x => x.id === id) || { id, name: id, size: '' };
     job && job.set({ who: 'computer', msg: `Downloading ${m.name}${m.size ? ` (${m.size})` : ''}` });
     const p = US.ai.pullLocal(id, x => { if (job) { if (job.cancelled) p.cancel(); else if (x.total) job.progress(x.done / x.total, `Downloading ${m.name} · ${(x.done / 1e9).toFixed(1)} of ${(x.total / 1e9).toFixed(1)} GB`); else job.busy(`${m.name}: ${x.status || 'getting ready'}`); } });
     await p;
@@ -155,10 +159,22 @@
   async function ready(job, { ask = true } = {}) {
     let L = looker();
     if (L.where === 'cloud' || L.helper) return true;   // Ultra Studio's own model is on disk already, and needs no Ollama
+    // nothing chosen yet: Ultra Studio's own recommended model – one download, no other app
+    const mine = L.where === 'none' && US.models && US.models.runtime.supported() ? US.models.recommended('vision') : null;
+    if (mine) {
+      const M = US.models, size = M.fmtSize(M.totalBytes(mine) + (M.runtime.installed() && !M.tooOld(mine) ? 0 : M.runtime.bytes()));
+      if (!ask || !US.ui || !US.ui.modal) throw new US.UserError('AI_FAILED', { title: 'No model for looking at footage is on this computer yet.', action: `Settings › Vision & listening models: press Download next to ${mine.name} – or choose Claude or Gemini to look at footage.` });
+      const yes = await US.ui.modal({ title: `Download ${mine.name}?`, body: US.h('div', US.h('p', `It looks at stills of your footage and describes them, on this computer: nothing leaves it. ${mine.what}`), US.h('p', `It is a ${size} download from its makers’ page and needs ${mine.memory} of memory while it works. It stays until you delete it (Settings › Vision & listening models).`), mine.licenceNote ? US.h('p.field-hint', mine.licenceNote) : null, US.h('p.field-hint', 'Nothing is downloaded unless you say so here.')),
+        buttons: [{ label: 'Not now', value: false, kind: 'ghost' }, { label: `Download (${size})`, value: true, kind: 'primary' }] });
+      if (!yes) throw new US.UserError('CANCELLED', { title: 'Nothing was downloaded or looked at.' });
+      await M.download(mine.id, job);
+      M.setJob('look', 'us:' + mine.id); US.settings.set('footage.with', 'local');
+      return true;
+    }
     const st = await modelStatus();
-    const id = L.where === 'local' ? L.use.model : (MODELS.find(m => m.best) || MODELS[0]).id;
+    const id = L.where === 'local' ? L.use.model : (ollamaModels().find(m => m.best) || ollamaModels()[0] || {}).id;
     if (L.where === 'local' && st.running && st.installed.some(x => sameModel(x, id))) return true;
-    const m = MODELS.find(x => x.id === id) || { id, name: id, size: 'a few GB', what: 'Looks at stills of your footage and describes them, on this computer.' };
+    const m = ollamaModels().find(x => x.id === id) || { id, name: id, size: 'a few GB', what: 'Looks at stills of your footage and describes them, on this computer.' };
     if (!ask || !US.ui || !US.ui.modal) throw new US.UserError('AI_FAILED', { title: `The model for looking at footage on this computer (${m.name}) isn’t downloaded.`, action: 'Settings › AI › Models on this computer: press Download – or choose Claude or Gemini to look at footage.' });
     if (!st.running) {
       const go = await US.ui.modal({ title: 'Looking at footage on this computer needs Ollama', body: US.h('div', US.h('p', 'Ollama is a free app that runs AI models on your own computer, so nothing leaves it. It isn’t running here (or isn’t installed).'), US.h('p.field-hint', 'Get it from ollama.com, open it once, then try again. Or let Claude or Gemini look at your footage instead (Settings › AI › Footage).')),
@@ -208,7 +224,7 @@
    * A few small stills of one clip. -> {stills:[{t, data (base64 JPEG), w, h}], how: 'panel'|'ffmpeg'|'image'} or
    * {stills: [], why} when it can't be read here (offline, or a format that needs a copy – Media Encoder isn't started).
    */
-  async function grab(item, times, { width = 512 } = {}) {
+  async function grab(item, times, { width = 512, quiet = false } = {}) {
     const fs = require('fs'), V = US.vision;
     if (!item.path || item.offline || !fs.existsSync(item.path)) return { stills: [], why: 'offline' };
     if (IMAGE.test(item.path)) {
@@ -234,6 +250,7 @@
     }
     // Resolve can always show its own clips: it saves the stills (on a temporary timeline, put back after)
     if (US.app.is('resolve') && item.id) {
+      if (quiet) return { stills: [], why: 'needs Resolve to save its stills', later: true };   // it opens a timeline of its own for that: never while someone may be editing
       const out = await viaResolve(item, times, width);
       if (out.length) return { stills: out, how: 'resolve' };
     }
@@ -364,5 +381,5 @@
     }
   });
 
-  US.footage = { VERSION, MODELS, SHOTS, SCHEMA, visionModel, modelStatus, download, ready, timesFor, request, tidy, textOf, find, rowOf, costFor, looker, mustBeAllowed, ffmpeg, grab, lookOf, describable, listClips, describe, ask };
+  US.footage = { VERSION, get MODELS() { return ollamaModels(); }, SHOTS, SCHEMA, visionModel, modelStatus, download, ready, timesFor, request, tidy, textOf, find, findSmart, fmtT, rowOf, costFor, looker, mustBeAllowed, ffmpeg, grab, lookOf, describable, listClips, describe, ask };
 })();
