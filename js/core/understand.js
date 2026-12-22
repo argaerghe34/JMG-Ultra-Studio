@@ -387,7 +387,7 @@
       vision: P.vision.kind !== 'none' && !(v && v.done),
       listening: P.listening.kind === 'builtin' && !(l && (l.done || l.cant)),
       listenModel: !!P.listenModel && !(lm && lm.done),
-      quick: !!P.quick && !(q && (q.done || q.cant)) && !(l && l.noTrack)
+      quick: !!P.quick && !(q && (q.done || (q.cant && q.by === P.quick.id))) && !(l && l.noTrack)
     };
   }
   /** What was done by another model than the one chosen now: {vision, listenModel} – for “Look again”. */
@@ -475,11 +475,13 @@
     if (want('quick') && !(rec.listening && rec.listening.waiting)) {
       if (!keepGoing()) out.more = true;
       else {
-        try { did.quick = await quickListen(P, item, rec, await getAudio(), { job, keepGoing }); out.more = !did.quick; }
+        let a = null;
+        try { a = await getAudio(); }
         catch (e) {
-          if (e && (e.code === 'CANCELLED' || e instanceof US.UserError)) throw e;
+          if (e && e.code === 'CANCELLED') throw e;
           rec.quick = { by: P.quick.id, cant: true, why: 'no sound could be read', at: Date.now() }; out.skipped = out.skipped || 'sound'; save(item, rec);
         }
+        if (a) { did.quick = await quickListen(P, item, rec, a, { job, keepGoing }); out.more = !did.quick; }
       }
     }
 

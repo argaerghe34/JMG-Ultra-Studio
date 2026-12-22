@@ -126,4 +126,76 @@ test('the pickers: quick checks has its own – Off, or the model; it is never o
     assert.ok(/download a model/.test(M.pickers(M.inventoryFrom({ chosen: M.jobs() })).decide.options[0].label));
   } finally { T.undo(); }
 });
-module.exports = { withModel, newJob, D1 };
+
+/* ---------- quick listening ---------- */
+const U = US.understand, P = U._pure;
+const pick = (top, p = 0.9) => body => ({ json: { answers: { q: { type: 'choice', choice: top, probabilities: Object.assign(Object.fromEntries(Object.keys(body.questions.q.criteria).map(k => [k, 0.01])), { [top]: p }) } } } });
+const loud = secs => { const d = new Float32Array(16000 * secs); for (let i = 0; i < d.length; i++) d[i] = 0.2 * Math.sin(i * 0.05) * Math.sin(i * 0.0007); return d; };
+const clipOf = name => { const p = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'us-qc-')), name); fs.writeFileSync(p, 'x' + Math.random()); return { path: p, name, duration: 20 }; };
+function listening(data) {
+  const ctx = US.ctx, sound = U.routes.sound; US.ctx = { project: { name: 'Quick ' + Math.random(), path: '/p/quick' + Math.random() + '.prproj' } }; U.reset();
+  U.routes.sound = async () => ({ data, sr: 16000, duration: data.length / 16000, how: 'ffmpeg' });
+  US.settings.set('understand.quickHearing', {});
+  return () => { US.ctx = ctx; U.routes.sound = sound; US.settings.set('understand.quickHearing', {}); };
+}
+
+test('an answer about a piece of sound: it counts only when it is the likeliest and sure enough; talk and look-alikes never do; the same sound in pieces side by side is one', () => {
+  const at = { start: 5, end: 10 }, q = p => P.quickSound({ probabilities: p }, at, 'd1');
+  assert.deepStrictEqual(q({ laughter: 0.6, talk: 0.3 }), { type: 'laughter', start: 5, end: 10, text: '', conf: 0.6, by: 'd1', quick: true });
+  assert.strictEqual(q({ laughter: P.HEAR.sounds.laughter.least - 0.01, talk: 0.2 }), null, 'not sure enough');
+  assert.strictEqual(q({ laughter: 0.45, talk: 0.5 }), null, 'talk is likelier');
+  for (const k of ['talk', 'silence', 'tone', 'knock', 'breath', 'animal', 'constructor']) assert.strictEqual(q({ [k]: 0.99 }), null, k);
+  assert.deepStrictEqual([q({ cough: 0.8 }).type, q({ cough: 0.8 }).text], ['other', 'coughing']);
+  assert.strictEqual(P.quickSound(null, at, 'd1'), null);
+  const s = (type, start, conf) => ({ type, text: '', start, end: start + 5, conf });
+  assert.deepStrictEqual(P.joinSame([s('laughter', 0, 0.5), s('laughter', 5, 0.7), s('applause', 10, 0.6), s('laughter', 15, 0.6)]).map(x => [x.type, x.start, x.end, x.conf]), [['laughter', 0, 10, 0.7], ['applause', 10, 15, 0.6], ['laughter', 15, 20, 0.6]]);
+});
+
+test('quick listening beside the built-in listener: five-second pieces, quiet ones not asked about, joined into the record; done once; silence and tones first', async () => {
+  const data = loud(20); data.fill(0, 16000 * 10, 16000 * 15);
+  let n = 0;
+  const T = withModel(b => { n++; return pick(n <= 3 ? 'silence' : 'laughter')(b); }), undo = listening(data), it = clipOf('A.mp4'), job = newJob();
+  try {
+    const before = U.needs(null);
+    assert.strictEqual(before.quick, true);
+    const r = await U.analyse(it, { job });
+    assert.strictEqual(T.asked.length, 3 + 3, 'three made-up sounds once, then three pieces: the silent one isn’t asked about');
+    assert.ok(T.asked.every(a => a.files.length === 1 && /^data:audio\/wav;base64,/.test(a.files[0]) && Object.keys(a.questions).length === 1));
+    assert.deepStrictEqual(r.rec.sounds.filter(s => s.quick).map(s => [s.type, s.start, s.end, s.by]), [['laughter', 0, 10, 'd1-Omni 2B'], ['laughter', 15, 20, 'd1-Omni 2B']]);
+    assert.ok(r.did.quick && r.rec.quick.done && r.rec.listening.done && !U.needs(U.peek(it.path)).quick);
+    await U.analyse(it, { job }); assert.strictEqual(T.asked.length, 6, 'not again');
+    // switched off: what was heard stays, nothing is waiting
+    M.setJob('decide', ''); assert.ok(!U.needs(null).quick && U.peek(it.path).sounds.some(s => s.quick));
+  } finally { undo(); T.undo(); }
+});
+
+test('quick listening stops between pieces and carries on where it stopped; a listening model’s own word doesn’t lose what quick listening heard', async () => {
+  let n = 0;
+  const T = withModel(b => { n++; return pick(n <= 3 ? 'tone' : 'applause')(b); }), undo = listening(loud(20)), it = clipOf('B.mp4');
+  try {
+    let left = 3;   // the check before the first piece, then two pieces
+    const a = await U.analyse(it, { only: ['quick'], keepGoing: () => left-- > 0 });
+    assert.deepStrictEqual([a.more, a.did.quick, a.rec.quick.next, a.rec.sounds.filter(s => s.quick).map(s => [s.start, s.end])], [true, false, 2, [[0, 10]]]);
+    const b = await U.analyse(it, { only: ['quick'] });
+    assert.deepStrictEqual([b.did.quick, T.asked.length, b.rec.sounds.filter(s => s.quick).map(s => [s.start, s.end])], [true, 3 + 4, [[0, 20]]]);
+    const listen = U.routes.listen; U.routes.listen = async () => ({ sounds: [{ from: 1, to: 3, type: 'music', what: 'a piano' }], tone: '' });
+    try {
+      const c = await U.analyse(it, { only: ['listenModel'], plan: Object.assign(U.plan(), { listenModel: { kind: 'helper', id: 'x@1', label: 'X', chunkSec: 30, max: 20 } }) });
+      assert.deepStrictEqual(c.rec.sounds.filter(s => s.by !== 'built-in').map(s => s.type).sort(), ['applause', 'music']);
+    } finally { U.routes.listen = listen; }
+  } finally { undo(); T.undo(); }
+});
+
+test('a model that names a sound in silence or a tone isn’t listened to; a record from before quick listening still reads, and only that is done', async () => {
+  const T = withModel(pick('laughter')), undo = listening(loud(20)), it = clipOf('C.mp4');
+  try {
+    const old = { v: 1, duration: 20, name: 'C.mp4', shots: [], events: [], sounds: [{ type: 'music', start: 0, end: 9, text: '', conf: 0.7, by: 'built-in' }], listening: { done: true, by: 'builtin' }, listenModel: { done: true, by: 'gemma@1', label: 'Gemma' }, tone: 'calm' };
+    US.cache.set('understand', P.keyOf(it.path), old);
+    assert.deepStrictEqual(U.needs(U.peek(it.path)), { vision: false, listening: false, listenModel: false, quick: true });
+    const r = await U.analyse(it, {});
+    assert.strictEqual(T.asked.length, 3, 'only the made-up sounds');
+    assert.ok(r.rec.quick.cant && !r.rec.sounds.some(s => s.quick) && r.rec.tone === 'calm' && r.rec.sounds.length === 1);
+    assert.strictEqual(U.needs(U.peek(it.path)).quick, false, 'not tried again and again');
+    assert.ok(/laughter/.test(US.settings.get('understand.quickHearing')[D1 + '@1'].detail));
+  } finally { undo(); T.undo(); }
+});
