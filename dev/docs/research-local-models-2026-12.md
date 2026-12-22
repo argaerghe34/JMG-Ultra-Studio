@@ -110,7 +110,7 @@ Apple's text reading does not list Hebrew.
 | Describe footage | more accurate and quicker | LFM3-VL |
 | Ask, Selects search, B-roll | "find shots of people hugging", without typed descriptions | EmbeddingGemma 2 |
 | Moments | real laughter, applause and crying, from the sound | d1-Omni |
-| Listen to delivery | hesitation, laughter and measured energy instead of made-up scores | d1-Omni + measuring |
+| Listen to delivery | hesitation, laughter, and what stands out in loudness, pitch, pace and pauses, instead of made-up scores | measuring, with d1-Omni for the guesses |
 | Story, Ask | who is speaking, up to 8 people | Nemotron 3 |
 | MC Selects | usability of each camera's cut; little gain for now | d1-Omni |
 | Auto Sync | nothing: it matches sound waves, and these models don't help | – |
@@ -143,17 +143,27 @@ Checksums of the models being added are in `models-2.json` (it comes with the mo
 | LFM3-Audio 2B | mostly weaker than d1-Omni |
 | Mistral Multimodal Embed 1B | better published scores, but no confirmed way to run it here |
 
-## 8. Build order
+## 8. What is built, and what to do next
 
-| Step | Size | State on 22 December |
-|---|---|---|
-| 1. Helper faults: long answers cut off, stray programs, unsafe updates | S–M | [done, waiting to be merged](https://github.com/argaerghe34/JMG-Ultra-Studio/pull/47); tested in Premiere and Resolve |
-| 2. One model list instead of two, with LFM3-VL | M | [draft](https://github.com/argaerghe34/JMG-Ultra-Studio/pull/48); tested in Premiere and Resolve |
-| 3. d1-Omni for Selects and sounds | M | [draft](https://github.com/argaerghe34/JMG-Ultra-Studio/pull/50); works outside the editors |
-| 4. Search by meaning | L | the same draft |
-| 5. Delivery notes instead of scores | M | next; needs real interviews to check |
-| 6. Speaker labels | M | after that; adds a second helper program |
-| 7. Newer helper, and a graphics build for Windows | M | later; needs the PC |
+| Step | State on 22 December |
+|---|---|
+| Helper faults: long answers cut off, stray programs, unsafe updates | built; tested in Premiere and Resolve |
+| One model list instead of two, with LFM3-VL | built; tested in both |
+| d1-Omni for Selects and sounds; search by meaning | built; tested in both |
+| Moments you can hear; B-roll from your own footage | built; tested in both |
+| Speaker labels with Nemotron 3 | built; tested in both |
+| Delivery notes instead of small models' scores | built; tested in both |
+| The Mac's own hearing and sight | built; tested in both |
+
+All of it is in one pull request: [local models](https://github.com/argaerghe34/JMG-Ultra-Studio/pulls?q=head%3Aclaude%2Flocal-capability).
+
+**Recommended next, in this order**
+1. **Try it on real interviews and events.** Everything so far was tested on one real clip, public samples and made-up material. The limits for laughter, hesitation and "nothing close" were set on those and will need adjusting.
+2. **Test on the Windows PC,** then try the graphics build of the helper there: it should make every model much quicker on most PCs.
+3. **Hebrew and Yiddish transcription.** Try NVIDIA Nemotron 3.5 ASR for Hebrew and ivrit-ai's Whisper for both. The speaker program already here can run the first.
+4. **A newer helper and Gemma's 59 MB speed-up file:** about a third quicker with the same answers. Intel Macs stay on today's helper.
+5. **Short camera moves as video, not stills,** for chosen moments only. LFM3-VL described a move correctly in 2 seconds.
+6. **English dictation with Cohere nano:** it needs the newer helper (step 4).
 
 ## 9. How it was tested
 The test programs are in `dev/bench/local-models/` (vision, audio, specialists), each with instructions for trying another model. Photos and sound clips are public sets and are not in the repository: COCO val2017, CREMA-D (ODbL) and ESC-50 (CC BY-NC, for testing only). Published figures are marked as such above; all others were measured on this Mac on 22 December 2026, while it was also being used, so small speed differences mean nothing.
