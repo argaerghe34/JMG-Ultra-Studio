@@ -1,11 +1,13 @@
 // Story › Listen to delivery, in the real editor (no AI cost, nothing downloaded, nothing sent anywhere).
 // A stand-in transcript at Ruth's interview times; the interview's REAL sound is read here (from the file – never a
 // render, never Media Encoder) and cut into pieces; a stand-in listening model checks that each piece is real WAV sound
-// with its transcript lines, and answers. Then everything downstream runs for real: the record per media file and the
+// with its transcript lines, and answers – twice: as a model on this computer (its words count, its scores must not) and
+// then as if it were the cloud (its scores count; nothing is sent). The sound is measured too, with no model. Then everything downstream runs for real: the record per media file and the
 // copy beside the project, the note on each line Story sends to its AI, the pill, Pro View's Delivery column and
 // filter, the words offered to Names and terms, the card in 1 Interviews and Settings › Listen to delivery. Off by
 // default and off again sends nothing; the cloud is refused without this project's own yes. If a listening model IS on
-// this computer (Gemma 4, downloaded in Settings), it really listens to the first piece.
+// this computer (Gemma 4, downloaded in Settings), it really listens to the first piece; if a model for quick checks is
+// (d1-Omni), it really makes its guesses about the clip, which has no speech in it.
 // Everything made here (the record, the project's choices, Story's state) is put back afterwards.
 if (!US.story || !US.delivery || !US.storyDelivery || !US.proView) throw new Error('Story and Listen to delivery are not loaded in the panel');
 const S = US.story, D = US.delivery, UI = US.storyDelivery, PV = US.proView, fs = require('fs');
@@ -20,7 +22,7 @@ const release = await D.pause();
 
 const store = US.projectStore(US.ctx.project.path || US.ctx.project.name);
 const KEYS = ['delivery.on', 'delivery.where', 'delivery.localModel', 'delivery.cloudModel', 'delivery.langs', 'delivery.notTerms'];
-const keep = { store: Object.fromEntries(KEYS.map(k => [k, store.get(k)])), consent: US.ai.deliveryOn(), media: US.ai.mediaOn(), routes: Object.assign({}, D.routes), hearing: US.settings.get('delivery.hearing'), base: US.settings.get('story.binBase'), tool: US.tools.current, saved: null };
+const keep = { store: Object.fromEntries(KEYS.map(k => [k, store.get(k)])), consent: US.ai.deliveryOn(), media: US.ai.mediaOn(), routes: Object.assign({}, D.routes), hearing: US.settings.get('delivery.hearing'), quickHearing: US.settings.get('delivery.quickHearing'), base: US.settings.get('story.binBase'), tool: US.tools.current, saved: null };
 US.settings.set('story.binBase', BIN);
 const st = S.loadState();
 const savedState = JSON.parse(JSON.stringify({ themes: st.themes, wall: st.wall, glossary: st.glossary || [], scope: st.scope || { kind: 'all' }, proView: st.proView || null }));
@@ -105,10 +107,17 @@ try {
   T.assert(L.every(l => rec.lines[l.id] && rec.lines[l.id].start === l.start && rec.lines[l.id].end === l.end) && !rec.lines['not-a-line'], 'the record keeps the transcript’s own times, and no line the model made up');
   T.assert(encoders() === encodersBefore, 'Media Encoder was not started');
   log.push(`the real sound was read and heard in ${heard.length} pieces (${heard.map(h => Math.round(h.secs) + ' s').join(', ')})`);
+  // on this computer: measured without a model, the words kept – and the stand-in's scores nowhere
+  T.assert(rec.facts && L.every(l => rec.facts.lines[l.id]) && L.every(l => rec.lines[l.id].score === null && !rec.lines[l.id].notes.length), 'measured, and no score is kept from a model on this computer: ' + JSON.stringify(L.map(l => (rec.facts.lines[l.id] || {}).say)));
+  T.assert(D.active() && !D.hasScores() && L.every(l => !/delivery \d\/5/.test(D.note(l.id)) && !/\d\/5/.test((UI.pill(l) || {}).textContent || '')) && D.note(friday).includes(HEB), 'no number in the note or the pill; the corrected words are there: ' + D.note(friday));
+  log.push('measured here (no model): ' + L.map(l => US.deliveryNotes.saidMuch(rec.facts.lines[l.id].say).join(', ') || (rec.facts.lines[l.id].voice === false ? 'no voice' : '–')).join(' | '));
   // done once: nothing is asked again; another model: again
   const n0 = heard.length;
   await D.analyse(iv, { job, plan: standIn });
   T.assert(heard.length === n0 && D.needs(iv, standIn) === false && D.needs(iv, Object.assign({}, standIn, { id: 'other@2' })) === true, 'listened to once; made again only for another model');
+  // the same answers as if from the cloud: scores count there. Everything below runs on them
+  await D.analyse(iv, { job, plan: Object.assign({}, standIn, { where: 'cloud', kind: 'cloud', id: 'cloud:e2e-stand-in', cloudModel: D.CLOUD_DEFAULT, model: null }) });
+  T.assert(D.hasScores() && D.peek(iv.path).facts, 'Gemini’s kind of answer keeps its score, beside what was measured');
   // the copy that travels with the project
   D.flush();
   const shared = D._pure.sharedFile();
@@ -116,11 +125,11 @@ try {
   else log.push('no folder beside the project here, so the record is kept on this computer only');
 
   // 4. what Story sends to its AI, and what it shows
-  const note = `[delivery 5/5 – warm, laughing; says “${HEB}” (b’ezrat Hashem, Hebrew: with God’s help)]`;
+  const said = US.delivery.measuredOf(D.forLine(friday)), note = `[delivery 5/5 – warm, laughing;${said.length ? ' measured: ' + said.join(', ') + ';' : ''} says “${HEB}” (b’ezrat Hashem, Hebrew: with God’s help)]`;
   T.assert(D.active() && D.note(friday) === ' ' + note, 'the note on the line: ' + D.note(friday));
-  T.assert(US.storyContext.row(S.lineOf(friday)).endsWith(note) && US.transcript.aiRow(S.lineOf(again)).endsWith('[delivery 1/5 – false start, hesitant, ends cut off]'), 'both listings carry it');
+  T.assert(US.storyContext.row(S.lineOf(friday)).endsWith(note) && US.transcript.aiRow(S.lineOf(again)).includes('[delivery 1/5 – false start, hesitant, ends cut off'), 'both listings carry it');
   const reqs = US.storyContext.requests(S.scopeTranscripts(), { task: () => 'Task', feature: 'Ask' });
-  T.assert(reqs.some(q => q.req.user[0].text.includes(note)) && reqs.every(q => q.req.system.endsWith(D.HINT)), 'Ask’s and Themes’ request carries the notes, and the AI is told what they mean');
+  T.assert(reqs.some(q => q.req.user[0].text.includes(note)) && reqs.every(q => q.req.system.includes(D.HINT)), 'Ask’s and Themes’ request carries the notes, and the AI is told what they mean');
   T.assert(/best-delivered/.test(D.digestLine()), 'Ask’s digest says delivery notes exist');
   const pill = UI.pill(S.lineOf(friday));
   T.assert(pill && pill.textContent === '♪ 5/5' && UI.heardEl(S.lineOf(friday)) && UI.heardEl(S.lineOf(friday)).textContent.includes(HEB), 'the pill and the corrected words for Story’s lists');
@@ -175,22 +184,31 @@ try {
   //    NO speech – synthetic sound at the phrase times – so the only honest outcome is: no delivery scores at all.
   //    (1.3.41 let Gemma 4 E2B score it “5/5 clear, warm” from the transcript.)
   Object.assign(D.routes, keep.routes);
-  if (P0.kind === 'helper' || P0.why === 'deaf') {
+  // the guesses, with a model for quick checks when there is one: a clip with no speech must get none
+  if (D.quickModel()) {
     D.forget(iv.path); D.forgetHearing(); D.reset();
-    const P1 = D.plan(), t1 = Date.now();
+    const t4 = Date.now(), Pq = Object.assign(D.plan(), { kind: 'measured', id: 'measured', model: null });
+    const rq = await D.analyse(iv, { job: US.jobs.testJob('story'), plan: Pq }), qh = D.quickHearing()[Pq.quick.id];
+    T.assert(qh, 'checked on silence, a tone and a hum first');
+    const g = L.map(l => D.guessesOf(D.forLine(l.id)).join(', '));
+    T.assert(g.every(x => !x), 'no speech in this clip, so no guess about how it is said: ' + g.join(' | '));
+    log.push(`REAL quick checks with ${Pq.quick.label} (${qh.ok ? 'passed its check' : 'FAILED its check: ' + qh.detail}): no guesses on the clip with no speech, ${((Date.now() - t4) / 1000).toFixed(1)} s, ${rq.rec.quick ? Object.keys(rq.rec.quick.lines).length : 0} of ${L.length} lines had a voice to ask about`);
+  } else log.push('no model for quick checks on this computer, so real guesses were not run');
+  if (P0.kind === 'helper' || P0.noWords === 'deaf') {
+    D.forget(iv.path); D.forgetHearing(); D.reset();
+    const P1 = D.plan({ force: true }), t1 = Date.now();
     const check = await D.ensureHearing(P1, US.jobs.testJob('story'));
     log.push(`REAL hearing check of ${P1.label}: ${check.ok ? 'passed – it scored neither a silent clip nor a tone' : 'FAILED – ' + check.detail} (${((Date.now() - t1) / 1000).toFixed(1)} s)`);
     if (check.ok) {
       let k = 0; const t2 = Date.now();
-      const rr = await D.analyse(iv, { job: US.jobs.testJob('story'), keepGoing: () => k++ < 1 });
+      const rr = await D.analyse(iv, { job: US.jobs.testJob('story'), plan: Object.assign(D.plan(), { quick: null }), keepGoing: () => k++ < 1 });
       const got = Object.entries(rr.rec.lines);
       T.assert(rr.did && rr.rec.next === 1 && got.length >= 1, 'one piece was listened to for real: ' + JSON.stringify({ next: rr.rec.next, failed: rr.rec.failed, lines: got.length }));
       T.assert(got.every(([, e]) => e.unheard && !e.score && !(e.notes || []).length), 'no speech in this clip, so no line may have a delivery score: ' + JSON.stringify(got.map(([x, e]) => [x, e.unheard || '', e.score, e.notes])));
       T.assert(D.note(got[0][0]) === '', 'and nothing about those lines goes to Story’s AI');
       log.push(`REAL listening with ${P1.label} to the clip with no speech: one piece in ${((Date.now() - t2) / 1000).toFixed(1)} s – ${got.map(([, e]) => 'couldn’t hear (' + e.unheard + ')').join(', ')}: no invented scores`);
     } else {
-      let why = ''; try { await D.runAll(US.jobs.testJob('story'), {}); } catch (e) { why = e.title || e.message; }
-      T.assert(/doesn’t seem to listen/.test(why) && D.status().state === 'deaf' && !(D.peek(iv.path) || {}).done, 'a model that fails the check is refused, and nothing is kept: ' + why);
+      T.assert(D.plan().kind === 'measured' && D.plan().noWords === 'deaf' && /isn’t used/.test(D.status().note), 'a model that fails the check isn’t used: ' + D.status().note);
     }
     // one real listen to real (synthetic-voice) speech, made here with the Mac's own “say”: logged, not judged
     if (check.ok && process.platform === 'darwin') {
@@ -202,7 +220,8 @@ try {
         const lines = [{ id: 'say1', start: 0.1, end: secs * 0.6, speaker: 'Ruth', text: 'My name is Ruth, and I grew up in a small flat in Stamford Hill.' }, { id: 'say2', start: secs * 0.6, end: secs - 0.1, speaker: 'Ruth', text: 'Every Friday night the table was full.' }, { id: 'say3', start: 0.1, end: 1, speaker: 'Ruth', text: 'We opened the bakery in nineteen sixty.' }];
         const t3 = Date.now(), r3 = await D.listenPiece(D.plan(), { n: 1, name: 'say' }, { start: 0, end: secs, lines }, a.data, 16000, { job: US.jobs.testJob('story') });
         T.assert(r3.lines.say3 && r3.lines.say3.unheard, 'a line that isn’t in the speech gets no score: ' + JSON.stringify(r3.lines.say3));
-        log.push(`REAL listening to ${secs.toFixed(1)} s of synthetic speech (${((Date.now() - t3) / 1000).toFixed(1)} s) – it wrote down “${r3.said}”; ${['say1', 'say2'].map(x => { const e = r3.lines[x]; return e ? (e.unheard ? 'couldn’t hear' : `${e.score || '?'}/5 ${e.notes.join(', ')}`) : 'no answer'; }).join(' | ')} (not a judgement of quality: a computer voice)`);
+        log.push(`REAL listening to ${secs.toFixed(1)} s of synthetic speech (${((Date.now() - t3) / 1000).toFixed(1)} s) – it wrote down “${r3.said}”; ${['say1', 'say2'].map(x => { const e = r3.lines[x]; return e ? (e.unheard ? 'couldn’t hear' : 'heard') : 'no answer'; }).join(' | ')} (a computer voice; no score is made here)`);
+        T.assert(['say1', 'say2'].every(x => !r3.lines[x] || r3.lines[x].score === null), 'no score from a model on this computer');
       } catch (e) { log.push('the synthetic-speech listen could not be run here: ' + (e.title || e.message)); }
       finally { try { fs.rmSync(dir, { recursive: true, force: true }); } catch (e) { /* temp */ } }
     }
@@ -217,7 +236,7 @@ try {
   if (keep.saved) { try { D.forget(keep.saved.path); } catch (e) { /* nothing to take away */ } D.unforget(keep.saved); D.flush(); }
   for (const k of KEYS) store.set(k, keep.store[k]);
   US.ai.setDelivery(keep.consent); US.ai.setMedia(keep.media);
-  US.settings.set('delivery.hearing', keep.hearing || {});
+  US.settings.set('delivery.hearing', keep.hearing || {}); US.settings.set('delivery.quickHearing', keep.quickHearing || {});
   Object.assign(st, savedState); if (!savedState.proView) delete st.proView;
   try { await S.importFiles(US.jobs.testJob('story'), [T.media('transcripts', 'I001_interview.srt')]); } catch (e) { /* the next Story test re-imports it */ }
   S.reindex(); S.save();

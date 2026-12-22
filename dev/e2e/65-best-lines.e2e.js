@@ -63,11 +63,11 @@ try {
 
   // 4. with delivery heard (stood in): the box says yes, by whom and how many; delivery counts – and can be switched off
   const lines = S.scopeLines(), heard = new Map(lines.slice(0, 6).map((l, i) => [l.id, { score: i % 2 ? 5 : 2, notes: [i % 2 ? 'warm' : 'flat'], energy: '', in: true, out: true }]));
-  D.settings = () => ({ on: true, where: 'local', localModel: 'gemma-4-e2b', cloudModel: '', langs: {} });
-  D.plan = () => ({ kind: 'helper', label: 'Gemma 4 E2B', why: '' });
+  D.settings = () => ({ on: true, where: 'cloud', localModel: '', cloudModel: 'gemini-3.8-flash', langs: {} });
+  D.plan = () => ({ kind: 'cloud', label: 'Gemini 3.8 Flash', why: '' })   // only the cloud gives scores;
   D.forLine = l => heard.get(l && l.id) || null;
   S.open('best'); await T.sleep(500);
-  T.assert(box().dataset.listening === 'yes' && new RegExp(`Gemma 4 E2B on this computer has listened to 6 of ${lines.length} lines`).test(box().textContent) && /Use how lines are said/.test(box().textContent), 'delivery heard: the box says so – ' + box().textContent.replace(/\s+/g, ' ').slice(0, 300));
+  T.assert(box().dataset.listening === 'yes' && new RegExp(`Gemini 3.8 Flash in the cloud has listened to 6 of ${lines.length} lines`).test(box().textContent) && /Use how lines are said/.test(box().textContent), 'delivery heard: the box says so – ' + box().textContent.replace(/\s+/g, ' ').slice(0, 300));
   const r2 = await B.find(US.jobs.testJob('best'), { count: 10 });
   T.assert(r2.withDelivery && /how \d+ of them (is|are) said \(listened to\)/.test(r2.summary), r2.summary);
   US.settings.set('story.bestDelivery', false);
