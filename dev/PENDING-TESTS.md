@@ -159,6 +159,18 @@ Unit tests and the browser preview only (22 Dec 2026): no request has been sent 
 key, in Premiere or Resolve: Settings › AI › Models › Opus 5.6, one Ask request and one Find themes; the same with
 Sonnet 5.6. Check the answer arrives, and that Settings › What was sent to AI names the model and its cost.
 
+## 1.3.50 – picking the project; the AI menu; the hidden games
+Unit tests and the browser preview only (22 Dec 2026), apart from the user playing the games in Premiere on the Mac.
+- **Premiere, two throwaway projects open** (never the user's own): pick the other one in the top bar. Does its timeline
+  come to the front (`openSequence` on a project that isn't active – undocumented)? Does Story change with it? Click the
+  first project in Premiere: the pick must hold. Punch in 110% and Silence Cut on a copy must land in the picked project
+  only; so must clips selected in its Project panel. Close the picked project: the panel says so and follows Premiere.
+- **Follow Premiere** with two open: does `app.project` change when you click the other project's timeline or Project
+  panel? (The user found the panel stayed on the first one until it was reopened.)
+- **Games:** no key may reach Premiere while a game is on (C, V, Delete, Space, arrows, Return), and all of them must
+  work again in Premiere after Back to work (`registerKeyEventsInterest`, Mac key codes; Windows has its own list, untried).
+- **Windows and Resolve:** the top bar's two menus open and read well; the games draw.
+
 ## Local model helper fixes and the one model catalogue (branches claude/local-helper-fixes and claude/local-model-catalogue) – no version yet
 Passed on the Mac in Premiere 27.0.1, 22 Dec 2026 (catalogue branch, which holds both): `58-understand`, `61-delivery`,
 `10c-selects-fast-look`. In the panel by script: LFM3-VL 2B and the helper downloaded into an empty folder (19 s), four

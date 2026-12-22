@@ -131,7 +131,7 @@
     function samePath(a, b) { return String(a || '').replace(/\\/g, '/').toLowerCase() === String(b || '').replace(/\\/g, '/').toLowerCase(); }
     /** a: {path (the stand-in), clips:[{id, in, out}]} -> {found:false} | {found:true, seqId, start, end, track} */
     fn.storyDropSwap = function (a) {
-        var seq = app.project.activeSequence;
+        var seq = U.project().activeSequence;
         if (!seq) return { found: false };
         var hit = null, track = 0, t, k, c, p;
         for (t = 0; t < seq.audioTracks.numTracks && !hit; t++) {
@@ -440,7 +440,7 @@
     }
     /** Make a clip to carry theme names: an adjustment layer if this Premiere exposes a way, else transparent video. */
     function makeLabelClip(seq, log) {
-        app.enableQE();
+        U.openAndQE(seq);   // the new item goes in whichever project is in front: make sure it's this one
         var qp = qe.project, before = snapshotIds(), names = [], i, k, made;
         try { var ms = qp.reflect.methods; for (i = 0; i < ms.length; i++) names.push(ms[i].name); } catch (e) { log.push('reflect: ' + e); }
         var w = seq.frameSizeHorizontal, h = seq.frameSizeVertical, tb = String(seq.timebase);

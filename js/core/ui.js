@@ -138,7 +138,8 @@
   ui.input = function ({ value = '', placeholder = '', onInput, onEnter, type = 'text' }) {
     const i = h('input.input', { value, placeholder, type });
     if (onInput) i.addEventListener('input', () => onInput(i.value));
-    if (onEnter) i.addEventListener('keydown', e => { if (e.key === 'Enter') onEnter(i.value); });
+    // the press ends here: a dialog opened by it focuses its main button, which the same Enter would then press
+    if (onEnter) i.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); onEnter(i.value); } });
     return i;
   };
 

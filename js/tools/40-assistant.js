@@ -705,6 +705,7 @@
     }
     let project = (US.ctx && US.ctx.project && (US.ctx.project.path || US.ctx.project.name)) || '';
     load();
+    US.chatsBusy = () => chats.some(c => c.status !== 'idle');   // the top bar won't change project under one that's working
     US.bus.on('settings', US.debounce(drawModels, 300));
     US.bus.on('secrets', US.debounce(() => { drawModels(); if (cur && !cur.items.length) { US.clear(cur.logEl); cur.bubbles = []; greet(cur); } }, 300));
     // another project: its own chats (ones still working carry on and stay)

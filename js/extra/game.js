@@ -1,111 +1,149 @@
-/* JMG Ultra Studio – “Rough Cut”, the hidden game (Settings › Have a code? › game). Our own little game, made for
-   Ultra Studio: the rushes roll past the playhead – hold to keep a good take in your cut, let go before a fluff gets
-   in. Plain canvas, no libraries, no pictures or sounds, and this file is only read when the game is opened
-   (js/extra is not loaded at start-up). The best score is kept in this computer's settings. */
+/* JMG Ultra Studio – the hidden games (Settings › Have a code? › game): a menu, and the screen every game shares –
+   start, pause, score, ending, mouse and keys. Our own little games, made for Ultra Studio. Plain canvas: no libraries,
+   no pictures, no sounds. Nothing here loads at start-up: this file is read when the code is typed, and each game's own
+   file (js/extra/games/<id>.js) when it is first played. Best scores are kept in this computer's settings.
+
+   A game: { id, name, icon, line, how, height, arrows, letters, ranks: [[score, title, line]],
+             fresh(rand) -> state {t, score, lives, over, msg, msgT, pops, shake}, step(state, dt, input), draw(kit, state, input), tally(state) }
+   input: { x, y (on the canvas), hold, mouse (held with the mouse, not Space), taps: [{x, y}], keys: {ArrowUp: true…}, typed: 'abc' } */
 (function () {
   'use strict';
-  const US = window.US, h = US.h;
-  const FLUFFS = ['um…', 'cough', 'boom in shot', 'phone rings', 'out of focus', 'siren', '“sorry, again”', 'lens cap', 'blinked', 'plane overhead'];
-  const W = 560, H = 250, HEAD = 190, LANE = 78, LANE_H = 64;
+  const US = window.US, h = US.h, W = 560;
+  const MENU = [
+    { id: 'rough-cut', name: 'Rough Cut', icon: '✂️', line: 'Keep the good takes. Dodge the coughs.' },
+    { id: 'boom', name: 'Boom!', icon: '🎤', line: 'Get the mic close. Never, ever in shot.' },
+    { id: 'one-more-note', name: 'One More Note', icon: '📝', line: 'The client has feedback. All of it.' },
+    { id: 'focus-puller', name: 'Focus Puller', icon: '👁️', line: 'He moves. You turn the ring. He moves again.' },
+    { id: 'render-run', name: 'Render Run', icon: '🏃', line: '99% done. 99% done. 99% done.' }
+  ];
+  const defs = {};
 
-  /** A new game. Everything the game knows is in here, so step() can be tested without a screen. */
-  function fresh(rand) {
-    return { t: 0, x: 0, speed: 130, score: 0, patience: 3, streak: 0, best: 0, over: false, clips: [], next: 320, n: 0, kept: [], msg: 'Hold to keep the good takes', msgT: 3, rand: rand || Math.random };
+  /* ---------- what the games share ---------- */
+  const base = rand => ({ t: 0, score: 0, lives: 3, over: false, best: 0, pops: [], shake: 0, msg: '', msgT: 0, rand: rand || Math.random });
+  const say = (s, text, secs) => { s.msg = text; s.msgT = secs || 1.6; };
+  const pop = (s, text, hue, x, y) => { s.pops.push({ text, hue, x, y, t: 0.8 }); };
+  /** The clock, messages and floating scores; every game calls it first. */
+  function tick(s, dt) { s.t += dt; s.msgT -= dt; s.shake = Math.max(0, s.shake - dt); for (const p of s.pops) p.t -= dt; s.pops = s.pops.filter(p => p.t > 0); }
+  /** One of three chances gone. */
+  function strike(s, text) { s.lives--; s.shake = 0.35; say(s, text, 2); if (s.lives <= 0) { s.lives = 0; s.over = true; s.best = Math.max(s.best, Math.round(s.score)); } }
+  const pick = (s, list) => list[Math.min(list.length - 1, Math.floor(s.rand() * list.length))];
+  const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+  const rank = (def, score) => def.ranks.filter(r => score >= r[0]).pop();
+  const bestKey = id => (id === 'rough-cut' ? 'game.best' : 'game.best.' + id);
+  const best = id => +US.settings.get(bestKey(id), 0) || 0;
+
+  /** The pens a game draws with. */
+  function makeKit(g, css, H, dpr, still) {
+    const kit = { g, css, W, H, dpr, still,
+      font(px, w) { g.font = `${w || 600} ${px}px system-ui, sans-serif`; },
+      text(t, x, y, colour, align) { g.fillStyle = colour; g.textAlign = align || 'left'; g.fillText(t, x, y); },
+      box(x, y, w, hh, r, colour) { r = Math.min(r, w / 2, hh / 2); g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + hh, r); g.arcTo(x + w, y + hh, x, y + hh, r); g.arcTo(x, y + hh, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); if (colour) { g.fillStyle = colour; g.fill(); } },
+      dot(x, y, r, colour) { g.beginPath(); g.arc(x, y, Math.max(0, r), 0, Math.PI * 2); g.fillStyle = colour; g.fill(); },
+      fade(y0, y1, a, b) { const f = g.createLinearGradient(0, y0, 0, y1); f.addColorStop(0, a); f.addColorStop(1, b); return f; }
+    };
+    return kit;
   }
-  /** More rushes: good takes and fluffs in turn (sometimes two takes back to back), shorter as it speeds up. */
-  function feed(s) {
-    while (s.next < s.x + W * 1.5) {
-      const good = s.n % 2 === 0 || s.rand() < 0.22, tight = Math.max(0.55, 1 - s.t / 150);
-      const len = good ? (110 + s.rand() * 170) * tight + 50 : (45 + s.rand() * 80) * tight + 30;
-      s.clips.push({ a: s.next, b: s.next + len, good, name: good ? 'Take ' + (1 + s.clips.filter(c => c.good).length) : FLUFFS[Math.floor(s.rand() * FLUFFS.length)], got: 0, hit: false });
-      s.next += len + 14 + s.rand() * 30; s.n++;
-    }
-    while (s.clips.length && s.clips[0].b < s.x - HEAD - 40) s.clips.shift();
-  }
-  /** Move on by dt seconds, holding or not. */
-  function step(s, dt, hold) {
-    if (s.over) return s;
-    s.t += dt; s.speed = 130 + Math.min(260, s.t * 4); s.msgT -= dt;
-    const from = s.x, to = (s.x += s.speed * dt);
-    feed(s);
-    for (const c of s.clips) {
-      const part = Math.max(0, Math.min(to, c.b) - Math.max(from, c.a));   // how much of it passed the playhead just now
-      if (part > 0 && hold) {
-        if (c.good) { c.got += part; s.score += part * 0.1 * (1 + Math.min(s.streak, 8) * 0.5); }
-        else if (!c.hit) { c.hit = true; s.patience--; s.streak = 0; say(s, `“${c.name}” is in the cut. The client winces.`); if (s.patience <= 0) { s.over = true; s.best = Math.max(s.best, Math.round(s.score)); } }
+  function paint(kit, def, s, input, paused) {
+    const { g, css, H, font, text, still } = kit;
+    g.clearRect(0, 0, W, H); g.textBaseline = 'middle';
+    g.save(); if (s.shake > 0 && !still && !s.over && !paused) g.translate(Math.sin(s.shake * 70) * 5 * (s.shake / 0.35), Math.cos(s.shake * 55) * 2);
+    def.draw(kit, s, input);
+    font(15, 700);
+    for (const p of s.pops) { g.globalAlpha = Math.min(1, p.t * 2.5); text(p.text, p.x, p.y - (still ? 0 : (0.8 - p.t) * 24), css[p.hue] || css.text, 'center'); }
+    g.globalAlpha = 1; g.restore();
+    const ink = def.ink || css.text, ink2 = def.ink ? 'rgba(255,255,255,.75)' : css.text2;
+    font(16, 700); text(String(Math.round(s.score)), W - 12, 18, ink, 'right');
+    font(12); text(`best ${Math.max(s.best, Math.round(s.score))} · patience ${'●'.repeat(s.lives)}${'○'.repeat(3 - s.lives)}`, W - 12, 37, ink2, 'right');
+    if (s.over || paused) {
+      const mid = (t, y, c) => text(t, W / 2, y, c, 'center'), top = (H - 250) / 2;
+      g.globalAlpha = 0.93; g.fillStyle = css.bg; g.fillRect(0, 0, W, H); g.globalAlpha = 1;
+      if (s.over) {
+        const r = rank(def, Math.round(s.score));
+        font(12); mid('THAT’S A WRAP – YOU ARE', top + 42, css.text2); font(24, 700); mid(r[1], top + 70, css.text); font(13); mid(r[2], top + 97, css.text2);
+        font(30, 700); mid(String(Math.round(s.score)), top + 135, s.record ? css.gold : css.text);
+        font(12); mid(s.record ? '★ A new best' : `best ${s.best}`, top + 160, s.record ? css.gold : css.text2);
+        mid(def.tally(s), top + 186, css.text2); mid('Space or click for take two', top + 218, css.text);
+      } else {
+        font(24, 700); mid(s.t ? 'Paused' : def.name, top + 88, css.text); font(13); mid(s.t ? 'The client is on the phone.' : def.line, top + 118, css.text2);
+        font(12); mid(s.t ? 'Space or click to carry on' : 'Space or click to start', top + 156, css.text);
       }
-      if (!c.done && to >= c.b) {
-        c.done = true;
-        if (!c.good) continue;
-        const share = c.got / (c.b - c.a);
-        if (share > 0.9) { s.streak++; s.score += 5 * Math.min(s.streak, 8); say(s, s.streak > 1 ? `Clean take ×${s.streak}` : 'Clean take'); }
-        else if (share < 0.25) s.streak = 0;
-        if (share > 0.25) s.kept.push(share);
-      }
+    } else if (s.msgT > 0 && s.msg) {
+      font(13, 700); const w = g.measureText ? (g.measureText(s.msg) || {}).width || 200 : 200, y = def.msgY || 54;
+      g.globalAlpha = Math.min(1, s.msgT * 3) * 0.8; kit.box(W / 2 - w / 2 - 10, y - 12, w + 20, 24, 12, css.bg); g.globalAlpha = Math.min(1, s.msgT * 3); text(s.msg, W / 2, y, css.text, 'center'); g.globalAlpha = 1;
     }
-    return s;
-  }
-  function say(s, text) { s.msg = text; s.msgT = 1.6; }
-
-  /* ---------- the screen ---------- */
-  function draw(g, s, hold, css) {
-    g.clearRect(0, 0, W, H);
-    g.font = '600 12px system-ui, sans-serif'; g.textBaseline = 'middle';
-    g.fillStyle = css.text2; g.textAlign = 'left'; g.fillText('RUSHES', 12, LANE - 14);
-    g.fillStyle = css.surface; g.fillRect(0, LANE, W, LANE_H);
-    for (const c of s.clips) {
-      const x = HEAD + (c.a - s.x), w = c.b - c.a;
-      if (x > W || x + w < 0) continue;
-      g.globalAlpha = c.good ? 0.85 : 0.75; g.fillStyle = c.good ? css.ok : css.err; g.fillRect(x, LANE + 4, w, LANE_H - 8);
-      if (c.good && c.got) { g.globalAlpha = 1; g.fillStyle = css.accent; g.fillRect(x, LANE + LANE_H - 10, Math.min(w, c.got), 6); }
-      g.globalAlpha = 1; g.fillStyle = css.bg; g.save(); g.beginPath(); g.rect(x, LANE, w, LANE_H); g.clip(); g.fillText(c.name, x + 6, LANE + LANE_H / 2 - 3); g.restore();
-    }
-    // the playhead, lit while you hold
-    g.fillStyle = hold ? css.accentHi : css.text; g.fillRect(HEAD - 1, LANE - 8, hold ? 3 : 2, LANE_H + 16);
-    g.beginPath(); g.moveTo(HEAD - 7, LANE - 8); g.lineTo(HEAD + 8, LANE - 8); g.lineTo(HEAD + 0.5, LANE + 2); g.fill();
-    // your cut: one block per take kept, as tall as how much of it you got
-    g.fillStyle = css.text2; g.fillText('YOUR CUT', 12, 176);
-    s.kept.slice(-34).forEach((share, i) => { g.fillStyle = share > 0.9 ? css.ok : css.accent; g.fillRect(12 + i * 16, 222 - share * 30, 13, share * 30); });
-    g.textAlign = 'right'; g.fillStyle = css.text; g.font = '700 16px system-ui, sans-serif';
-    g.fillText(String(Math.round(s.score)), W - 12, 20);
-    g.font = '600 12px system-ui, sans-serif'; g.fillStyle = css.text2;
-    g.fillText(`best ${Math.max(s.best, Math.round(s.score))} · client’s patience ${'●'.repeat(Math.max(0, s.patience))}${'○'.repeat(3 - Math.max(0, s.patience))}`, W - 12, 40);
-    g.textAlign = 'center';
-    if (s.over) { g.fillStyle = css.text; g.font = '700 18px system-ui, sans-serif'; g.fillText('That’s a wrap', W / 2, 26); g.font = '600 12px system-ui, sans-serif'; g.fillStyle = css.text2; g.fillText(`${s.kept.length} takes in the cut · click or press Space to go again`, W / 2, 48); }
-    else if (s.msgT > 0) { g.fillStyle = css.text; g.fillText(s.msg, W / 2, 26); }
   }
 
-  function open() {
-    const canvas = h('canvas.game-canvas', { width: W, height: H, tabIndex: 0, 'aria-label': 'Rough Cut: hold Space or the mouse button to keep the good takes' });
-    const g = canvas.getContext && canvas.getContext('2d');
+  /* ---------- playing ---------- */
+  function play(id) {
+    const def = defs[id], H = def.height || 300;
+    const dpr = Math.max(1, Math.min(2, window.devicePixelRatio || 1));   // sharp on a Retina screen
+    const canvas = h('canvas.game-canvas', { width: Math.round(W * dpr), height: Math.round(H * dpr), 'aria-hidden': 'true' });
+    const g = canvas.getContext && canvas.getContext('2d'); if (g && g.scale) g.scale(dpr, dpr);
     const cs = getComputedStyle(document.documentElement), v = (n, d) => (cs.getPropertyValue(n) || '').trim() || d;
-    const css = { bg: v('--bg', '#1e1e1e'), surface: v('--surface-2', '#333'), text: v('--text', '#eee'), text2: v('--text-2', '#aaa'), ok: v('--ok', '#3ecf8e'), err: v('--err', '#ff6363'), accent: v('--accent', '#7c6cf0'), accentHi: v('--accent-hi', '#9284ff') };
-    const best = () => +US.settings.get('game.best', 0) || 0;
-    let s = fresh(), hold = false, last = 0, alive = true, seen = false;
-    s.best = best();
-    const again = () => { s = fresh(); s.best = best(); };
-    const down = () => { if (s.over) again(); else hold = true; }, up = () => { hold = false; };
-    const key = e => { if (e.code !== 'Space' && e.key !== ' ') return; e.preventDefault(); e.stopPropagation(); if (e.type === 'keydown') { if (!e.repeat) down(); } else up(); };
-    canvas.addEventListener('mousedown', e => { e.preventDefault(); canvas.focus(); down(); });
-    window.addEventListener('mouseup', up); window.addEventListener('blur', up);
+    const css = { bg: v('--bg', '#1e1e1e'), surface: v('--surface-2', '#333'), text: v('--text', '#eee'), text2: v('--text-2', '#aaa'), ok: v('--ok', '#3ecf8e'), err: v('--err', '#ff6363'), accent: v('--accent', '#7c6cf0'), accentHi: v('--accent-hi', '#9284ff'), gold: '#f5b942', coffee: '#c49a6c' };
+    const still = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    const kit = g && makeKit(g, css, H, dpr, still);
+    // the keys go to a box nobody sees: Premiere leaves the keyboard alone while something in a panel is being typed in
+    const box = h('input.game-keys', { type: 'text', autocomplete: 'off', spellcheck: false, 'aria-label': `${def.name}: ${def.how}`, oninput: () => { box.value = ''; } });
+    const grab = () => { if (box.focus) box.focus({ preventScroll: true }); };
+    const input = { x: W / 2, y: H / 2, hold: false, mouse: false, taps: [], keys: {}, typed: '' };
+    let s, paused, last = 0, alive = true, seen = false, ended = 0;
+    const calm = () => { input.hold = false; input.taps = []; input.typed = ''; input.keys = {}; };
+    const again = wait => { s = def.fresh(); s.best = best(id); paused = !!wait; calm(); };
+    again(true);
+    const pause = () => { calm(); if (!s.over) paused = true; };
+    // a moment after the end before a press starts again: the last press would otherwise skip the score
+    const down = tap => { if (s.over) { if (performance.now() - ended > 700) again(); } else if (paused) paused = false; else { input.hold = true; input.mouse = tap; if (tap) input.taps.push({ x: input.x, y: input.y }); } };
+    const up = () => { input.hold = false; };
+    const at = e => { const r = canvas.getBoundingClientRect(); if (r.width) { input.x = clamp((e.clientX - r.left) * W / r.width, 0, W); input.y = clamp((e.clientY - r.top) * H / r.height, 0, H); } };
+    const key = e => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const space = e.code === 'Space' || e.key === ' ', p = /^p$/i.test(e.key), arrow = def.arrows && /^Arrow/.test(e.key), letter = def.letters && /^[a-z]$/i.test(e.key) && !p;
+      if (!space && !p && !arrow && !letter) { if (e.key.length === 1 || /^(Delete|Backspace|Arrow\w+)$/.test(e.key)) { e.preventDefault(); e.stopPropagation(); } return; }   // any other key does nothing at all
+      e.preventDefault(); e.stopPropagation();
+      const press = e.type === 'keydown';
+      if (arrow) { input.keys[e.key] = press && !paused; return; }
+      if (press && e.repeat) return;
+      if (space) { if (press) down(false); else up(); } else if (press && p) { if (paused) paused = false; else pause(); } else if (press && letter && !paused) input.typed += e.key.toLowerCase();
+    };
+    canvas.addEventListener('mousemove', at);
+    canvas.addEventListener('mousedown', e => { e.preventDefault(); grab(); at(e); down(true); });
+    window.addEventListener('mouseup', up); window.addEventListener('blur', pause);
     document.addEventListener('keydown', key, true); document.addEventListener('keyup', key, true);
-    const stop = () => { if (!alive) return; alive = false; window.removeEventListener('mouseup', up); window.removeEventListener('blur', up); document.removeEventListener('keydown', key, true); document.removeEventListener('keyup', key, true); };
+    window.addEventListener('pagehide', stop); US.host.holdKeys(true);
+    function stop() { if (!alive) return; alive = false; US.host.holdKeys(false); window.removeEventListener('pagehide', stop); window.removeEventListener('mouseup', up); window.removeEventListener('blur', pause); document.removeEventListener('keydown', key, true); document.removeEventListener('keyup', key, true); }
     (function frame(now) {
       if (!alive) return;
       if (canvas.isConnected) seen = true; else if (seen) return stop();   // the window was closed
       const dt = Math.min(0.05, last ? (now - last) / 1000 : 0); last = now;
-      const was = s.over;
-      if (!document.hidden) step(s, dt, hold);
-      if (s.over && !was) { hold = false; if (s.best > best()) US.settings.set('game.best', s.best); }
-      if (g) draw(g, s, hold, css);
+      if (document.hidden) pause();
+      if (seen && document.activeElement === document.body) grab();
+      if (!paused && !s.over) {
+        def.step(s, dt, input); input.taps = []; input.typed = '';
+        if (s.over) { calm(); ended = performance.now(); s.record = s.best > best(id); if (s.record) US.settings.set(bestKey(id), s.best); }
+      }
+      if (kit) paint(kit, def, s, input, paused);
       requestAnimationFrame(frame);
     })(0);
-    US.ui.modal({ title: 'Rough Cut', wide: true,
-      body: h('div.game-wrap', canvas, h('div.field-hint', 'The rushes roll past the playhead. Hold Space (or the mouse button) to keep a green take in your cut; let go before a red fluff reaches it. Whole takes in a row score more. Three fluffs in the cut and the client walks.')),
-      buttons: [{ label: 'Back to work', value: 1, kind: 'primary' }] }).then(stop);
-    setTimeout(() => canvas.focus && canvas.focus(), 50);
-    return { canvas, stop, get state() { return s; } };
+    const shut = US.ui.modal({ title: def.name, wide: true,
+      body: h('div.game-wrap', canvas, box, h('div.field-hint', def.how + ' P pauses.')),
+      buttons: [{ label: 'All games', value: 'menu', kind: 'ghost' }, { label: 'Back to work', value: 1, kind: 'primary' }] }).then(x => { stop(); if (x === 'menu') open(); });
+    setTimeout(grab, 50);
+    return { canvas, stop, shut, input, def, get state() { return s; }, get paused() { return paused; }, set paused(x) { paused = x; } };
   }
 
-  US.game = { open, fresh, step, feed };
+  /* ---------- the menu ---------- */
+  function open() {
+    let chosen = '';
+    const grid = h('div.game-menu', MENU.map(m => h('button.game-card', { dataset: { game: m.id }, onclick: () => { chosen = m.id; const b = grid.closest('.modal').querySelector('.modal-buttons .btn'); if (b) b.click(); } },
+      h('span.game-icon', { 'aria-hidden': 'true' }, m.icon), h('span.game-text', h('strong', m.name), h('span', m.line), h('small', best(m.id) ? `Best ${best(m.id)}` : 'Not played yet')))));
+    US.ui.modal({ title: 'Take five', wide: true, body: h('div', h('div.muted.game-menu-line', 'The render’s going anyway.'), grid), buttons: [{ label: 'Back to work', value: 1, kind: 'primary' }] }).then(async () => {
+      if (!chosen) return;
+      try { if (!defs[chosen]) await US.loadScript(`js/extra/games/${chosen}.js`); play(chosen); }
+      catch (e) { US.ui.toast({ type: 'warn', title: 'That game couldn’t be opened.', timeout: 3000 }); }
+    });
+    setTimeout(() => { const c = grid.querySelector('button'); if (c) c.focus(); }, 50);
+  }
+
+  US.game = { open, play, defs, MENU, add: def => { defs[def.id] = def; }, rank, paint, makeKit, base, tick, say, pop, strike, pick, clamp };
 })();

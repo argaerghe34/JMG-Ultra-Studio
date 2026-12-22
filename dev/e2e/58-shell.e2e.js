@@ -50,8 +50,10 @@ try {
   const code = set.querySelector('.settings-code input');
   code.value = 'game'; code.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
   await T.sleep(900);
+  const cards = $$('.modal .game-card'); T.assert(cards.length === 5, 'typing “game” opens the menu of five');
+  cards[0].click(); await T.sleep(600);
   const canvas = document.querySelector('.modal .game-canvas');
-  T.assert(canvas && US.game, 'typing “game” opens Rough Cut');
+  T.assert(canvas && US.game, 'Rough Cut opens');
   T.assert(canvas.getContext('2d').getImageData(0, 80, canvas.width, 60).data.some(x => x > 0), 'the game draws');
   $$('.modal .btn').forEach(b => b.click()); await T.sleep(200);
   T.assert(!document.querySelector('.game-canvas'), 'Back to work closes it');

@@ -432,7 +432,7 @@
      * -> {found: false} | {found: true, seqId, track, trackName, start, end, log}
      */
     fn.mvfxDropped = function (a) {
-        var seq = app.project.activeSequence, log = [];
+        var seq = U.project().activeSequence, log = [];
         if (!seq) return { found: false };
         var hit = null, track = -1, t, k, c, p;
         for (t = 0; t < seq.videoTracks.numTracks && !hit; t++) {

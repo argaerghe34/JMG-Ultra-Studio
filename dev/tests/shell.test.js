@@ -117,11 +117,31 @@ test('Settings › Take the tour offers the Full guide', () => assert.ok(shell()
 test('the hidden game: “game” in the code box opens it; loaded only then; small; the rules hold', () => {
   const g = shell().game;
   assert.ok(!g.loadedAtStart && !g.inIndex && !g.inTools, 'the game must not load at start-up');
-  assert.ok(g.bytes < 12000, 'the game is ' + g.bytes + ' bytes');
+  assert.ok(g.bytes < 16000, 'the menu and shared screen are ' + g.bytes + ' bytes');
+  assert.deepStrictEqual(g.menu, ['rough-cut', 'boom', 'one-more-note', 'focus-puller', 'render-run']);
+  assert.ok(g.loaded.join() === 'js/extra/games/rough-cut.js' && g.back === 5, 'only the game picked is loaded; All games goes back to the menu');
   assert.ok(g.scriptAsked && g.boxCleared && g.opened);
   assert.ok(g.hiddenStill, 'the game code must not unlock the hidden tabs');
   assert.ok(g.always.over && g.always.patience === 0, 'holding all the time lets three fluffs in: game over');
   assert.ok(!g.never.over && g.never.score === 0, 'never holding scores nothing and loses nothing');
   assert.ok(!g.perfect.over && g.perfect.patience === 3 && g.perfect.score > 1000 && g.perfect.kept > 10, 'keeping only good takes scores and keeps the client');
   assert.ok(g.bestKept);
+  assert.ok(g.again.cards === 5 && g.again.enterEnds, 'the code works again after Back to work: ' + JSON.stringify(g.again));
+  assert.ok(g.keys.asked === 34 && g.keys.given && g.keys.times === 2, 'Premiere’s keys are held while playing and given back: ' + JSON.stringify(g.keys));
+  const f = g.finer;
+  assert.ok(f.gold > f.plain * 2 && f.plain > f.loose && f.exact.join() === '1,0', 'gold counts triple; letting go on the cut is a bonus: ' + JSON.stringify(f));
+  assert.ok(f.brush === 3 && f.coffee === 2, 'brushing a fluff is forgiven; coffee wins back patience');
+  assert.deepStrictEqual(f.ranks, ['Runner', 'Assistant editor', 'Legend of the edit']);
+  for (const [id, x] of Object.entries(g.all)) {
+    const said = id + ': ' + JSON.stringify(x);
+    assert.ok(x.bytes < 16000 && x.ranks >= 6 && x.how > 60 && x.good.tally, said);
+    assert.ok(x.good.score > 400 && x.good.score > x.idle.score * 3 && x.good.t > 40, 'playing well pays: ' + said);
+    if (id !== 'rough-cut') assert.ok(x.idle.lives === 0 && x.idle.t < 60, 'doing nothing loses: ' + said);
+  }
+});
+test('the clapperboard: five quick clicks on the JU mark, not four; the open sequence on it, the next take each time', () => {
+  const c = shell().clap;
+  assert.deepStrictEqual(c.claps, [0, 1]);
+  assert.ok(/Main Cut/.test(c.text) && /Take2/.test(c.text), c.text);
+  assert.strictEqual(c.other, 1, 'another sequence starts at take 1');
 });
