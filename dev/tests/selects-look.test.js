@@ -109,6 +109,6 @@ test('checking: only on this computer, best first, what was said kept per media 
 test('the model it uses is the one on this computer chosen in Settings – never the cloud', () => {
   const src = fs.readFileSync(path.join(__dirname, '..', '..', 'js', 'tools', '10-selects-look.js'), 'utf8');
   assert.ok(!/US\.ai\.media\(/.test(src), 'no cloud route');
-  assert.ok(/US\.ai\.localAt\(/.test(src) && /provider: 'local'/.test(src));
+  assert.ok(/US\.models\.ask\(/.test(src) && /provider: 'local'/.test(src));
   assert.ok(!/models\.download|\.download\(/.test(src), 'nothing is downloaded from here');
 });

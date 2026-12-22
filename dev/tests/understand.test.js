@@ -77,12 +77,16 @@ test('the built-in listener: silence, wind and a burst of noise are found in mad
   assert.deepStrictEqual([wav.length, wav.readUInt32LE(24), wav.readInt16LE(46), wav.readInt16LE(48), wav.readInt16LE(50)], [52, 16000, 16384, -32767, 32767]);
 });
 
-test('the models’ list: every file is HTTPS from its makers with a size and checksum; models.json in the repository is the same list', () => {
+test('the models’ list: every file is HTTPS from its makers with a size and checksum; models-2.json in the repository is the same list; models.json, for older copies, stays as it was', () => {
   assert.ok(M.validManifest(M.BUILTIN));
-  for (const m of M.BUILTIN.models) { assert.ok(/^(Apache-2\.0|MIT)$/.test(m.licence), m.id + ' has a licence that allows this use'); assert.ok(m.files.find(f => f.role === 'model') && m.files.find(f => f.role === 'mmproj') && m.what && m.memory && m.source); }
+  for (const m of M.BUILTIN.models) { assert.ok(/^(Apache-2\.0|MIT)$/.test(m.licence) || (m.licenceNote && /US\$10 million/.test(m.licenceNote)), m.id + ' has a licence that allows this use, or says who may use it'); assert.ok(m.files.find(f => f.role === 'model') && m.files.find(f => f.role === 'mmproj') && m.what && m.memory && m.source); }
   assert.ok(M.BUILTIN.models.some(m => m.use.includes('vision')) && M.BUILTIN.models.some(m => m.use.includes('listening')));
   assert.deepStrictEqual(Object.keys(M.BUILTIN.runtime.builds).sort(), ['darwin-arm64', 'darwin-x64', 'win32-x64']);
-  assert.deepStrictEqual(JSON.parse(fs.readFileSync(path.join(ROOT, 'models.json'), 'utf8')), JSON.parse(JSON.stringify(M.BUILTIN)), 'models.json (what “Check for updates” reads) matches the list built in');
+  assert.deepStrictEqual(JSON.parse(fs.readFileSync(path.join(ROOT, 'models-2.json'), 'utf8')), JSON.parse(JSON.stringify(M.BUILTIN)), 'models-2.json (what “Check for updates” reads) matches the list built in');
+  // copies from before models-2.json read models.json and would show and start newer entries wrongly: it is never added to
+  const old = JSON.parse(fs.readFileSync(path.join(ROOT, 'models.json'), 'utf8'));
+  assert.deepStrictEqual([old.version, old.models.map(m => m.id), old.runtime.version], [1, ['smolvlm2-500m', 'smolvlm2-2.2b', 'gemma-4-e2b', 'gemma-4-e4b'], 'b12359']);
+  for (const o of old.models) assert.ok(M.get(o.id) && M.get(o.id).version === o.version, o.id + ' is still in the list: a model someone has is retired, never dropped');
   // a list that doesn't check out is never believed
   const bad = JSON.parse(JSON.stringify(M.BUILTIN)); bad.version = 9; bad.models[0].files[0].url = 'http://example.com/x.gguf';
   assert.strictEqual(M.validManifest(bad), false);
@@ -253,6 +257,91 @@ test('a list that only adds models is taken as it is: they show up to download, 
     assert.deepStrictEqual([r.checked, r.updates.length, M.pendingUpdates().length], [true, 0, 0]);
     assert.ok(M.get('brand-new') && !M.installed('brand-new') && M.installed('tiny'));
   } finally { US.settings.set('understand.cataloguePending', null); T.undo(); }
+});
+
+test('updates that were stopped part-way: what is here is taken, old versions go, a deleted model isn’t offered again, and a model dropped from the list stays', async () => {
+  const T = tinyCatalogue(), dirs = () => fs.readdirSync(M.dir()).filter(x => !/^helper/.test(x)).sort();
+  const fill = (id, v) => { const d = path.join(M.dir(), `${id}-v${v}`); fs.mkdirSync(d, { recursive: true }); for (const x of T.files) fs.writeFileSync(path.join(d, x.name), x.body); };
+  try {
+    addSecond(T);
+    const next = JSON.parse(JSON.stringify(M.manifest())); next.version = 6; next.models.forEach(m => { m.version = '2'; });
+    US.settings.set('understand.cataloguePending', next); fill('tiny', '2');   // the first came down, then Stop
+    assert.deepStrictEqual(M.pendingUpdates().map(u => u.id), ['second']);
+    fill('second', '2');   // the second too, but the list was never taken
+    assert.deepStrictEqual(M.pendingUpdates(), []);
+    await soon(50);
+    assert.deepStrictEqual([M.manifest().version, dirs()], [6, ['second-v2', 'tiny-v2']], 'in use, and the old ones have gone');
+    fill('tiny', '1'); M.remove('tiny');
+    assert.deepStrictEqual([dirs(), M.pendingUpdates()], [['second-v2'], []], 'every version deleted: nothing to offer');
+    // a list without a model that is here
+    const less = JSON.parse(JSON.stringify(next)); less.version = 7; less.models = less.models.filter(m => m.id !== 'second');
+    await M.checkUpdates({ fetch: async () => JSON.stringify(less) });
+    assert.ok(M.manifest().version === 7 && M.installed('second') && M.get('second').retired, 'still listed, so it works and can be deleted');
+  } finally { US.settings.set('understand.cataloguePending', null); T.undo(); }
+});
+
+test('a helper that is slow to go: the next model waits for it; one that won’t go is made to; and nothing starts once the panel is closing', async () => {
+  const T = tinyCatalogue(), log = []; let slow = 0;
+  const spawn = (exe, args) => {
+    const p = new EventEmitter(), srv = http.createServer((q, rs) => { rs.writeHead(200); rs.end('{}'); }); srv.listen(+args[args.indexOf('--port') + 1], '127.0.0.1');
+    let gone = false; const end = () => { if (!gone) { gone = true; srv.close(); log.push('gone'); p.emit('exit'); } };
+    p.pid = 0; p.stderr = new EventEmitter(); p.kill = sig => { log.push(sig || 'asked'); if (sig === 'SIGKILL') end(); else if (slow !== Infinity) setTimeout(end, slow); };
+    log.push('start'); return p;
+  };
+  const keepST = global.setTimeout;
+  try {
+    addSecond(T); slow = 300;
+    await M.start('tiny', { spawn }); M.stop();
+    await M.start('second', { spawn });
+    assert.deepStrictEqual(log, ['start', 'asked', 'gone', 'start'], 'never two at once, also after a Stop');
+    log.length = 0; slow = Infinity;
+    global.setTimeout = (fn, ms, ...a) => keepST(fn, ms === 5000 ? 100 : ms, ...a);
+    M.stop(); await M.start('tiny', { spawn });
+    assert.deepStrictEqual(log, ['asked', 'SIGKILL', 'gone', 'start']);
+    slow = 0;
+  } finally { global.setTimeout = keepST; T.undo(); }
+});
+
+test('one place asks Ultra Studio’s models: the entry’s own settings, JSON on one line, and how the helper is started for it', async () => {
+  const T = tinyCatalogue(), keepS = M.start, keepA = US.ai.localAt, seen = [];
+  try {
+    const man = JSON.parse(JSON.stringify(T.man)); Object.assign(man.models[0], { ask: { temperature: 0.1 }, serve: { topK: 50, repeatPenalty: 1.1, ctx: 4096, ubatch: 2048 }, needs: 1 });
+    US.settings.set('understand.catalogue', man);
+    M.start = async () => 'http://127.0.0.1:1'; US.ai.localAt = async r => { seen.push(r); return {}; };
+    const req = { system: 'Log it.', user: 'x', schema: { type: 'object' } };
+    await M.ask('tiny', req); await M.ask('tiny', { system: 'Say it.', user: 'x', temperature: 0 });
+    assert.deepStrictEqual(seen.map(r => [r.model, r.temperature, /ONE line/.test(r.system), r.url]), [['tiny', 0.1, true, 'http://127.0.0.1:1'], ['tiny', 0, false, 'http://127.0.0.1:1']]);
+    assert.strictEqual(req.system, 'Log it.', 'the caller’s request isn’t changed');
+    const a = M.startArgs(M.get('tiny'), 5, 8), at = f => a[a.indexOf(f) + 1];
+    assert.deepStrictEqual([at('--host'), at('--port'), at('--threads'), at('--ctx-size'), at('--top-k'), at('--repeat-penalty'), at('--ubatch-size'), at('--batch-size'), at('--parallel'), at('--cache-ram')], ['127.0.0.1', '5', '4', '4096', '50', '1.1', '2048', '2048', '1', '0']);
+    // a model that needs a newer helper than the one here says so
+    man.models[0].needs = 99; US.settings.set('understand.catalogue', man); M.start = keepS;
+    assert.ok(M.tooOld(M.get('tiny')));
+    await assert.rejects(() => M.start('tiny'), e => /needs a newer helper/.test(e.title));
+    // an entry for something this version can't do isn't shown
+    man.models.push(Object.assign({}, man.models[0], { id: 'later', use: ['smelling'] })); US.settings.set('understand.catalogue', man);
+    assert.ok(M.validManifest(man) && !M.get('later') && M.get('tiny'));
+  } finally { M.start = keepS; US.ai.localAt = keepA; T.undo(); }
+});
+
+test('choosing another vision model doesn’t start the project again; “Look again” does those clips with the new one, and what was heard stays', async () => {
+  project('Relook film'); const T = tinyCatalogue(), R = fakeRoutes({}), item = { id: 'r1', path: tmp('R1.mp4'), name: 'R1.mp4', duration: 20 };
+  try {
+    await U.analyse(item); const first = U.peek(item.path);
+    assert.strictEqual(first.vision.by, 'tiny@1');
+    addSecond(T); US.settings.set('understand.visionModel', 'second');
+    U.queue.items = [item]; U.queue.listed = true; U.queue.project = US.ctx.project.path;
+    assert.deepStrictEqual([U.needs(U.peek(item.path)).vision, U.others().clips, U.others().by], [false, 1, 'Tiny']);
+    const n = R.calls.vision.length; await U.runAll(job, { heavy: false }); assert.strictEqual(R.calls.vision.length, n, 'nothing to do');
+    await U.runAll(job, { heavy: false, again: true });
+    const now = U.peek(item.path);
+    assert.ok(R.calls.vision.length > n && now.vision.by === 'second@1' && now.sounds.length === first.sounds.length && U.others().clips === 0);
+  } finally { R.restore(); T.undo(); }
+});
+
+test('a small model’s “nothing” isn’t an event', () => {
+  const ev = ['none', 'Reaction: none', 'no gesture visible', 'No visible reaction.', 'nothing', 'N/A', 'she nods', 'no one looks up'].map(what => ({ at: 1, kind: 'reaction', what }));
+  assert.deepStrictEqual(P.tidyVision({ shots: [], events: ev }, [1], 10, 10).events.map(e => e.text), ['she nods', 'no one looks up']);
 });
 
 test('Describe footage: with no Claude or Gemini key, Ultra Studio’s own model on this computer is found', () => {
@@ -506,7 +595,7 @@ test('Settings › Vision & listening models in jsdom: both routes with pros, co
   assert.deepStrictEqual([o.inSettings.ownCards, o.inSettings.cardTitles], [0, []], 'no cards inside Settings’ card (they would break Settings’ order)');
   assert.ok(o.prosCons.pros >= 6 && o.prosCons.cons >= 6, 'pros and cons for both');
   assert.deepStrictEqual(o.estimate, { footage: true, local: true, cloud: true, assumed: true }, 'the estimate is for this project, and says what is assumed');
-  assert.ok(o.downloads.length === 4 && o.downloads.every(t => /\d (MB|GB)/.test(t)) && o.deleteButtons === 0, 'nothing downloaded; each size is on its button: ' + o.downloads);
+  assert.ok(o.downloads.length === 3 && o.downloads.every(t => /\d (MB|GB)/.test(t)) && o.deleteButtons === 0, 'nothing downloaded; each size is on its button: ' + o.downloads);
   assert.ok(o.kept && o.autoUpdate && o.status && o.statusText);
   assert.ok(o.confirm && /see and hear/.test(o.confirm.title) && o.confirm.says && /Keep it on this computer/.test(o.confirm.buttons[0]) && /Yes – up to about/.test(o.confirm.buttons[1]), JSON.stringify(o.confirm));
   assert.deepStrictEqual(o.afterNo, { route: 'local', mediaOn: false }, 'cloud stays off on “no”');

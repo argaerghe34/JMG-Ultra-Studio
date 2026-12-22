@@ -153,7 +153,13 @@ test('models for this computer: nothing downloads by itself – asked first with
     assert.ok(F.MODELS.every(m => m.what && m.where && m.size && m.needs), 'each says what it is for, where it is used and how big it is');
     assert.deepStrictEqual(await F.modelStatus(), { running: true, kind: 'ollama', installed: ['llama3.2'] });
     US.settings.set('footage.with', 'local');
-    // no → nothing is downloaded
+    // nothing chosen: Ultra Studio's own recommended model is offered (one download, no other app), and no means no
+    US.settings.set('understand.modelsDir', fs.mkdtempSync(path.join(os.tmpdir(), 'us-none-')));
+    US.ui.modal = async o => { asked.push(o.title); return false; };
+    await assert.rejects(() => F.ready(job), e => e.code === 'CANCELLED');
+    assert.deepStrictEqual(asked.splice(0), [`Download ${US.models.recommended('vision').name}?`]);
+    // the editor's own choice in Ollama, not there yet: no → nothing is downloaded
+    US.settings.set('footage.localModel', 'qwen3.5:4b');
     US.ui.modal = async o => { asked.push(o.title); return false; };
     await assert.rejects(() => F.ready(job), e => e.code === 'CANCELLED');
     assert.deepStrictEqual(asked, ['Download Qwen 3.5 (4B)?']);
@@ -170,7 +176,7 @@ test('models for this computer: nothing downloads by itself – asked first with
     assert.strictEqual(await F.ready(job), true, 'there now: nothing more to ask');
     await US.ai.removeLocal('qwen3.5:4b');
     assert.deepStrictEqual((await F.modelStatus()).installed, ['llama3.2']);
-  } finally { s.close(); US.ui.modal = wasModal; for (const k of ['footage.with', 'footage.model', 'footage.localModel']) US.settings.set(k, undefined); }
+  } finally { s.close(); US.ui.modal = wasModal; for (const k of ['footage.with', 'footage.model', 'footage.localModel', 'understand.modelsDir']) US.settings.set(k, undefined); }
   // Ollama not running: no download, a plain message
   US.settings.set('ai.localUrl', 'http://localhost:9');
   try { await assert.rejects(() => F.download('qwen3.5:4b', job), e => /Ollama isn’t running/.test(e.title) && /ollama\.com/.test(e.action)); } finally { US.settings.set('ai.localUrl', US.ai.LOCAL_URL); US.ctx = CTX0; }
