@@ -77,7 +77,7 @@
   async function findSmart(rows, query, { limit = 40, job = null } = {}) {
     const hits = find(rows, query, { limit }), like = new Map(), out = { rows: hits, like, state: 'off' };
     if (!String(query || '').trim() || !US.find || !US.find.on()) return out;
-    let r; try { r = await US.find.search(query, { paths: rows.map(x => x.item.path).filter(Boolean), limit: limit * 3, job }); } catch (e) { if (e && e.code === 'CANCELLED') throw e; return Object.assign(out, { state: 'failed' }); }
+    let r; try { r = await US.find.search(query, { paths: rows.map(x => x.item.path).filter(Boolean), limit: limit * 3, job, waitMs: 20000 }); } catch (e) { if (e && e.code === 'CANCELLED') throw e; return Object.assign(out, { state: 'failed' }); }
     out.state = r.state;
     for (const h of r.hits) for (const x of rows) if (x.item.path === h.path && !like.has(x)) { like.set(x, h); if (!hits.includes(x)) out.rows = out.rows.concat(x); }
     out.rows = out.rows.slice(0, limit); return out;

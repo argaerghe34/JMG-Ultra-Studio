@@ -757,8 +757,7 @@
       const all = paths || known(), rows = searchRecords(all.map(peek).filter(Boolean), query, { limit });
       if (onWords) onWords(rows);
       if (!US.find || !US.find.on()) return rows;
-      let t = null; const late = new Promise(r => { t = setTimeout(() => r({ state: 'late', hits: [] }), waitMs); });
-      const found = await Promise.race([US.find.search(query, { paths: all, limit, job }).catch(e => { if (e && e.code === 'CANCELLED') throw e; US.log('info', 'Finding shots by meaning didn’t work', String(e && (e.detail || e.title || e.message) || e), 'understand'); return { state: 'failed', hits: [] }; }), late]).finally(() => clearTimeout(t));
+      const found = await US.find.search(query, { paths: all, limit, job, waitMs }).catch(e => { if (e && e.code === 'CANCELLED') throw e; US.log('info', 'Finding shots by meaning didn’t work', String(e && (e.detail || e.title || e.message) || e), 'understand'); return { state: 'failed', hits: [] }; });
       const out = US.find.join(rows, found.hits, limit); out.meaning = found.state; return out;
     },
     status,

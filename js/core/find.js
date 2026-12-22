@@ -300,10 +300,16 @@
   }
   /**
    * Moments that look or sound like the words, best first. -> {state, hits, clips}
-   * state: 'off' (no model chosen) | 'empty' (no clip built yet) | 'nothing' (nothing close) | 'found'
+   * state: 'off' (no model chosen) | 'empty' (no clip built yet) | 'nothing' (nothing close) | 'found' | 'late' (not ready
+   * within waitMs: the model is starting or busy; it carries on, so the question is ready next time)
    * hits: [{path, name, start, end, text, kind: 'looks'|'sounds', score (under any word match's), meaning: true}]
    */
-  async function search(query, { paths = [], limit = 20, job = null } = {}) {
+  function search(query, { waitMs = 0, ...o } = {}) {
+    if (!waitMs) return searchNow(query, o);
+    let t = null; const late = new Promise(r => { t = setTimeout(() => r({ state: 'late', hits: [], clips: 0 }), waitMs); });
+    return Promise.race([searchNow(query, o), late]).finally(() => clearTimeout(t));
+  }
+  async function searchNow(query, { paths = [], limit = 20, job = null } = {}) {
     const m = on(), out = { state: 'off', hits: [], clips: 0 };
     if (!m || !plain(query) || (US.understand && US.understand.route() === 'off')) return out;
     const have = []; let t = Date.now();
