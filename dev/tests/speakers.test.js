@@ -120,6 +120,19 @@ test('a clip: heard once and kept for that file, in the media’s own seconds; a
   } finally { S.undo(); }
 });
 
+test('what the model hears never has digital silence in it: a soft hiss under everything, the same every time, and the voices as they were', async () => {
+  const f = path.join(US.fsx.tempDir(), 'speakers-hiss.wav'), voice = sound([[3, 2, 3]], 5);
+  try {
+    assert.strictEqual(await P.writeWav(f, voice, [[0, 5], null, [2, 3]]), 7);
+    const a = fs.readFileSync(f), d = (await US.audio.readWav(f, { targetRate: SR })).data, db = (x, y) => { let t = 0; for (let i = x * SR; i < y * SR; i++) t += d[i] * d[i]; return 10 * Math.log10(t / ((y - x) * SR)); };
+    for (const [x, y] of [[0, 2], [3, 5], [5, 6]]) assert.ok(near(db(x, y), -57, 0.5), `${x}–${y} s: ${db(x, y)} dB`);
+    assert.ok(near(db(2, 3), 20 * Math.log10(0.3), 0.1) && near(db(6, 7), 20 * Math.log10(0.3), 0.1), 'the voices as loud as before');
+    let run = 0, most = 0; for (const v of d) { run = v === 0 ? run + 1 : 0; most = Math.max(most, run); } assert.ok(most < 8, 'no silent stretch');
+    await P.writeWav(f, voice, [[0, 5], null, [2, 3]]); assert.ok(a.equals(fs.readFileSync(f)), 'the same sound is heard the same way each time');
+    assert.ok(voice[0] === 0 && voice[SR * 4] === 0, 'the sound itself isn’t changed');
+  } finally { fs.unlinkSync(f); }
+});
+
 test('running the program: always with the model file and the measured preset, from a folder with no names in it; Stop, the time limit and a failure all end it and say so', async () => {
   const a = P.args('m.gguf', 'x.wav');
   assert.deepStrictEqual(a, ['diarize', 'x.wav', '--model', 'm.gguf', '--preset', 'v3-offline', '--format', 'json', '--quiet']);

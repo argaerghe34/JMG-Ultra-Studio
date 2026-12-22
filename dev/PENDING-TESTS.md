@@ -209,7 +209,10 @@ Passed in Premiere 27.0.1 and Resolve Studio 21.2, 22 Dec 2026: `71-local-models
 Tested on the Mac outside the editors with the real program (NeMo-Speech.cpp 0.3.1, unpacked and tried by the panel's own
 code) and model, through Story's own “Tell the voices apart”, on made conversations with known turns (`say` voices,
 actors' clips, Hebrew with Carmit). Not yet run in an editor, on Windows or on an Intel Mac, and not on a real interview
-(the clips in `dev/test-media` have speech-like noise, no people: it rightly heard nobody). Still to run:
+(the clips in `dev/test-media` have speech-like noise, no people: it rightly heard nobody). Then `74-speakers` passed in Premiere (15 of 16 lines) and failed in Resolve Studio 21.2 (8 of 16): made voices with
+digital silence between them, which the model hears differently when the sound starts a moment later. A soft hiss is now
+laid under what it hears; both ways of reading the sound give 16 of 16 outside the editors. To run again in both.
+Still to run:
 - **Premiere and Resolve, Mac:** `node dev/e2e/run.js 74-speakers` (and `--resolve 74-speakers`), with the model
   downloaded or copies in `dev.modelsFrom`. Then `50-voices-names-proof` with Built-in chosen, to see that today's way is as it was.
 - **By hand:** Settings › Vision & listening models: Download Nemotron 3 Diarization (107 MB and its program), the “Who is

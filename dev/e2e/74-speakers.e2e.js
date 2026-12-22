@@ -29,16 +29,21 @@ try {
   M.setJob('speakers', ID); if (!K.on()) return 'skipped: ' + M.BUILTIN.models.find(m => m.id === ID).name + ' and its program aren’t on this computer';
   const ivs = ['Samantha', 'Rishi'].map(make), items = await T.importOnce(ivs.map(x => x.m4a), 'Test – Speakers'); T.assert(items.every(Boolean), 'the interviews imported');
   const fresh = () => { const st = S.state(); st.speakers = {}; delete st.voiceID; st.scope = { kind: 'all' }; st.transcripts = ivs.map((iv, i) => ({ key: 'e2e-' + iv.who, name: 'Speakers ' + iv.who, path: iv.m4a, itemId: items[i].id, lines: iv.truth.map((x, j) => ({ id: `e2e-${iv.who}-${j}`, start: x.start, end: x.end, speaker: '', text: x.text })) })); S.reindex(); S.save(); };
-  const right = () => { let n = 0; const ask = S.state().transcripts[0].lines[0].speaker; S.state().transcripts.forEach((t, i) => { const him = t.lines[1].speaker; t.lines.forEach((l, j) => { if (l.speaker && (ivs[i].truth[j].who === 'Daniel' ? l.speaker === ask : l.speaker === him && him !== ask)) n++; }); }); return n; };
+  // each person's voice is the one most of their lines have (the interviewer's over both interviews); the lines that aren't it: who, when, what they got, how sure
+  const most = l => { const n = {}; for (const x of l) if (x.speaker) n[x.speaker] = (n[x.speaker] || 0) + 1; return Object.keys(n).sort((p, q) => n[q] - n[p])[0] || ''; };
+  const wrong = () => { const ts = S.state().transcripts, by = (i, asks) => ts[i].lines.filter((l, j) => (ivs[i].truth[j].who === 'Daniel') === asks), ask = most(by(0, true).concat(by(1, true))); return ts.flatMap((t, i) => { const him = most(by(i, false)); return t.lines.filter((l, j) => (ivs[i].truth[j].who === 'Daniel' ? l.speaker !== ask : !him || l.speaker !== him || him === ask)).map(l => `${ivs[i].truth[t.lines.indexOf(l)].who} at ${l.start.toFixed(1)}–${l.end.toFixed(1)} s in ${ivs[i].who}’s interview: ${l.speaker ? `${l.speaker} (sure ${l.voiceSure})` : 'nobody clearly'}`); }); };
+  const right = () => 16 - wrong().length, list = () => (wrong().length ? ` – wrong: ${wrong().join('; ')}` : '');
   for (const f of fs.existsSync(path.join(US.fsx.cacheDir(), 'speakers')) ? fs.readdirSync(path.join(US.fsx.cacheDir(), 'speakers')) : []) if (ivs.some(iv => f.startsWith(US.fsx.mediaKey(iv.m4a)))) fs.unlinkSync(path.join(US.fsx.cacheDir(), 'speakers', f));
-  fresh(); let t0 = Date.now(); const r = await V.listen(US.jobs.testJob('speakers')); log.push(`model: ${right()} of 16 lines right, ${Math.round((Date.now() - t0) / 100) / 10} s – ${r.summary}`);
+  fresh(); let t0 = Date.now(); const r = await V.listen(US.jobs.testJob('speakers')); log.push(`model: ${right()} of 16 lines right, ${Math.round((Date.now() - t0) / 100) / 10} s – ${r.summary}${list()}`);
+  // what the model heard, and how the sound was read: to tell a sound that was read differently from lines given wrongly
+  if (right() < 15) { for (let i = 0; i < ivs.length; i++) { const h = await K.forItem({ id: items[i].id, path: ivs[i].m4a, name: ivs[i].who }, {}); log[0] += ` | heard in ${ivs[i].who}’s (${h.seconds.toFixed(2)} s of sound): ${h.turns.map(x => `${x.who}: ${x.start}–${x.end}`).join(', ') || 'nobody'}`; } }
   T.assert(right() >= 15, log[0]); T.assert(S.state().voiceID.by, 'the model did it');
   const ask = S.state().voiceID.interviewer, rishi = S.state().transcripts[1].lines[1].speaker; T.assert(ask && S.state().speakers[ask].name === 'Interviewer', 'the interviewer is found');
   S.state().speakers[rishi].name = 'Rishi'; t0 = Date.now(); await V.listen(US.jobs.testJob('speakers again')); T.assert(S.state().speakers[S.state().transcripts[1].lines[1].speaker].name === 'Rishi' && Date.now() - t0 < 5000, 'a second time: kept, and the name with it');
   T.assert(!fs.readdirSync(US.fsx.tempDir()).some(f => /^speakers-/.test(f)), 'no temporary sound left behind');
   const sent = US.ai.sent.list()[0]; if (US.ai.sent.on()) T.assert(sent && sent.feature === 'Who is speaking' && sent.provider === 'local', 'a line in What was sent to AI');
   V.undo(); T.assert(S.state().transcripts.every(t => t.lines.every(l => !l.speaker)), 'Undo puts every line back');
-  M.setJob('speakers', ''); fresh(); await V.listen(US.jobs.testJob('built-in')); T.assert(!S.state().voiceID.by, 'Built-in chosen: today’s way'); log.push(`built-in: ${right()} of 16`);
+  M.setJob('speakers', ''); fresh(); await V.listen(US.jobs.testJob('built-in')); T.assert(!S.state().voiceID.by, 'Built-in chosen: today’s way'); log.push(`built-in: ${right()} of 16${list()}`);
 } finally {
   const now = S.state(); Object.assign(now, saved); if (!saved.voiceID) delete now.voiceID; if (!saved.scope) delete now.scope; S.reindex(); S.save();
   keys.forEach((k, i) => US.settings.set(k, keep[i]));
