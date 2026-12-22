@@ -100,11 +100,11 @@ test('what goes wrong is said plainly, and Stop ends a question that isn’t ans
   } finally { T.undo(); }
 });
 
-test('with What was sent to AI switched off nothing is asked: said plainly, and quick listening doesn’t wait for it', async () => {
-  const T = withModel(yes(1)); US.settings.set('ai.sentLog', false);
+test('with the list of what was sent switched off, quick checks work as usual and nothing is written', async () => {
+  const T = withModel(yes(1)), before = US.ai.sent.list().length; US.settings.set('ai.sentLog', false);
   try {
-    await assert.rejects(M.decide({ questions: YN(1) }), e => /What was sent to AI/.test(e.title) && /Keep a copy/.test(e.action));
-    assert.deepStrictEqual([T.asked.length, US.understand.plan().quick], [0, null]);
+    assert.strictEqual((await M.decide({ questions: YN(1), job: newJob() })).answers.q0.noul, 1);
+    assert.deepStrictEqual([T.asked.length, US.ai.sent.list().length - before, !!US.understand.plan().quick], [1, 0, true]);
   } finally { US.settings.set('ai.sentLog', true); T.undo(); }
 });
 

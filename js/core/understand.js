@@ -334,7 +334,7 @@
     else out.vision.needsModel = true;
     const l = String(set('listenModel') || 'builtin'), lm = M && l !== 'builtin' && M.get(l) && M.get(l).use.includes('listening') && M.installed(l) && M.runtime.installed() ? M.get(l) : null;
     if (lm) out.listenModel = { kind: 'helper', id: lm.id + '@' + lm.version, label: lm.name, model: lm, chunkSec: lm.chunkSec || 30, max: 20 };
-    const dm = M && M.decider && US.ai.sent.on() ? M.decider() : null;   // no record of what is asked: nothing is asked
+    const dm = M && M.decider ? M.decider() : null;
     if (dm) out.quick = { kind: 'helper', id: dm.id + '@' + dm.version, label: dm.name, model: dm };
     return out;
   }
