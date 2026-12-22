@@ -94,10 +94,13 @@
     const out = { words: true, delivery: { on: false, where: '', label: '', heard: 0, noted: 0, of: lines.length, why: 'off' }, use: useDelivery() };
     const d = D();
     if (!d) { out.delivery.why = 'none'; return out; }
-    const s = d.settings(), P = d.plan();
-    out.delivery.on = s.on; out.delivery.where = s.where; out.delivery.label = (d.modelsOf ? d.modelsOf(P) : P.label) || (s.where === 'cloud' ? 'Gemini' : '');
+    const s = d.settings();
+    out.delivery.on = s.on;
     if (!s.on) return out;
-    out.delivery.heard = lines.filter(l => { const e = d.forLine(l); return e && e.score; }).length;
+    // who scored them is kept with the lines: it needn't be who is chosen to listen now
+    const scored = lines.map(l => d.forLine(l)).filter(e => e && e.score);
+    out.delivery.heard = scored.length;
+    if (scored.length) { out.delivery.where = 'cloud'; out.delivery.label = Array.from(new Set(scored.map(e => (e.who && e.who.label) || 'Gemini'))).join(' and '); }
     out.delivery.noted = lines.filter(l => { const e = d.forLine(l); return e && !e.score && (d.measuredOf(e).length || d.guessesOf(e).length || (e.heard || []).length); }).length;
     out.delivery.why = out.delivery.heard || out.delivery.noted ? '' : 'none-heard';
     return out;
@@ -107,7 +110,7 @@
   function usesBox(lines, { render }) {
     const u = uses(lines), d = u.delivery, on = d.on && d.heard > 0 && u.use;
     const tick = ok => h('span.best-tick' + (ok ? '.on' : ''), ok ? '✓' : '–');
-    const where = d.where === 'cloud' ? `${d.label || 'Gemini'} in the cloud` : `${d.label || 'a listening model'} on this computer`;
+    const where = `${d.label || 'Gemini'} in the cloud`;   // only the cloud gives scores
     const how = !d.on ? 'Off for this project – only the words are judged. Switch on Listen to delivery in Story › 1 Interviews to also judge the tone, energy and delivery of each line.'
       : !d.heard && d.noted ? `Only the words are judged. ${US.plural(d.noted, 'line has', 'lines have')} notes made on this computer (quieter than usual, a long pause, perhaps a laugh) – they don’t say how good a line is, so they never move one${u.use ? '; with AI they are sent along with the text' : ''}.`
       : !d.heard ? 'Listen to delivery is on, but there is nothing about these lines yet – so only the words are judged. Press Listen now in Story › 1 Interviews.'

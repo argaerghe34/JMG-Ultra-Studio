@@ -429,7 +429,7 @@ test('honest estimates: this computer measured or said to be assumed; the cloud 
     assert.ok(/^2 interviews, .* of speech, 7 lines$/.test(t.interviews), t.interviews);
     assert.ok(/needs no model/.test(t.local) && /downloaded once/.test(t.local) && /Cost: nothing/.test(t.local));
     assert.ok(/Gemini 3\.8 Flash/.test(t.cloud) && /Cost at Google’s paid rate/.test(t.cloud) && /prices read on 19 Nov 2026/.test(t.cloud) && /is an assumption/.test(t.cloud) && /free allowance/.test(t.cloud), t.cloud);
-    assert.ok(/weaker at Hebrew and Yiddish/.test(US.storyDelivery.HONEST) && /there is no score/.test(US.storyDelivery.HONEST) && /tested on real footage/.test(US.storyDelivery.HONEST));
+    assert.ok(/weaker at Hebrew and Yiddish/.test(US.storyDelivery.HONEST) && /No score is made on this computer/.test(US.storyDelivery.HONEST) && /tested on real footage/.test(US.storyDelivery.HONEST));
   } finally { done(); }
 });
 

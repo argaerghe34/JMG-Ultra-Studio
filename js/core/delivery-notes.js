@@ -142,6 +142,8 @@
   const CUTS = ['runsIn', 'runsOut'];
   /** The measured notes in plain words; cuts: also “no gap before it”, “no gap after it”. */
   const said = (say, { cuts = false } = {}) => (say || []).filter(x => cuts || !CUTS.includes(x[0])).map(x => WORDS[x[0]]).filter(Boolean);
+  /** Only what needs no comparison with the speaker's other lines. */
+  const alone = say => (say || []).filter(x => ['pause', 'late'].concat(CUTS).includes(x[0]));
   /** The same with how much, for a tooltip: “quieter than usual (6 dB)”. */
   const UNIT = { loud: 'dB', quiet: 'dB', high: 'semitones', low: 'semitones', pause: 's', late: 's' };
   const saidMuch = say => (say || []).filter(x => WORDS[x[0]]).map(x => WORDS[x[0]] + (!x[1] ? '' : ` (${UNIT[x[0]] ? `${x[1]} ${UNIT[x[0]]}` : `${x[1]} times`})`));
@@ -216,5 +218,5 @@
   /** The guesses in plain words. */
   const guessed = say => (say || []).map(x => GUESS.asks[x[0]] && GUESS.asks[x[0]].word).filter(Boolean);
 
-  US.deliveryNotes = { FACTS, WORDS, measure, said, saidMuch, GUESS, guess, guessed, check, _pure: { sureness, piecesOf, levels, pitchAt, lineNumbers, through } };
+  US.deliveryNotes = { FACTS, WORDS, measure, said, saidMuch, alone, GUESS, guess, guessed, check, _pure: { sureness, piecesOf, levels, pitchAt, lineNumbers, through } };
 })();

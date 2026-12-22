@@ -49,7 +49,7 @@ test('each line scored on its own: a clear, heartfelt soundbite of a good length
 test('how it is said counts only when Listen to delivery is on and has heard the line – and Best lines says so; switched off here, nothing about delivery is used', async () => {
   stateWith();
   const keep = { settings: D.settings, plan: D.plan, forLine: D.forLine };
-  const heard = { b2: { score: 5, energy: 'lively', notes: ['warm, laughing'], in: true, out: true }, a1: { score: 2, energy: 'flat', notes: ['mumbled'], in: true, out: false } };
+  const heard = { b2: { score: 5, energy: 'lively', notes: ['warm, laughing'], in: true, out: true, who: { where: 'cloud', label: 'Gemini 3.8 Flash' } }, a1: { score: 2, energy: 'flat', notes: ['mumbled'], in: true, out: false, who: { where: 'cloud', label: 'Gemini 3.8 Flash' } } };
   try {
     // off: the words only
     let u = B.uses(S.scopeLines());
@@ -59,7 +59,7 @@ test('how it is said counts only when Listen to delivery is on and has heard the
     D.forLine = l => heard[l && l.id] || null;
     US.settings.set('story.bestDelivery', true);
     u = B.uses(S.scopeLines());
-    assert.deepStrictEqual([u.delivery.on, u.delivery.heard, u.delivery.of, u.delivery.label, u.use], [true, 2, 8, 'Gemma 4 E2B', true]);
+    assert.deepStrictEqual([u.delivery.on, u.delivery.heard, u.delivery.of, u.delivery.label, u.use], [true, 2, 8, 'Gemini 3.8 Flash', true]);
     const words = await (async () => { US.settings.set('story.bestDelivery', false); const r = await B.find(job, { count: 10 }); US.settings.set('story.bestDelivery', true); return r; })();
     const r = await B.find(job, { count: 10 });
     assert.deepStrictEqual([r.withDelivery, r.usedDelivery, words.withDelivery, words.usedDelivery], [true, 2, false, 0]);

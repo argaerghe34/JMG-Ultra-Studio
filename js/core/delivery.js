@@ -68,6 +68,8 @@
   /** What a line was when it was listened to: its own start and words (the original ones – a glossary correction doesn't change it). */
   const lineText = l => String(l.orig != null ? l.orig : l.text == null ? '' : l.text).replace(/\s+/g, ' ').trim();
   const lineSig = l => US.fsx.hash(`${r1(+l.start || 0)}|${lineText(l)}`).slice(0, 8);
+  /** Who says each line. Only what is measured depends on it (against that speaker's own usual), so it is no part of the signature below. */
+  const whoOf = lines => US.fsx.hash((lines || []).map(l => l.id + ':' + String(l.speaker || '').trim()).join('\n'));
   /** A whole transcript's signature: any line added, taken away, retimed or reworded changes it. */
   const sigOf = lines => US.fsx.hash((lines || []).map(l => l.id + ':' + lineSig(l)).join('\n'));
 
@@ -75,18 +77,20 @@
    * The sound in pieces a model can take, each with the transcript lines that fall in it. Every line is in exactly one
    * piece, whole; a piece runs from just before its first line to just after its last (and on over a short gap to the
    * next line, so speech the transcript missed there is heard); long stretches with no lines aren't sent. A line longer
-   * than a piece gets one to itself, cut at the piece's length (`cut`).
+   * than a piece gets one to itself, cut at the piece's length (`cut`). skip: Set of line ids that needn't be heard
+   * (known already): they are in no piece, and a piece never runs over one.
    * lines: [{id, start, end, speaker, text}] -> [{start, end, lines, cut?}] – the lines keep the transcript's times.
    */
-  function pieces(lines, duration, { chunk = 30, pad = 0.5, gap = 8 } = {}) {
+  function pieces(lines, duration, { chunk = 30, pad = 0.5, gap = 8, skip = null } = {}) {
     const d = +duration > 0 ? +duration : Infinity;
     const ls = (lines || []).filter(l => l && l.id && isFinite(+l.start) && +l.end > +l.start && +l.start < d).slice().sort((a, b) => a.start - b.start);
     const out = [];
     let i = 0;
     while (i < ls.length) {
+      if (skip && skip.has(ls[i].id)) { i++; continue; }
       const s = Math.max(0, r1(ls[i].start - pad)), own = [ls[i]];
       let j = i + 1;
-      while (j < ls.length && ls[j].end + pad - s <= chunk) own.push(ls[j++]);
+      while (j < ls.length && !(skip && skip.has(ls[j].id)) && ls[j].end + pad - s <= chunk) own.push(ls[j++]);
       const last = own[own.length - 1], next = ls[j];
       let e = Math.max(last.end + pad, next ? Math.min(next.start, last.end + gap) : last.end + pad);
       const p = { start: s, end: r1(Math.min(d, s + chunk, e)), lines: own };
@@ -384,9 +388,9 @@
     try { return (US.story.glossary() || []).filter(e => e && e.right && !e.hide).map(e => String(e.right)).slice(0, 40); } catch (e) { return []; }
   }
   /** What would be sent for these interviews: {seconds, lines, chars, interviews} (the sound of the pieces, not of the gaps). */
-  function totals(list = interviews(), chunk = 30) {
+  function totals(list = interviews(), chunk = 30, P = null) {   // P: only the lines whose words this plan would still listen to
     const out = { seconds: 0, lines: 0, chars: 0, interviews: list.length, pieces: 0 };
-    for (const iv of list) { const ps = pieces(iv.lines, iv.seconds + 1, { chunk }); out.pieces += ps.length; for (const p of ps) { out.seconds += p.end - p.start; out.lines += p.lines.length; out.chars += p.lines.reduce((n, l) => n + lineText(l).length, 0); } }
+    for (const iv of list) { const ps = pieces(iv.lines, iv.seconds + 1, { chunk, skip: P ? knownWords(iv.path && peek(iv.path), iv, P) : null }); out.pieces += ps.length; for (const p of ps) { out.seconds += p.end - p.start; out.lines += p.lines.length; out.chars += p.lines.reduce((n, l) => n + lineText(l).length, 0); } }
     return out;
   }
 
@@ -426,16 +430,33 @@
     const S = sharedData(); if (S) { const copy = Object.assign({}, rec); delete copy.path; S.interviews[travelKey(iv.path)] = copy; saveShared(); }
     return rec;
   }
-  /** Are the words in this interview's record what the current choices would find? (What Gemini was paid to hear isn't made
-      again by a small model here after switching back to this computer.) */
-  const fresh = (rec, iv, P) => !!rec && (rec.by === P.id || (P.kind === 'helper' && rec.where === 'cloud' && !!rec.done)) && rec.langs === langsKey(P.langs) && rec.sig === sigOf(iv.lines);
+  /* Whose words a line carries. A record names the listener of its last run (by, label, where, langs); a line heard by
+     another one before that keeps its own in `from`. So a run only ever replaces the lines it listens to itself – and a
+     run on this computer never listens to a line Gemini has heard as it is now: the editor paid for that. */
+  const listener = r => ({ by: r.by, label: r.label, where: r.where === 'cloud' ? 'cloud' : 'local', langs: r.langs });
+  const fromOf = (rec, e) => e.from || listener(rec);
+  const sameListener = (o, P) => o.by === P.id && o.langs === langsKey(P.langs);
+  /** The ids of the lines whose words needn't be listened to with this plan. redo: only what may never be replaced. */
+  function knownWords(rec, iv, P, redo = false) {
+    const out = new Set(); if (!rec || !rec.lines) return out;
+    for (const l of iv.lines) {
+      const e = rec.lines[l.id]; if (!e || e.t !== lineSig(l)) continue;
+      const o = fromOf(rec, e);
+      if ((P.kind === 'helper' && o.where === 'cloud') || (!redo && sameListener(o, P))) out.add(l.id);
+    }
+    // tried in this very run, and no answer could be read: not again until something changes
+    if (!redo && fresh(rec, iv, P)) for (const id of rec.tried || []) out.add(id);
+    return out;
+  }
+  /** Is this record's last run one by this plan, over the transcript as it is now? */
+  const fresh = (rec, iv, P) => !!rec && sameListener(rec, P) && rec.sig === sigOf(iv.lines);
   /**
    * What is still to do with this plan: {words (a listening model), facts (measuring), quick (the quick checks)}. Each part
    * of a record remembers which transcript, version and model it was made with, so one is made again without the others.
    */
   function left(rec, iv, P) {
     const sig = sigOf(iv.lines), here = P.kind === 'helper' || P.kind === 'measured', f = rec && rec.facts, q = rec && rec.quick;
-    return { words: P.kind !== 'measured' && !(fresh(rec, iv, P) && rec.done), facts: here && !(f && f.v === N().FACTS.v && f.sig === sig),
+    return { words: P.kind !== 'measured' && !(fresh(rec, iv, P) && rec.done) && knownWords(rec, iv, P).size < iv.lines.length, facts: here && !(f && f.v === N().FACTS.v && f.sig === sig && f.who === whoOf(iv.lines)),
       quick: here && !!P.quick && !(q && q.v === N().GUESS.v && q.by === P.quick.id && q.sig === sig && q.done) };
   }
   const anyLeft = n => n.words || n.facts || n.quick;
@@ -451,16 +472,19 @@
   /* ---------- a line's entry, for everything that shows or sends it ---------- */
   /** What a listening model on this computer is believed about: the words. Its score, notes and energy are left out – also from records made before 22 Dec 2026. */
   const wordsOnly = e => Object.assign({}, e, { score: null, notes: [], energy: '', in: true, out: true, conf: 'sure', heard: e.heard || [] });
-  /** A line's words, measured notes and guesses put together (each only when it was made for the line as it is now) – or null. no: {words, quick} not to be believed. */
+  /** A line's words, measured notes and guesses put together (each only when it was made for the line as it is now) – or null. no: {words(listener), quick} not to be believed, usual: the speakers have changed. */
   function entryOf(rec, l, no = {}) {
     const t = lineSig(l), of = part => { const x = part && part.lines && part.lines[l.id]; return x && x.t === t ? x : null; };
-    const w = no.words ? null : of(rec), f = of(rec.facts), g = no.quick ? null : of(rec.quick);
+    let w = of(rec); const o = w ? fromOf(rec, w) : null, f = of(rec.facts), g = no.quick ? null : of(rec.quick);
+    if (w && no.words && no.words(o)) w = null;
     if (!w && !f && !g) return null;
-    const e = w ? (rec.where === 'cloud' ? Object.assign({}, w) : wordsOnly(w)) : { t, start: l.start, end: l.end, score: null, notes: [], energy: '', in: true, out: true, conf: 'sure', heard: [] };
+    const e = w ? (o.where === 'cloud' ? Object.assign({}, w) : wordsOnly(w)) : { t, start: l.start, end: l.end, score: null, notes: [], energy: '', in: true, out: true, conf: 'sure', heard: [] };
     if (f && f.silent) { e.unheard = 'silent'; e.score = null; e.notes = []; }
     // nobody speaks there: nothing measured or guessed about it is about a voice. (Other words than the transcript's – 'words' – are still a voice.)
     const voice = e.unheard !== 'silent' && e.unheard !== 'model';
-    e.measured = voice && f ? f.say : []; e.guess = voice && g ? g.say : [];
+    // the speakers have been told apart, joined or changed since: what was held against “this speaker's usual” isn't true any more
+    e.measured = voice && f ? (no.usual ? N().alone(f.say) : f.say) : []; e.guess = voice && g ? g.say : [];
+    e.who = w ? { where: o.where, label: o.label } : null;   // who heard it
     return e;
   }
   // asked once per line of every listing and list, so it is kept: made again when a record changes (stamp), the project
@@ -473,7 +497,7 @@
     for (const iv of list) {
       const rec = iv.path ? peek(iv.path) : null;
       if (!rec || !rec.lines) continue;
-      const no = { words: rec.where !== 'cloud' && deaf[rec.by] && deaf[rec.by].ok === false,   // a model that judged a silent clip: nothing it said is shown or sent
+      const no = { usual: !!rec.facts && rec.facts.who !== whoOf(iv.lines), words: o => o.where !== 'cloud' && !!deaf[o.by] && deaf[o.by].ok === false,   // a model that judged a silent clip: nothing it said is shown or sent
         quick: rec.quick && quickDeaf[rec.quick.by] && quickDeaf[rec.quick.by].ok === false };
       for (const l of iv.lines) { const e = entryOf(rec, l, no); if (e) m.set(l.id, e); }
     }
@@ -504,11 +528,23 @@
   }
   /** Does any line have a score (from the cloud: there are none on this computer)? */
   const hasScores = () => active() && Array.from(index().values()).some(e => !!e.score);
+  /** The models that gave the scores there are, by name – from what was kept with each line, not from what is chosen now. lines: only these. */
+  const scoredBy = (lines = null) => Array.from(new Set((lines ? lines.map(forLine) : active() ? Array.from(index().values()) : []).filter(e => e && e.score).map(e => (e.who && e.who.label) || 'Gemini')));
+  /** The models anything kept about these interviews came from (what is measured has none). */
+  function heardBy(list = interviews()) {
+    const ix = index(), out = new Set();
+    for (const iv of list) {
+      const rec = iv.path && peek(iv.path); if (!rec) continue;
+      for (const l of iv.lines) { const e = ix.get(l.id); if (e && e.who && e.who.label) out.add(e.who.label); }
+      if (rec.quick && rec.quick.label && (quickHearing()[rec.quick.by] || {}).ok !== false) out.add(rec.quick.label);
+    }
+    return Array.from(out);
+  }
   /** One line for Ask's and Producer's digest ('' when off or nothing is known). */
   function digestLine() {
     if (!active()) return '';
     const es = Array.from(index().values()), scored = es.filter(e => e.score).length, noted = es.filter(e => measuredOf(e).length || guessesOf(e).length).length, heard = es.reduce((n, e) => n + (e.heard || []).length, 0);
-    const recs = interviews().map(iv => iv.path && peek(iv.path)).filter(Boolean), by = Array.from(new Set(recs.flatMap(r => [r.label, r.quick && r.quick.label]).filter(Boolean))).join(', ');
+    const by = heardBy().join(', ');
     const bits = [];
     if (scored) bits.push(`${scored} lines have a delivery score from 1 to 5 (how well the line is said) with notes on how it sounds`);
     if (noted) bits.push(`${noted} lines have a note on what stands out in the sound (measured against the speaker’s own usual: louder, quieter, a higher or lower voice, faster, slower, a long pause – and a small model’s guesses: ${Object.values(N().GUESS.asks).map(x => x.word).join(', ')})`);
@@ -652,7 +688,7 @@
   /** The quick checks on every line of an interview, kept as they go, so they carry on where they stopped. -> true when done */
   async function quickLines(P, iv, rec, a, { job = null, keepGoing = () => true } = {}) {
     if (!(await ensureQuick(P, job)).ok) return true;
-    const sig = sigOf(iv.lines), ls = iv.lines.filter(l => +l.end > +l.start && +l.start < a.duration), had = rec.quick, G = N().GUESS, as = {};
+    const sig = sigOf(iv.lines), ls = linesIn(a, iv.lines), had = rec.quick, G = N().GUESS, as = {};
     if (!(had && had.v === G.v && had.by === P.quick.id && had.sig === sig && !had.done)) rec.quick = { v: G.v, by: P.quick.id, label: P.quick.label, sig, next: 0, total: ls.length, lines: {}, done: false };
     else rec.quick = Object.assign({}, had, { lines: Object.assign({}, had.lines) });
     const q = rec.quick;
@@ -663,7 +699,7 @@
       if (q.next % 10 === 0) { job && job.set && job.set({ who: 'computer', msg: `${P.quick.label} is listening to ${iv.name} · ${fmtT(l.start)} of ${fmtT(a.duration)}` }); if (q.next) save(iv, rec); }
       // silent, or no voice in it by the measure: never asked about
       if (f && !f.silent && f.voice !== false) {
-        q.lines[l.id] = { t: lineSig(l), say: await N().guess(a.data, a.sr, l, (question, wav) => routes.quick(P, question, wav, { job, as })) };
+        q.lines[l.id] = { t: lineSig(l), say: await N().guess(a.data, a.sr, inSound(a, l), (question, wav) => routes.quick(P, question, wav, { job, as })) };
         noteSpeed(P.quick.model.id, (l.end - l.start) / Math.max(0.02, (Date.now() - t0) / 1000));
       }
       q.next++;
@@ -671,6 +707,12 @@
     q.done = true; save(iv, rec);
     return true;
   }
+  /* The sound may start part-way into the recording (a clip rendered between its In and Out: `offset` seconds in), while a
+     line's times are always the recording's. So lines are put into the sound's own time to be listened to, and what comes
+     back is given the transcript's times again. A line that isn't (all) in the sound isn't judged. */
+  const offsetOf = a => +a.offset || 0;
+  const inSound = (a, l) => (offsetOf(a) ? Object.assign({}, l, { start: Math.max(0, l.start - offsetOf(a)), end: l.end - offsetOf(a) }) : l);
+  const linesIn = (a, lines) => lines.filter(l => { const s = l.start - offsetOf(a), e = l.end - offsetOf(a); return e > s && s >= -0.25 && s < a.duration && e <= a.duration + 1; });
   const DEAF = 'This model doesn’t seem to listen – it judged a silent clip from the transcript';
   /**
    * Listen to what an interview still needs – all of it, or until keepGoing() says stop (the rest is picked up next
@@ -683,13 +725,20 @@
     if (!given && !P.on) throw new US.UserError('NOTHING_FOUND', { title: 'Listen to delivery is switched off for this project.', action: 'Switch it on in Story › 1 Interviews.' });
     if (P.kind === 'none') throw needError(P);
     if (!iv.path) { out.skipped = 'no-file'; return out; }
-    let rec = force ? null : peek(iv.path);
+    let rec = peek(iv.path);
+    if (force && rec) { rec = Object.assign({}, rec); delete rec.facts; delete rec.quick; }
     const todo = left(rec, iv, P);
+    if (force && P.kind !== 'measured') todo.words = knownWords(rec, iv, P, true).size < iv.lines.length;
     if (rec && !anyLeft(todo)) { out.rec = rec; return out; }
     const words = P.kind === 'measured' ? { by: '', label: '', where: 'local', langs: '', sig: '' } : { by: P.id, label: P.label, where: P.kind === 'cloud' ? 'cloud' : 'local', langs: langsKey(P.langs), sig: sigOf(iv.lines) };
-    // measuring alone leaves the words of an earlier listening as they are; and new words leave what was measured
-    rec = rec && (P.kind === 'measured' || fresh(rec, iv, P)) ? Object.assign({}, rec, { lines: Object.assign({}, rec.lines), missed: (rec.missed || []).slice() })
-      : Object.assign({ v: VERSION }, words, { next: 0, total: 0, failed: 0, lines: {}, missed: [], done: false }, rec && rec.facts ? { facts: rec.facts } : null, rec && rec.quick ? { quick: rec.quick } : null);
+    // with no words to listen to, those of an earlier listening stay as they are; a new listener starts from them, each line marked with who heard it
+    if (rec && (!todo.words || (!force && fresh(rec, iv, P)))) rec = Object.assign({}, rec, { lines: Object.assign({}, rec.lines), missed: (rec.missed || []).slice() });
+    else {
+      const old = rec, ids = new Set(iv.lines.map(l => l.id)), lines = {};
+      for (const [id, e] of Object.entries((old && old.lines) || {})) { const o = fromOf(old, e); if (ids.has(id) || o.where === 'cloud') { lines[id] = Object.assign({}, e, { from: o }); if (sameListener(o, P)) delete lines[id].from; } }
+      rec = Object.assign({ v: VERSION }, words, { next: 0, total: 0, failed: 0, tried: [], lines, missed: ((old && old.missed) || []).slice(), done: false }, old && old.facts ? { facts: old.facts } : null, old && old.quick ? { quick: old.quick } : null);
+    }
+    const known = todo.words ? knownWords(rec, iv, P, force) : null;
     delete rec.waiting; delete rec.cant; delete rec.why; delete rec.stuckSig;
     out.rec = rec;
     const onUsage = u => { out.usd += u.usd || 0; out.paidUsd += u.paidUsd || 0; };
@@ -705,9 +754,9 @@
     // 1. measured, no model: always, on this computer
     if (todo.facts) {
       job && job.set && job.set({ who: 'computer', msg: `Measuring how the lines of ${iv.name} are said` });
-      const got = await N().measure(a.data, a.sr, iv.lines, { check: job && job.check ? () => job.check() : null }), lines = {};
+      const got = await N().measure(a.data, a.sr, linesIn(a, iv.lines).map(l => inSound(a, l)), { check: job && job.check ? () => job.check() : null }), lines = {};
       for (const l of iv.lines) if (got[l.id]) lines[l.id] = Object.assign({ t: lineSig(l) }, got[l.id]);
-      rec.facts = { v: N().FACTS.v, sig: sigOf(iv.lines), lines }; rec.duration = a.duration; out.did = true;
+      rec.facts = { v: N().FACTS.v, sig: sigOf(iv.lines), who: whoOf(iv.lines), lines }; rec.duration = a.duration; out.did = true;
       save(iv, rec);
     }
     // 2. the quick checks, when there is a model for them. One that fails doesn't keep the words waiting: they come first, then it is said
@@ -719,16 +768,16 @@
     // 3. the words, from a model that listens. One on this computer is checked once: one that judges a silent clip isn't asked about real ones
     if (todo.words && P.kind === 'helper' && (await ensureHearing(P, job)).ok === false) { out.deaf = true; todo.words = false; }
     if (!todo.words) { if (quickError) throw quickError; return out; }
-    const ps = pieces(iv.lines, a.duration, { chunk: P.chunkSec }), hint = terms();
-    if (!a.quiet || a.quietFor !== rec.sig) { a.quiet = silentLines(a.data, a.sr, iv.lines); a.quietFor = rec.sig; }
-    rec.total = ps.length; rec.duration = a.duration;
+    const byId = new Map(iv.lines.map(l => [l.id, l])), heardHere = linesIn(a, iv.lines).map(l => inSound(a, l)), off = offsetOf(a);
+    const ps = pieces(heardHere, a.duration, { chunk: P.chunkSec, skip: known }), hint = terms();
+    if (!a.quiet || a.quietFor !== rec.sig) { a.quiet = silentLines(a.data, a.sr, heardHere); a.quietFor = rec.sig; }
+    rec.total = rec.next + ps.length; rec.duration = a.duration;
     let lastBad = null;
-    while (rec.next < ps.length) {
+    for (const p of ps) {
       if (!keepGoing()) { out.more = true; break; }
       job && job.check && job.check();
-      const p = ps[rec.next];
       if (limit && P.kind === 'cloud' && pieceUsd(p, P.cloudModel) > limit.left() + 1e-9) { out.more = true; out.stopped = 'limit'; break; }
-      job && job.set && job.set({ who: P.kind === 'cloud' ? 'ai' : 'computer', msg: `${P.label} is listening to ${iv.name} · ${fmtT(p.start)} of ${fmtT(a.duration)}` });
+      job && job.set && job.set({ who: P.kind === 'cloud' ? 'ai' : 'computer', msg: `${P.label} is listening to ${iv.name} · ${fmtT(p.start + off)} of ${fmtT(a.duration + off)}` });
       const t0 = Date.now();
       let r = null;
       try { r = await listenPiece(P, iv, p, a.data.subarray(Math.floor(p.start * a.sr), Math.floor(p.end * a.sr)), a.sr, { job, onUsage, terms: hint, quiet: a.quiet }); }
@@ -740,14 +789,19 @@
         if (rec.failed >= 3 && rec.failed > rec.next) { save(iv, rec); throw e; }   // nothing but bad answers: the model, not the piece
       }
       if (P.kind === 'helper') noteSpeed(P.model.id, (p.end - p.start) / Math.max(0.05, (Date.now() - t0) / 1000));
-      if (r) { Object.assign(rec.lines, r.lines); rec.missed.push(...r.missed); }
+      if (r) {
+        const own = new Set(p.lines.map(l => l.id));
+        for (const [id, e] of Object.entries(r.lines)) { const l = byId.get(id); rec.lines[id] = Object.assign(e, { t: lineSig(l), start: l.start, end: l.end }); }
+        rec.missed = rec.missed.filter(m => !own.has(m.after)).concat(r.missed.map(m => Object.assign(m, { at: r1(m.at + off) })));
+      }
+      rec.tried = (rec.tried || []).concat(p.lines.filter(l => !(r && r.lines[l.id])).map(l => l.id));   // no answer about these
       if (limit && limit.spend) limit.spend(out.paidUsd);
       rec.next++; out.did = true;
       save(iv, rec);
     }
     // not one piece could be read: that is the model, not the interview – nothing is kept as “done”
-    if (rec.next >= ps.length && ps.length && (rec.failed || 0) >= ps.length) { rec.next = 0; rec.failed = 0; save(iv, rec); throw lastBad || new US.UserError('AI_FAILED', { title: 'The listening model’s answers didn’t make sense.', action: 'Try again, or choose another model in Settings › Listening models for Story.' }); }
-    if (rec.next >= ps.length) { rec.done = true; rec.judged = Object.values(rec.lines).filter(e => !e.unheard).length; rec.unheard = Object.values(rec.lines).filter(e => e.unheard).length; save(iv, rec); }
+    if (rec.next >= rec.total && ps.length && (rec.failed || 0) >= rec.total) { rec.next = 0; rec.failed = 0; rec.tried = []; save(iv, rec); throw lastBad || new US.UserError('AI_FAILED', { title: 'The listening model’s answers didn’t make sense.', action: 'Try again, or choose another model in Settings › Listening models for Story.' }); }
+    if (rec.next >= rec.total) { const es = iv.lines.map(l => rec.lines[l.id]).filter(Boolean); rec.done = true; rec.judged = es.filter(e => !e.unheard).length; rec.unheard = es.filter(e => e.unheard).length; save(iv, rec); }
     if (quickError) throw quickError;
     return out;
   }
@@ -778,10 +832,10 @@
       if (!needs(iv, P)) continue;
       if (st && rec.waiting) out.waitsForRender++;
       todo.push(iv);
-      const t = totals([iv], P.chunkSec), n = left(rec, iv, P), part = n.words && fresh(rec, iv, P) && rec.total ? 1 - rec.next / rec.total : 1;
-      out.seconds += t.seconds * part; out.lines += Math.round(t.lines * part); out.chars += Math.round(t.chars * part);
-      if (n.words && P.model) add(t.seconds * part, { localModel: P.model });
-      if (n.facts || n.quick) add(t.seconds, { here: true, quick: n.quick ? P.quick.model : null });
+      const all = totals([iv], P.chunkSec), n = left(rec, iv, P), t = n.words ? totals([iv], P.chunkSec, P) : all;
+      out.seconds += t.seconds; out.lines += t.lines; out.chars += t.chars;
+      if (n.words && P.model) add(t.seconds, { localModel: P.model });
+      if (n.facts || n.quick) add(all.seconds, { here: true, quick: n.quick ? P.quick.model : null });
     }
     return out;
   }
@@ -809,6 +863,7 @@
       : P.noWords === 'model' ? 'Wrong words in the transcript aren’t looked for: that needs a listening model (nothing is downloaded until you press Download), or Cloud.' : '';
     const say = (state, text, note = '', offers = []) => Object.assign(base, { state, text, note: [note, lack].filter(Boolean).join(' '), offers: offers.concat(P.noWords === 'deaf' ? ['settings', 'recheck'] : P.noWords === 'model' ? ['models'] : []) });
     const who = modelsOf(P) || 'Ultra Studio';
+    if (!B.todo.length) base.by = heardBy(list).join(' and ');   // who really did
     if (!B.todo.length) return say('up-to-date', `${base.by ? 'Listened to' : 'Measured'} ${base.done === list.length ? `all ${US.plural(list.length, 'interview')}` : `${base.done} of ${US.plural(list.length, 'interview')}`}${base.by ? ' with ' + base.by : ' on this computer – no model'}`, extra ? extra + '.' : '');
     if (Q.running) return Object.assign(base, { state: 'working', text: `Listening to delivery · ${base.done} of ${list.length} interviews done`, note: Q.last ? `Now: ${Q.last}` : '' });
     const left = `${US.plural(B.todo.length, 'interview')} to listen to (${US.fmtDur(B.seconds)} of speech)`;
@@ -901,7 +956,7 @@
   US.delivery = {
     VERSION, LANGS, KINDS, NOTE_WORDS, HINT, HINT_HERE, CLOUD_DEFAULT,
     /* what Story shows and sends */
-    active, isOn, hasScores, forLine, forLines, note, promptHint, digestLine, heardTerms, heardText, noteOf, measuredOf, guessesOf,
+    active, isOn, hasScores, scoredBy, heardBy, forLine, forLines, note, promptHint, digestLine, heardTerms, heardText, noteOf, measuredOf, guessesOf,
     /* the choices (per project) */
     settings, setOn, setWhere, setModel, setLangs, plan, modelsOf, quickModel, localModels, cloudModels, langNames,
     /* the work */
@@ -935,7 +990,7 @@
     flush() { writeShared(); },
     /** Forget what's kept in memory (tests; after models change). */
     reset() { mem.clear(); shared = null; sharedFor = ''; idx = null; idxKey = ''; stamp++; lastAudio = null; Q.failed = 0; Q.lastError = ''; },
-    _pure: { hearRequest, HEAR_SCHEMA, saidOf, ground, overlap, silentLines, unheardEntry, langsOf, langNames, langsKey, lineSig, sigOf, pieces, system, request, tidy, entryOf, wordsOnly, left, noteOf, combine, estimate, pieceUsd, SCHEMA, keyOf, sharedFile, travelKey, HEAVY_SECS, ASSUME }
+    _pure: { hearRequest, HEAR_SCHEMA, saidOf, ground, overlap, silentLines, unheardEntry, whoOf, knownWords, fromOf, langsOf, langNames, langsKey, lineSig, sigOf, pieces, system, request, tidy, entryOf, wordsOnly, left, noteOf, combine, estimate, pieceUsd, SCHEMA, keyOf, sharedFile, travelKey, HEAVY_SECS, ASSUME }
   };
 
   US.bus.on('context', () => { idx = null; lastAudio = null; kick(); });
