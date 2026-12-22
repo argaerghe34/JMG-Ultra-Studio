@@ -38,6 +38,7 @@ srv.listen(0, '127.0.0.1', async () => {
     // rows that name a model, anywhere in Settings
     out.rows = $$('.list-row', set).map(r => ({ section: sectionOf(r), title: (r.querySelector('.list-title') || {}).textContent || '' })).filter(r => /qwen|gemma|llama3|smolvlm/i.test(r.title));
     const und = set.querySelector('.settings-extra [data-section="understand"]'), ft = set.querySelector('[data-section="footage"]'), ai = set.querySelector('[data-section="ai"]');
+    out.mac = { here: US.macSenses.supported(), shown: /Use this Mac’s own hearing and face finding/.test(und.textContent) && /nothing leaves this computer/.test(und.textContent), on: US.macSenses.on() };
     out.jobs = $$('.und-job-name', und).map(x => x.firstChild.textContent);
     out.explains = { why: /that is why you may have more than one model/.test(und.textContent), ways: /Downloaded by Ultra Studio/.test(und.textContent) && /Your own, from Ollama or LM Studio/.test(und.textContent), two: /Only the one chosen in that job’s picker is used\. Nothing runs twice/.test(und.textContent), app: /Ollama is running on this computer/.test(und.textContent) };
     out.buttons = { here: $$('.und-here button', und).map(b => b.textContent.trim()), more: $$('.und-more button', und).map(b => b.textContent.trim()) };

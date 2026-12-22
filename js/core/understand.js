@@ -458,7 +458,10 @@
     const own = sounds.filter(s => s.by === 'built-in'), mac = sounds.filter(s => s.mac), quick = sounds.filter(s => s.quick), told = sounds.filter(s => s.by !== 'built-in' && !s.quick && !s.mac);
     const over = (a, b) => (a.type === b.type ? Math.min(a.end, b.end) - Math.max(a.start, b.start) : 0), most = (a, b) => over(a, b) > 0.5 * (b.end - b.start);   // a covers most of b
     const kept = quick.filter(q => !told.some(t => over(t, q) > 0) && !mac.some(m => most(m, q) && !told.some(t => most(t, m))));
-    return mergeSounds(own, mac.filter(m => !kept.concat(told).some(x => most(x, m))).concat(kept, told));
+    const all = mac.filter(m => !kept.concat(told).some(x => most(x, m))).concat(kept, told);
+    // applause the built-in listener found stays under music the Mac hears going on: a short break doesn't end its music
+    const under = own.filter(o => o.type === 'applause' && mac.length && mergeSounds([o], all.filter(x => !(x.mac && /^(music|singing)$/.test(x.type)))).includes(o));
+    return mergeSounds(own.filter(o => !under.includes(o)), all).concat(under).sort((a, b) => a.start - b.start);
   }
   // what ffmpeg says about a file with no sound track (measured in Premiere on 19 Nov: WhatsApp videos without sound
   // were left “waiting for a render” that could never help)

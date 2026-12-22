@@ -775,6 +775,7 @@ test('Settings in jsdom with Qwen 3.5 in Ollama and Ultra Studio’s Gemma 4 E2B
   // one list, in one section: each model a single row (in 1.3.40 Qwen had a row and a dropdown entry in Footage, and another in Vision & listening models)
   assert.deepStrictEqual(o.rows.map(x => x.section), ['understand', 'understand', 'understand', 'understand']);
   assert.deepStrictEqual(o.rows.map(x => x.title), ['Gemma 4 E2Bfrom Ultra Studio', 'Qwen 3.5 (4B)from Ollamain use for reading and writing and looking', 'llama3.2:latestfrom Ollama', 'SmolVLM2 500M']);
+  assert.ok(o.mac.shown === o.mac.here && o.mac.on === o.mac.here, 'the switch for this Mac’s own hearing: on a Mac only, and on as it comes');
   assert.deepStrictEqual(o.jobs, ['Reading and writing', 'Looking at footage', 'Listening', 'Quick checks', 'Finding shots']);
   assert.deepStrictEqual(o.explains, { why: true, ways: true, two: true, app: true }, 'the three questions are answered on screen');
   assert.deepStrictEqual(o.buttons, { here: ['Delete', 'Remove', 'Remove'], more: ['Download (437 MB)'] }, 'nothing is lost: Ultra Studio’s can be deleted, Ollama’s removed, the rest downloaded');

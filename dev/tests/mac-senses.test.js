@@ -116,6 +116,8 @@ test('the record: between the built-in listener and quick checks; a listening mo
   assert.deepStrictEqual(L([mac, told]), [told]); assert.deepStrictEqual(L([mac, quick, told]), [told]);
   const song = { type: 'music', start: 0, end: 200, by: 'This Mac', mac: true, text: '' }, bit = { type: 'music', start: 50, end: 55, by: 'd1', quick: true, text: '' }, words = { type: 'music', start: 40, end: 70, by: 'Gemma', text: 'a piano' };
   assert.deepStrictEqual(L([song, bit]), [song]); assert.deepStrictEqual(L([song, words]), [song, words]);
+  const clap = { type: 'applause', start: 90, end: 96, by: 'built-in', text: '' };
+  assert.deepStrictEqual(L([song, clap]), [song, clap], 'applause between songs isn’t lost under the music'); assert.deepStrictEqual(L([clap, Object.assign({}, mac, { start: 89, end: 97 })]).map(s => s.type), ['laughter'], 'but laughter taken for applause is put right');
   assert.deepStrictEqual(L([mac, Object.assign({}, quick, { start: 0, end: 20 })]).map(s => s.by), ['d1'], 'a quick check that covers it all has the last word');
 });
 

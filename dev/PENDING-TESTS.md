@@ -204,3 +204,16 @@ Passed in Premiere 27.0.1 and Resolve Studio 21.2, 22 Dec 2026: `71-local-models
 - **By hand:** Settings › Vision & listening models: the five pickers; type “a red bus” in Selects' search and in Ask.
 - **Real footage:** a real interview and a real wedding or event, for laughter, applause and false finds.
 - **Windows:** all of it.
+
+## This Mac's own hearing and face finding (js/core/mac-senses.js, branch claude/local-mac-senses) – no version yet
+Tested on 22 Dec 2026 on macOS 27.3 (Apple silicon) outside the editors, with the real sounds and photos
+(`dev/bench/mac-senses/README.md`), the panel's canvas in a headless Chromium, and unit tests with stand-ins. Still to run:
+- **Premiere and Resolve, Mac:** `node dev/e2e/run.js 72-mac-senses` and `--resolve 72-mac-senses`; then `10b-selects-stills`,
+  `10-selects` and `58-understand`. Note whether each editor's panel has its own FaceDetector (the test prints it): this
+  Mac's faces are only used where it doesn't.
+- **By hand:** Settings › Vision & listening models › What it's doing: the switch, on as it comes; off stops it. Playback
+  stays smooth while old clips are topped up in the background. No Dock icon or permission question appears.
+- **Other versions of macOS – none tried but 27.3:** 12 (the oldest it is offered on), 13, 14 (no picture quality before 15),
+  15, 26, and an Intel Mac. Expect the check to pass, or everything to work as before with one line in the log saying why.
+- **Real footage:** an interview and a wedding or event: false laughter, singing and cheering (no real recording tried).
+- **Windows:** `72-mac-senses` skips; no switch in Settings; Selects and listening as before.
