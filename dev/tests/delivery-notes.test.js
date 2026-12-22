@@ -139,6 +139,9 @@ test('with no model at all: measured, shown, sorted and sent as notes – and no
     assert.strictEqual(bp.lineScore(F.lines[8], { q: q(), dlv: e }).score, bp.lineScore(F.lines[8], { q: q() }).score);
     const req = bp.requests(F.lines, { all: F.lines, withDelivery: true })[0].req;
     assert.ok(req.user[0].text.includes('[measured: quieter than usual]') && req.user[1].endsWith(bp.NOTES_HINT) && !/prefer lines that are said well/.test(req.user[1]));
+    // best lines found earlier with a score made here: the number isn't shown any more; Gemini's is
+    const old = { withDelivery: true, list: [{ reasons: ['heartfelt', 'said well (5/5, warm)'] }] };
+    assert.deepStrictEqual([US.storyBest.reasonsOf(old, old.list[0]), US.storyBest.reasonsOf(Object.assign({ scores: 'cloud' }, old), old.list[0]).length], [['heartfelt'], 2]);
     // several lines as one
     assert.deepStrictEqual(D.measuredOf(D.forLines(['l8', 'l9'])).slice(0, 2), ['quieter than usual', 'long pause']);
   } finally { F.undo(); }

@@ -148,7 +148,7 @@
       by = 'ai'; label = `chosen by ${US.ai.label()}`; missing = r.missing || [];
     } else list = spread(ranked, { count, per, groupOf });
     const usedDelivery = list.filter(x => x.delivery).length;
-    const out = { list: list.map(x => ({ lineId: x.line.id, score: x.score, reasons: x.reasons, delivery: x.delivery })), by, label, withDelivery, usedDelivery, count, maxLen, per, at: Date.now(), read: lines.length, missing: missing.length ? SAI().missingNote(missing) : '' };
+    const out = { list: list.map(x => ({ lineId: x.line.id, score: x.score, reasons: x.reasons, delivery: x.delivery })), by, label, withDelivery, scores: withDelivery ? 'cloud' : '', usedDelivery, count, maxLen, per, at: Date.now(), read: lines.length, missing: missing.length ? SAI().missingNote(missing) : '' };
     out.summary = `${US.plural(out.list.length, 'best line')} from ${US.plural(lines.length, 'line')} · judged on the words${withDelivery ? ` and how ${US.plural(usedDelivery, 'of them is', 'of them are')} said (listened to)` : ' only – no listening'}${by === 'ai' ? ` · ${label}` : ''}${out.missing ? ' · ' + out.missing : ''}`;
     return out;
   }
@@ -162,6 +162,10 @@
     return `${US.ai.label()} reads ${SAI().describe(SAI().cost(reqs), { lines: ranked.length })} – only the text of the lines${withDelivery ? ', with the notes on how they’re said' : ''} is sent.`;
   }
 
-  US.storyBest = { find, uses, usesBox, costLine, useDelivery, SYSTEM,
+  /** Lines found before 22 Dec 2026 may have been ordered by a score a small model on this computer made up (nothing kept says which): those scores aren't shown. */
+  const oldScores = saved => !!(saved && saved.withDelivery && !saved.scores);
+  const reasonsOf = (saved, x) => (oldScores(saved) ? (x.reasons || []).filter(r => !/^(said well|weak delivery) \(\d\/5/.test(r)) : x.reasons);
+
+  US.storyBest = { find, oldScores, reasonsOf, uses, usesBox, costLine, useDelivery, SYSTEM,
     _pure: { lengthFit, lineScore, basic, spread, requests, row, DELIVERY_HINT, NOTES_HINT } };
 })();

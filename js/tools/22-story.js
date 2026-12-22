@@ -3230,11 +3230,12 @@
         if (!saved) return box;
         const rows = saved.list.filter(x => lineById.has(x.lineId)), p = picked();
         box.appendChild(h('div.story-moments-bar', h('div.row', h('span.field-hint.grow', saved.summary), selectAllToggle(rows.map(x => x.lineId)))));
+        if (B.oldScores(saved)) box.appendChild(ui.note('These were found when delivery scores made on this computer still counted. They don’t any more – find the best lines again.', 'info'));
         const lst = h('div.story-results.story-best');
         if (!rows.length) lst.appendChild(ui.empty({ icon: 'star', title: 'None of those lines is here any more', text: 'The transcripts have changed – find the best lines again.' }));
         rows.forEach((x, i) => {
           const l = lineById.get(x.lineId);
-          lst.appendChild(lineRow(l, { reasons: x.reasons, checked: p.has(l.id), onCheck: on => togglePick(l.id, on), tag: ui.pill(`#${i + 1}`, i < 3 ? '#3ecf8e' : 'var(--text-2)') }));
+          lst.appendChild(lineRow(l, { reasons: B.reasonsOf(saved, x), checked: p.has(l.id), onCheck: on => togglePick(l.id, on), tag: ui.pill(`#${i + 1}`, i < 3 ? '#3ecf8e' : 'var(--text-2)') }));
         });
         box.appendChild(lst);
         return box;
