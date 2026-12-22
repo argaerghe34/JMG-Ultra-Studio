@@ -262,3 +262,10 @@ acted sentences and the made-up test interview: no wrong guess on 300 lines with
 - **Real footage:** a real interview with two named speakers – do the measured notes agree with the ear? – and real
   hesitation and laughter within speech, for missed and wrong guesses.
 - **Windows:** all of it.
+
+## The capability branch as a whole (claude/local-capability, 22 Dec 2026) – what the notes above still asked of the Mac
+Run on the Mac with the real models, everything joined, and passed: **Premiere 27.0.1** 71-local-models,
+72-heard-own-shots, 73-mac-senses, 74-speakers, 61-delivery, 65-best-lines, 10c-selects-fast-look; **Resolve Studio
+21.2** the same without 65-best-lines. Before the last speaker fix, 58-understand passed in both. So where a note above
+asks for one of these in Premiere or Resolve on the Mac, it is done. Still to run: 65-best-lines and 50-voices-names-proof
+in Resolve, everything by hand, real interviews and events, Windows, Intel Macs, older macOS versions.
