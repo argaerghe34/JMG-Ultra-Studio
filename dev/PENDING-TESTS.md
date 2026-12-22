@@ -171,7 +171,7 @@ Unit tests and the browser preview only (22 Dec 2026), apart from the user playi
   work again in Premiere after Back to work (`registerKeyEventsInterest`, Mac key codes; Windows has its own list, untried).
 - **Windows and Resolve:** the top bar's two menus open and read well; the games draw.
 
-## Local model helper fixes and the one model catalogue (branches claude/local-helper-fixes and claude/local-model-catalogue) – no version yet
+## Local model helper fixes and the one model catalogue (branches claude/local-helper-fixes and claude/local-model-catalogue) – released in 1.3.51
 Passed on the Mac in Premiere 27.0.1, 22 Dec 2026 (catalogue branch, which holds both): `58-understand`, `61-delivery`,
 `10c-selects-fast-look`. In the panel by script: LFM3-VL 2B and the helper downloaded into an empty folder (19 s), four
 clips looked at (a real V-Log one described rightly), three asks to two models at once (one helper at a time, “Waiting
@@ -195,7 +195,7 @@ Still to do, in the test project, with EmbeddingGemma 2 downloaded and chosen (S
 - Windows: the same; note the seconds per still (`US.settings.get('understand.findSpeed')`) and that it isn’t refused with “doesn’t work properly on this computer”.
 - Hours of real footage: how often it shows something that isn’t like the words (the limits in find.js come from 40 photos).
 
-## Quick checks and finding shots by meaning (branch claude/local-new-models, 22 Dec 2026) – no version yet
+## Quick checks and finding shots by meaning (branch claude/local-new-models, 22 Dec 2026) – released in 1.3.51
 Passed on the Mac outside the editors with the real models (LFM3-VL, d1-Omni, EmbeddingGemma 2 on helper b12359): six
 test clips in 54 s with each model started once; “Hebrew plaque”, “a man being interviewed” and a Hebrew search found
 the right moment; a horse and an aeroplane found nothing.
@@ -205,7 +205,7 @@ Passed in Premiere 27.0.1 and Resolve Studio 21.2, 22 Dec 2026: `71-local-models
 - **Real footage:** a real interview and a real wedding or event, for laughter, applause and false finds.
 - **Windows:** all of it.
 
-## Who is speaking: Nemotron 3 Diarization (branch claude/local-speakers, 22 Dec 2026) – no version yet
+## Who is speaking: Nemotron 3 Diarization (branch claude/local-speakers, 22 Dec 2026) – released in 1.3.51
 Tested on the Mac outside the editors with the real program (NeMo-Speech.cpp 0.3.1, unpacked and tried by the panel's own
 code) and model, through Story's own “Tell the voices apart”, on made conversations with known turns (`say` voices,
 actors' clips, Hebrew with Carmit). Not yet run in an editor, on Windows or on an Intel Mac, and not on a real interview
@@ -224,7 +224,7 @@ Still to run:
 - **Windows:** the same by hand. The zip's inside (`nemo-speech-0.3.1-windows-x86_64-cpu/bin/nemo-speech.exe`) was read
   from its makers' packaging script, not from the file. No window may show; try a user name with Hebrew letters in it.
 
-## This Mac's own hearing and face finding (js/core/mac-senses.js, branch claude/local-mac-senses) – no version yet
+## This Mac's own hearing and face finding (js/core/mac-senses.js, branch claude/local-mac-senses) – released in 1.3.51
 Tested on 22 Dec 2026 on macOS 27.3 (Apple silicon) outside the editors, with the real sounds and photos
 (`dev/bench/mac-senses/README.md`), the panel's canvas in a headless Chromium, and unit tests with stand-ins. Still to run:
 - **Premiere and Resolve, Mac:** `node dev/e2e/run.js 73-mac-senses` and `--resolve 73-mac-senses`; then `10b-selects-stills`,
@@ -237,7 +237,7 @@ Tested on 22 Dec 2026 on macOS 27.3 (Apple silicon) outside the editors, with th
 - **Real footage:** an interview and a wedding or event: false laughter, singing and cheering (no real recording tried).
 - **Windows:** `73-mac-senses` skips; no switch in Settings; Selects and listening as before.
 
-## Heard moments and shots from the project's own footage (branch claude/local-heard-moments, 22 Dec 2026) – no version yet
+## Heard moments and shots from the project's own footage (branch claude/local-heard-moments, 22 Dec 2026) – released in 1.3.51
 Unit and jsdom tests pass. Matching was tried outside the editors with the real EmbeddingGemma 2, through the panel's own
 code, on 22 test clips and 40 photos together: of 38 made-up interview lines with a fitting photo 33 were offered one and
 5 nothing (3 of the 41 pictures offered didn't fit); of 60 lines with none, 1 wrongly got something (“standing on stage and
@@ -249,7 +249,7 @@ the crowd was cheering”: test clips with the words STAGE and CROWD on them). N
 - **Real footage:** how often a line is wrongly offered a shot; laughter, applause and crying in a real interview (the
   quick listener hears five seconds at a time, so a laugh can land on the line beside the right one).
 
-## Listen to delivery on this computer: measured notes and guesses instead of a score (branch claude/local-delivery-notes) – no version yet
+## Listen to delivery on this computer: measured notes and guesses instead of a score (branch claude/local-delivery-notes) – released in 1.3.51
 Unit tests pass on Node 26 and 17.7.1. Tried outside the editors with the real d1-Omni 2B on 22 Dec 2026, on computer voices,
 acted sentences and the made-up test interview: no wrong guess on 300 lines without a hesitation or a laugh. Still to run:
 - **Premiere and Resolve, Mac:** `node dev/e2e/run.js 61-delivery` and `65-best-lines` (and with `--resolve`). Expect: no

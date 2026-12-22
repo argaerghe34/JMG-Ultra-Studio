@@ -1,3 +1,24 @@
+## What's new in 1.3.51
+
+**Better looking and listening on your own computer.** The new models run here and nothing leaves. Each stays off until you download and choose it in *Settings › Vision & listening models*, where the size and licence are shown first.
+
+- **Looking at footage: LFM3-VL** (1.3 GB). In our test it named 87 of 88 things in 40 photos, against 71 for Gemma, in about half the time. Gemma is quicker than before too. Choosing another model no longer looks at the whole project again; **Look again** does that when you want it.
+- **Find shots by meaning** (EmbeddingGemma, 0.9 GB). Type “people clapping” in Ask or Selects, in English, Hebrew and other languages, and it finds matching moments even in clips nobody has described.
+- **Quick checks** (d1-Omni, 1.4 GB): what is wrong with a select, and laughter, applause and crying. It usually misses a laugh under somebody talking.
+- **Who is speaking** (NVIDIA Nemotron, 0.1 GB): **Tell the voices apart** is much better on long recordings with several people. It can take two very similar voices for one person.
+
+**Moments you can hear.** A laugh or applause beside a line becomes a moment, marked as coming from the sound and not the words.
+
+**B-roll from your own footage.** The B-roll finder suggests shots you already have above the ones from the web, and Story does the same for each line of a promo. Nothing is placed until you choose it.
+
+**Listen to delivery: notes instead of unreliable scores.** A model on this computer gave almost every line the same score, so it no longer gives one. You get measured notes instead, such as “quieter than usual” or “long pause”, and careful guesses. Scores from Gemini stay, and listening on this computer can't overwrite them.
+
+**On a Mac, macOS's own hearing and face finding** help spot sounds and faces, with nothing to download. This is on to begin with; the switch is in *Settings › Vision & listening models*.
+
+**Fixed for models on this computer:** long answers cut off after 3 minutes, a model left running after you quit, false “music” and false laughter, and a helper update that could have switched local looking and listening off.
+
+**Licence:** LFM3-VL and d1-Omni are free for organisations with less than US$10 million in yearly revenue. Ultra Studio says so before downloading.
+
 ## What's new in 1.3.50
 
 **Several projects open in Premiere? Pick the one Ultra Studio works on.** Click the project's name in the top bar and choose from the projects that are open. Story and every other tool then work on that one, and stay on it if you click another project in Premiere, so there is no need to close and reopen the panel. **Follow Premiere** goes back to whichever project is in front. You can't change project while a job or a chat is running, and an edit that needs the project in front stops without changing anything if another one is showing.
