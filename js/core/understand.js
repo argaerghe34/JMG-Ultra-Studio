@@ -397,7 +397,7 @@
   /** What was done by another model than the one chosen now: {vision, listenModel} – for “Look again”. */
   function byOther(rec, P = plan()) {
     const v = rec && !rec.fromLook && rec.vision, lm = rec && rec.listenModel;
-    return { vision: P.vision.kind !== 'none' && !!(v && v.done && v.by !== P.vision.id), listenModel: !!P.listenModel && !!(lm && lm.done && lm.by !== P.listenModel.id) };
+    return { vision: P.vision.kind !== 'none' && !!(v && v.done && v.by !== P.vision.id && v.tried !== P.vision.id), listenModel: !!P.listenModel && !!(lm && lm.done && lm.by !== P.listenModel.id) };
   }
   const anyNeed = n => n.vision || n.listening || n.listenModel || n.quick;
 
@@ -415,7 +415,8 @@
     },
     /** One quick question about a piece of sound. -> its answer ({choice, probabilities}) */
     async quick(P, question, wav, { job, as }) { return (await US.models.decide({ sounds: [wav], questions: { q: question }, job: job || as, feature: 'Hearing footage – quick checks', model: P.quick.model.id })).answers.q; },
-    grab: (item, times) => US.footage.grab(item, times, { width: 512 }),
+    /** quiet (the background): never a way that touches the editor's timeline; `later` in the answer then says one is needed. */
+    grab: (item, times, { quiet = false } = {}) => US.footage.grab(item, times, { width: 512, quiet }),
     /** A clip's sound, by a route that opens nothing; with heavy (Overnight prep, Run now) the editor's app may render it. */
     async sound(item, { heavy = false, job = null } = {}) {
       try { return await US.audio.fileAudio(item.path, { check: job && job.check ? () => job.check() : null }); }
@@ -429,6 +430,21 @@
   };
 
   /* =================== doing a clip =================== */
+  // the clip in hand: its sound is read once, not once a slice (reading a long one can take longer than a slice)
+  let heldSound = null, heldT = null;
+  const letGo = () => { heldSound = null; clearTimeout(heldT); };
+  async function soundOf(item, o) {
+    const key = keyOf(item.path);
+    if (!heldSound || heldSound.key !== key) { letGo(); heldSound = { key, a: await routes.sound(item, o) }; }
+    clearTimeout(heldT); heldT = setTimeout(letGo, 120000); if (heldT && heldT.unref) heldT.unref();
+    return heldSound.a;
+  }
+  /** What three listeners heard, as one list: the built-in one gives way to both, quick checks to the model that says it in words. */
+  function layered(sounds) {
+    const own = sounds.filter(s => s.by === 'built-in'), quick = sounds.filter(s => s.quick), told = sounds.filter(s => s.by !== 'built-in' && !s.quick);
+    const kept = quick.filter(q => !told.some(t => t.type === q.type && Math.min(t.end, q.end) - Math.max(t.start, q.start) > 0));
+    return mergeSounds(own, kept.concat(told));
+  }
   // what ffmpeg says about a file with no sound track (measured in Premiere on 19 Nov: WhatsApp videos without sound
   // were left “waiting for a render” that could never help)
   const NO_TRACK = /matches no streams|does not contain any stream|no audio stream|no sound track/i;
@@ -442,19 +458,20 @@
     if (rec && rec.fromLook) rec = null;
     rec = rec ? Object.assign({}, rec) : { v: VERSION, shots: [], events: [], sounds: [], duration: item.duration || 0 };
     if (!rec.duration && item.duration) rec.duration = item.duration;
-    // again: what another model did is done once more by the one chosen now; the rest of the record stays
-    if (again) { const o = byOther(rec, P); if (o.vision) delete rec.vision; if (o.listenModel) delete rec.listenModel; }
+    // again: what another model saw is looked at once more by the one chosen now; the rest of the record stays, and so
+    // does the old description until the new one starts to come in
+    const before = again && byOther(rec, P).vision ? rec.vision : null; if (before) delete rec.vision;
     const need = needs(rec, P), did = { vision: false, listening: false, listenModel: false, quick: false }, out = { rec, did, more: false, usd: 0, paidUsd: 0, skipped: '' };
     const onUsage = u => { out.usd += u.usd || 0; out.paidUsd += u.paidUsd || 0; };
     const want = k => need[k] && (!only || only.includes(k));
     let audio = null;
-    const getAudio = async () => audio || (audio = await routes.sound(item, { heavy, job }));
+    const getAudio = async () => audio || (audio = await soundOf(item, { heavy, job }));
 
     if (want('listening')) {
       job && job.set && job.set({ who: 'computer', msg: `Listening to ${item.name}` });
       try {
         const a = await getAudio(), ev = await US.dsp.soundEvents(a.data, a.sr, { check: job && job.check ? () => job.check() : null });
-        rec.sounds = mergeSounds(builtinSounds(ev), (rec.sounds || []).filter(s => s.by !== 'built-in'));
+        rec.sounds = layered(builtinSounds(ev).concat((rec.sounds || []).filter(s => s.by !== 'built-in')));
         rec.sound = Object.assign({}, ev.quality, { speech: ev.speech });
         if (!rec.duration) rec.duration = a.duration;
         rec.listening = { done: true, by: 'builtin', how: a.how, at: Date.now() };
@@ -492,19 +509,21 @@
     if (want('vision') && keepGoing()) {
       const M = P.vision.model, per = P.vision.kind === 'cloud' ? 6 : (M && M.stillsPerAsk) || 2;
       const times = visionTimes(rec.duration || item.duration), span = (rec.duration || item.duration || 10) / times.length;
-      let v = rec.vision && rec.vision.by === P.vision.id && !rec.vision.done ? rec.vision : { by: P.vision.id, next: 0, total: times.length };
-      if (v.next === 0) { rec.shots = []; rec.events = []; }
+      let v = rec.vision && rec.vision.by === P.vision.id && !rec.vision.done && rec.vision.next ? rec.vision : { by: P.vision.id, next: 0, total: times.length };
       while (v.next < times.length) {
         if (!keepGoing()) { out.more = true; break; }
         job && job.check && job.check();
         const batch = times.slice(v.next, v.next + per);
         job && job.set && job.set({ who: P.vision.kind === 'cloud' ? 'ai' : 'computer', msg: `Looking at ${item.name}${times.length > per ? ` · ${fmtT(batch[0])} of ${fmtT(rec.duration)}` : ''}` });
-        const g = await routes.grab(item, batch);
+        const g = await routes.grab(item, batch, { quiet: !job });
+        if (!g.stills.length && before) { rec.vision = Object.assign({}, before, { tried: P.vision.id }); out.skipped = out.skipped || 'picture'; v = null; break; }   // the old description stays
+        if (!g.stills.length && g.later) { rec.vision = { by: P.vision.id, waiting: 'editor', at: Date.now() }; out.skipped = out.skipped || 'picture'; v = null; break; }
         if (!g.stills.length) { rec.vision = { by: P.vision.id, cant: true, why: g.why || 'can’t be read', at: Date.now() }; out.skipped = out.skipped || 'picture'; v = null; break; }
-        const t0 = Date.now();
+        const t0 = Date.now(), warm = P.vision.kind === 'helper' && US.models.helper.model === M.id && !!US.models.helper.url;   // starting the model isn't its speed
         const r = await routes.vision(P, visionRequest(item, g.stills), { job, onUsage });
-        if (P.vision.kind === 'helper') noteSpeed(M.id, (Date.now() - t0) / 1000 / g.stills.length);
+        if (warm) noteSpeed(M.id, (Date.now() - t0) / 1000 / g.stills.length);
         const t = tidyVision(r, g.stills.map(s => s.t), rec.duration, span);
+        if (v.next === 0) { rec.shots = []; rec.events = []; }   // now there is something to put in their place
         rec.shots = rec.shots.concat(t.shots); rec.events = rec.events.concat(t.events);
         v = { by: P.vision.id, next: v.next + batch.length, total: times.length };
         rec.vision = v; save(item, rec);
@@ -521,9 +540,12 @@
       else {
         try {
           const a = await getAudio(), L = P.listenModel, chunks = listenChunks(a.duration, { chunk: L.chunkSec, max: L.max });
-          const found = []; const tones = [];
-          for (const c of chunks) {
-            if (!keepGoing()) { out.more = true; break; }
+          // carries on where the last slice stopped (a long clip takes several), and does at least one piece each time
+          const had = rec.listenModel && rec.listenModel.by === L.id && !rec.listenModel.done && rec.listenModel.next ? rec.listenModel : null;
+          const found = had ? had.found.slice() : [], tones = had ? had.tones.slice() : [], from = had ? had.next : 0;
+          for (let i = from; i < chunks.length; i++) {
+            const c = chunks[i];
+            if (i > from && !keepGoing()) { out.more = true; rec.listenModel = { by: L.id, next: i, found, tones, at: Date.now() }; save(item, rec); break; }
             job && job.check && job.check();
             job && job.set && job.set({ who: L.kind === 'cloud' ? 'ai' : 'computer', msg: `${L.label} is listening to ${item.name} · ${fmtT(c.start)}` });
             const wav = US.audio.wavBytes(a.data.subarray(Math.floor(c.start * a.sr), Math.floor(c.end * a.sr)), a.sr);
@@ -531,7 +553,7 @@
             found.push(...t.sounds); if (t.tone) tones.push(t.tone);
           }
           if (!out.more) {
-            rec.sounds = mergeSounds((rec.sounds || []).filter(s => s.by === 'built-in' || s.quick), found);
+            rec.sounds = layered((rec.sounds || []).filter(s => s.by === 'built-in' || s.quick).concat(found));
             rec.tone = clip(Array.from(new Set(tones)).slice(0, 3).join('; '), 160);
             rec.listenModel = { done: true, by: L.id, label: L.label, pieces: chunks.length, partial: chunks.length * L.chunkSec < a.duration - 1, at: Date.now() };
             did.listenModel = true; save(item, rec);
@@ -553,11 +575,12 @@
     if (!(await quickCheck(P, job)).ok) { rec.quick = { by: P.quick.id, cant: true, why: 'it named a sound in silence', at: Date.now() }; save(item, rec); return true; }
     const pieces = listenChunks(a.duration, { chunk: HEAR.step, max: HEAR.max }).map(c => ({ start: c.start, end: Math.min(a.duration, c.start + HEAR.piece) })), as = {};
     const had = rec.quick && rec.quick.by === P.quick.id && !rec.quick.done && rec.quick.next ? rec.quick : null;
-    const others = () => (rec.sounds || []).filter(s => !s.quick);
     const found = had ? (rec.sounds || []).filter(s => s.quick) : [];
-    const keep = q => { rec.quick = q; rec.sounds = mergeSounds(others(), joinSame(found)); save(item, rec); };
-    for (let i = had ? had.next : 0; i < pieces.length; i++) {
-      if (!keepGoing()) { keep({ by: P.quick.id, next: i, total: pieces.length }); return false; }
+    const keep = q => { rec.quick = q; rec.sounds = layered((rec.sounds || []).filter(s => !s.quick).concat(joinSame(found))); save(item, rec); };
+    const from = had ? had.next : 0;
+    for (let i = from; i < pieces.length; i++) {
+      if (i > from && !keepGoing())   // at least one piece a slice, however long the sound took to read
+        { keep({ by: P.quick.id, next: i, total: pieces.length }); return false; }
       job && job.check && job.check();
       if (i % 12 === 0) job && job.set && job.set({ who: 'computer', msg: `${P.quick.label} is listening to ${item.name} · ${fmtT(pieces[i].start)}` });
       const s = await quickPiece(P, a.data.subarray(Math.floor(pieces[i].start * a.sr), Math.floor(pieces[i].end * a.sr)), a.sr, pieces[i], { job, as });
@@ -667,11 +690,11 @@
   /** What's left: [{item, need}] and how long the model work would take here. */
   function backlog(P = plan()) {
     const todo = [];
-    for (const it of Q.items) { const n = needs(peek(it.path), P), r = peek(it.path); if (r && r.vision && r.vision.cant && r.vision.by === P.vision.id) n.vision = false; if (r && r.listening && r.listening.waiting) { if (retried.has(it.path)) n.listeningWaits = true; else n.retry = true; } if (r && r.listenModel && r.listenModel.waiting) n.listenModel = false; if (r && r.listening && r.listening.waiting) n.quick = false; if (anyNeed(n)) todo.push({ item: it, need: n }); }
+    for (const it of Q.items) { const n = needs(peek(it.path), P), r = peek(it.path); if (r && r.vision && r.vision.cant && r.vision.by === P.vision.id) n.vision = false; if (r && r.listening && r.listening.waiting) { if (retried.has(it.path)) n.listeningWaits = true; else n.retry = true; } if (r && r.listenModel && r.listenModel.waiting) n.listenModel = false; if (r && r.listening && r.listening.waiting) n.quick = false; if (n.vision && r && r.vision && r.vision.waiting && r.vision.by === P.vision.id) { n.vision = false; n.visionWaits = true; } if (anyNeed(n) || n.visionWaits) todo.push({ item: it, need: n }); }
     const vis = todo.filter(t => t.need.vision).map(t => t.item);
     const e = estimate(vis, { bench: bench(), visionModel: P.vision.model || (P.vision.kind === 'own' ? { id: P.vision.id, name: P.vision.label, assume: [2, 15] } : null) });
     const visionSecs = e.local.visionSecs ? (e.local.visionSecs[0] + e.local.visionSecs[1]) / 2 : 0;
-    return { todo, vision: vis.length, listening: todo.filter(t => t.need.listening && !t.need.listeningWaits).length, waitsForRender: todo.filter(t => t.need.listeningWaits).length, listenModel: todo.filter(t => t.need.listenModel).length, quick: todo.filter(t => t.need.quick).length, visionSecs, visionRange: e.local.visionSecs, stills: e.stills };
+    return { todo, vision: vis.length, listening: todo.filter(t => t.need.listening && !t.need.listeningWaits).length, waitsForRender: todo.filter(t => t.need.listeningWaits).length, visionWaits: todo.filter(t => t.need.visionWaits).length, listenModel: todo.filter(t => t.need.listenModel).length, quick: todo.filter(t => t.need.quick).length, visionSecs, visionRange: e.local.visionSecs, stills: e.stills };
   }
   /** Clips looked at by another model than the one chosen now. -> {clips, by: its name, secs: [low, high] to look again} */
   function others(P = plan()) {
@@ -702,6 +725,7 @@
     if (P.vision.needsModel && !B.listening && !B.listenModel && !B.quick) return Object.assign(base, { state: 'needs-model', text: `Listened to ${base.total - B.waitsForRender} of ${base.total} clips · nothing here can look at footage yet`, note: NEED + (B.waitsForRender ? ` ${US.plural(B.waitsForRender, 'clip')} couldn’t be listened to without a render: Overnight prep does those.` : ''), offers: ['settings'].concat(B.waitsForRender ? ['overnight'] : []) });
     const heavy = B.visionSecs > HEAVY_SECS && !heavyInBackground();
     if (!B.listening && !B.listenModel && !B.quick && (!B.vision || P.vision.kind === 'none') && B.waitsForRender) return Object.assign(base, { state: 'scheduled', text: `${US.plural(B.waitsForRender, 'clip')} can’t be listened to without a render`, note: `Their sound can’t be read here directly (no ffmpeg on this computer, and the panel can’t decode them), and nothing is rendered behind your back. Overnight prep does it, or run it now.`, offers: ['overnight', 'now'] });
+    if (!B.listening && !B.listenModel && !B.quick && !B.vision && B.visionWaits) return Object.assign(base, { state: 'scheduled', text: `${US.plural(B.visionWaits, 'clip')} can’t be looked at while you edit`, note: `Only ${US.app ? US.app.name : 'the editor'} itself can read ${B.visionWaits === 1 ? 'it' : 'them'}, and it opens a temporary timeline to do so. Overnight prep does it, or run it now.`, offers: ['overnight', 'now'] });
     if (heavy && !B.listening && !B.quick) return Object.assign(base, { state: 'scheduled', text: `${US.plural(B.vision, 'clip')} waiting to be looked at – too much to do while you edit`, note: `${P.vision.label} would need about ${range} of this computer’s full attention (${B.stills} stills${bench().vision[(P.vision.model || {}).id] ? ', measured here' : ', an estimate – not yet measured here'}), which would slow ${US.app ? US.app.name : 'the editor'}. It’s scheduled rather than started: add it to Overnight prep, or run it now anyway.`, offers: ['overnight', 'now'] });
     const c = calm();
     if (!backgroundOn()) return Object.assign(base, { state: 'paused', text: `${US.plural(B.todo.length, 'clip')} waiting · background work is switched off`, offers: ['now', 'overnight'] });
@@ -743,6 +767,15 @@
   function schedule(ms) { clearTimeout(Q.timer); Q.timer = setTimeout(async () => { let did = false; try { sampleLoad(); did = await tick(); } catch (e) { /* next time */ } schedule(did ? 4000 : 20000); }, ms); if (Q.timer && Q.timer.unref) Q.timer.unref(); }
   let started = false;   // the background starts once the panel is up (US.bus 'ready'), never in the unit tests
   function kick() { if (started) schedule(3000); }
+  /** The work in passes, each with one model: what uses the same model goes together, and the built-in listener (no model) with the first that needs the sound. */
+  function passesOf(P) {
+    const by = new Map(), put = (id, k) => { if (!by.has(id)) by.set(id, []); by.get(id).push(k); };
+    put('sound', 'listening');
+    if (P.quick) put('sound', 'quick');
+    if (P.vision.kind !== 'none') put(P.vision.kind === 'cloud' ? 'cloud' : P.vision.id, 'vision');
+    if (P.listenModel) put(P.listenModel.kind === 'cloud' ? 'cloud' : P.listenModel.id, 'listenModel');
+    return Array.from(by.values());
+  }
   /**
    * Do everything that's waiting, as a job (Run now, Overnight prep). heavy: the editor's app may render sound that
    * can't be read otherwise. limitUsd (Overnight prep): stop before the cloud would go over it – Claude at its price,
@@ -753,29 +786,37 @@
     if (P.route === 'off') throw new US.UserError('NOTHING_FOUND', { title: 'Seeing and hearing is off for this project.', action: 'Switch it on in Settings › Vision & listening models.' });
     if (!items) { if (!Q.listed || Q.project !== curProject()) await listProject(); items = Q.items; }
     if (!items.length) throw new US.UserError('NOTHING_FOUND', { title: 'There’s no footage in this project yet.' });
-    const todo = force ? items.slice() : items.filter(it => { const r = peek(it.path), n = needs(r, P); if (heavy && r && r.listening && r.listening.waiting) n.listening = true; return anyNeed(n) || (again && anyNeed(byOther(r, P))); });
+    // again (“Look again”): only the clips another model looked at, and only the looking
+    const todo = again ? items.filter(it => byOther(peek(it.path), P).vision) : force ? items.slice() : items.filter(it => { const r = peek(it.path), n = needs(r, P); if (heavy && r && r.listening && r.listening.waiting) n.listening = true; return anyNeed(n); });
     const out = { done: 0, failed: 0, skipped: 0, usd: 0, paidUsd: 0, already: items.length - todo.length, stopped: '' };
     const limit = limitUsd != null && isFinite(+limitUsd) ? Math.max(0, +limitUsd) : null;
     let firstError = null, most = 0;   // the most one clip has cost so far
+    // one model at a time over all the clips: going through them clip by clip would load each model again for every clip
+    const passes = again ? [['vision']] : passesOf(P), bad = new Set(), partly = new Set();
+    let tried = 0, lost = 0;   // in this pass
     Q.running = true;
     try {
-      for (let i = 0; i < todo.length; i++) {
+      for (let k = 0; k < passes.length * todo.length; k++) {
+        const i = k % todo.length, pass = Math.floor(k / todo.length), last = pass === passes.length - 1;
         job.check();
+        if (!i) { tried = 0; lost = 0; }
+        if (bad.has(i)) continue;
+        tried++;
         const spent = out.usd + out.paidUsd;
         if (limit != null && P.route === 'cloud' && (limit <= 0 || spent + most > limit + 1e-9)) { out.stopped = 'limit'; break; }
-        job.progress(i / todo.length, `${i + 1} of ${todo.length}: ${todo[i].name}`);
+        job.progress(k / (passes.length * todo.length), `${i + 1} of ${todo.length}: ${todo[i].name}`);
         Q.last = todo[i].name;
         try {
-          if (heavy) { const r = peek(todo[i].path); if (r && r.listening && r.listening.waiting) { const c = Object.assign({}, r); delete c.listening; mem.set(keyOf(todo[i].path), c); try { US.cache.set('understand', keyOf(todo[i].path), c); } catch (e) { /* memory */ } } }
-          const r = await analyse(todo[i], { job, heavy, force, again });
-          out.usd += r.usd; out.paidUsd += r.paidUsd; most = Math.max(most, (r.usd || 0) + (r.paidUsd || 0)); if (r.skipped) out.skipped++; out.done++;
+          if (heavy && !pass) { const r = peek(todo[i].path); if (r && r.listening && r.listening.waiting) { const c = Object.assign({}, r); delete c.listening; mem.set(keyOf(todo[i].path), c); try { US.cache.set('understand', keyOf(todo[i].path), c); } catch (e) { /* memory */ } } }
+          const r = await analyse(todo[i], { job, heavy, force: force && !pass, again, only: passes[pass] });
+          out.usd += r.usd; out.paidUsd += r.paidUsd; most = Math.max(most, (r.usd || 0) + (r.paidUsd || 0)); if (r.skipped) partly.add(i); if (last) { out.done++; if (partly.has(i)) out.skipped++; }
         } catch (e) {
           if (e instanceof US.UserError && e.code === 'CANCELLED') throw e;
-          out.failed++; firstError = firstError || e;
-          if (out.failed >= 3 && !out.done) break;   // a key, the model, the connection: the rest would fail the same way
+          out.failed++; bad.add(i); firstError = firstError || e;
+          if (++lost >= 3 && lost === tried) break;   // a key, the model, the connection: the rest would fail the same way
         }
       }
-      if (US.find && US.find.on() && (out.done || !firstError)) out.find = await US.find.buildAll(items, job, { heavy });   // after everything else: the two models would keep pushing each other out
+      if (!again && US.find && US.find.on() && (out.done || !firstError)) out.find = await US.find.buildAll(items, job, { heavy });   // after everything else: the two models would keep pushing each other out
     } finally { Q.running = false; Q.failed = 0; US.bus.emit('understand', status()); }
     if (!out.done && !out.stopped && firstError) throw firstError;
     const bits = [`${US.plural(out.done, 'clip')} looked at and listened to`];
@@ -936,8 +977,8 @@
           sounds: (r.sounds || []).map(s => `${s.type} ${fmtT(s.start)}–${fmtT(s.end)}`), quality: r.sound ? r.sound.label : '' }; });
     },
     /** Forget what's kept in memory (tests; after models change). */
-    reset() { mem.clear(); if (US.find) US.find.reset(); shared = null; sharedFor = ''; Q.items = []; Q.listed = false; Q.project = ''; Q.failed = 0; },
-    _pure: { visionTimes, listenChunks, visionRequest, tidyVision, mergeShots, listenRequest, tidyListen, builtinSounds, mergeSounds, HEAR, HEAR_Q, quickSound, joinSame, quickCheck, summarise, rowsOf, digestOf, VSCHEMA, ASCHEMA, keyOf, sharedFile, travelKey, HEAVY_SECS }
+    reset() { mem.clear(); letGo(); if (US.find) US.find.reset(); shared = null; sharedFor = ''; Q.items = []; Q.listed = false; Q.project = ''; Q.failed = 0; },
+    _pure: { visionTimes, listenChunks, visionRequest, tidyVision, mergeShots, listenRequest, tidyListen, builtinSounds, mergeSounds, HEAR, HEAR_Q, quickSound, joinSame, quickCheck, layered, passesOf, summarise, rowsOf, digestOf, VSCHEMA, ASCHEMA, keyOf, sharedFile, travelKey, HEAVY_SECS }
   };
 
   /* =================== US.listen: speech to words on this computer (Ask's dictation) =================== */

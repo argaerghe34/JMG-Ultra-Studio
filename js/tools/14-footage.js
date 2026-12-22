@@ -224,7 +224,7 @@
    * A few small stills of one clip. -> {stills:[{t, data (base64 JPEG), w, h}], how: 'panel'|'ffmpeg'|'image'} or
    * {stills: [], why} when it can't be read here (offline, or a format that needs a copy – Media Encoder isn't started).
    */
-  async function grab(item, times, { width = 512 } = {}) {
+  async function grab(item, times, { width = 512, quiet = false } = {}) {
     const fs = require('fs'), V = US.vision;
     if (!item.path || item.offline || !fs.existsSync(item.path)) return { stills: [], why: 'offline' };
     if (IMAGE.test(item.path)) {
@@ -250,6 +250,7 @@
     }
     // Resolve can always show its own clips: it saves the stills (on a temporary timeline, put back after)
     if (US.app.is('resolve') && item.id) {
+      if (quiet) return { stills: [], why: 'needs Resolve to save its stills', later: true };   // it opens a timeline of its own for that: never while someone may be editing
       const out = await viaResolve(item, times, width);
       if (out.length) return { stills: out, how: 'resolve' };
     }

@@ -181,7 +181,7 @@ test('quick listening stops between pieces and carries on where it stopped; a li
   let n = 0;
   const T = withModel(b => { n++; return pick(n <= 3 ? 'tone' : 'applause')(b); }), undo = listening(loud(20)), it = clipOf('B.mp4');
   try {
-    let left = 3;   // the check before the first piece, then two pieces
+    let left = 2;   // before the clip, then before the second piece (the first is always done)
     const a = await U.analyse(it, { only: ['quick'], keepGoing: () => left-- > 0 });
     assert.deepStrictEqual([a.more, a.did.quick, a.rec.quick.next, a.rec.sounds.filter(s => s.quick).map(s => [s.start, s.end])], [true, false, 2, [[0, 10]]]);
     const b = await U.analyse(it, { only: ['quick'] });

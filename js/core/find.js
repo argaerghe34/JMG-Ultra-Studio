@@ -106,9 +106,10 @@
    * pictures or sound agree with lead); then the moments only the meaning found, scored under any word match.
    */
   function join(words, found, limit = 20) {
-    const w = words.map(x => (found.some(f => over(x, f)) ? Object.assign({}, x, { alsoMeaning: true }) : x));
+    // a description of a whole long clip, and the moment in it that looks like the words: the moment's time is the useful one
+    const w = words.map(x => { const f = found.find(f => over(x, f)); return !f ? x : Object.assign({}, x, { alsoMeaning: true }, x.end - x.start > 15 && x.end - x.start > 3 * (f.end - f.start) ? { start: f.start, end: f.end } : {}); });
     w.sort((a, b) => b.score - a.score || (b.alsoMeaning ? 1 : 0) - (a.alsoMeaning ? 1 : 0));
-    const rest = found.filter(f => !words.some(x => over(x, f)));
+    const rest = found.filter(f => !w.some(x => over(x, f)));
     return w.concat(rest).slice(0, limit);
   }
 
@@ -138,7 +139,7 @@
     US.settings.set('understand.findProved', key);
   }
   // tests put a stand-in here
-  const routes = { prove, embed: (url, input, o) => post(url, input, o), grab: (item, times) => US.understand.routes.grab(item, times), sound: (item, o) => US.understand.routes.sound(item, o) };
+  const routes = { prove, embed: (url, input, o) => post(url, input, o), grab: (item, times, o) => US.understand.routes.grab(item, times, o), sound: (item, o) => US.understand.routes.sound(item, o) };
   /* Building asks thousands of small things, and that list keeps 500 lines: so one line for a whole run of building – a
      job's own, or for the background one per project while the panel is open – its totals brought up to date as it goes
      (at most every two seconds, and at the end of each clip). */
@@ -212,7 +213,11 @@
     const see = rec.see.q ? rowsOf(x.see) : [], hear = rec.hear.q ? rowsOf(x.hear) : [];
     const store = () => { rec.see.q = pack(see); rec.hear.q = pack(hear); rec.at = Date.now(); keep(item.path, key, rec); try { US.cache.set('find', key, rec); } catch (e) { /* disk full: kept in memory */ } };
     const line = buildLine(m, job), o = { record: line.h, job, count: line.count };
-    const embed = inputs => US.models.use(m.id, { job }, async url => { await routes.prove(url, m, o); const a = []; for (const i of inputs) { if (job && job.check) job.check(); a.push(toBytes(await routes.embed(url, i, o))); } return a; });
+    const embed = inputs => US.models.use(m.id, { job }, async url => {
+      await routes.prove(url, m, o);
+      const a = [], t = Date.now(); for (const i of inputs) { if (job && job.check) job.check(); a.push(toBytes(await routes.embed(url, i, o))); }
+      a.secs = (Date.now() - t) / 1000; return a;   // the asking alone: starting the model, or waiting for another, isn't its speed
+    });
     const say = (what, t) => job && job.set && job.set({ who: 'computer', msg: `${what} ${item.name} so its shots can be found · ${US.fmtDur(t)}` });
     try {
       await (async () => {
@@ -221,11 +226,11 @@
           if (!keepGoing()) { out.more = true; return; }
           if (job && job.check) job.check();
           const want = times.slice(rec.see.next, rec.see.next + BATCH), t0 = Date.now(); say('Looking at', want[0]);
-          const g = await routes.grab(item, want);
+          const g = await routes.grab(item, want, { quiet: !heavy }), grabbed = (Date.now() - t0) / 1000;
           if (!g.stills.length && !see.length) { rec.see.cant = g.why || 'can’t be read'; break; }
           const got = await embed(g.stills.map(s => asPicture(s.data)));
           got.forEach((r, i) => { see.push(r); rec.see.t.push(g.stills[i].t); }); out.did += got.length;
-          rec.see.next += want.length; if (got.length) noteSpeed('still', (Date.now() - t0) / 1000 / got.length);
+          rec.see.next += want.length; if (got.length) noteSpeed('still', (grabbed + got.secs) / got.length);
         }
         if (!rec.hear.done && !rec.hear.waiting) {
           if (!keepGoing()) { out.more = true; return; }
@@ -237,12 +242,12 @@
           const starts = a ? hearStarts(a.duration) : [];
           while (rec.hear.next < starts.length) {
             if (!keepGoing()) { out.more = true; return; }
-            const t0 = Date.now(), some = [], at = []; say('Listening to', starts[rec.hear.next]);
+            const some = [], at = []; say('Listening to', starts[rec.hear.next]);
             while (rec.hear.next < starts.length && some.length < BATCH) { const s = starts[rec.hear.next++], d = a.data.subarray(Math.floor(s * a.sr), Math.floor((s + HEAR_LEN) * a.sr)); if (!quiet(d)) { some.push(asSound(US.audio.wavBytes(d, a.sr))); at.push(s); } }
             const from = rec.hear.next; let got;
             try { got = await embed(some); } catch (e) { rec.hear.next = at.length ? at[0] / HEAR_LEN : from; throw e; }
             got.forEach((r, i) => { hear.push(r); rec.hear.s.push(at[i]); }); out.did += got.length;
-            if (got.length) noteSpeed('piece', (Date.now() - t0) / 1000 / got.length);
+            if (got.length) noteSpeed('piece', got.secs / got.length);
           }
           if (a) { rec.hear.done = true; if (!rec.dur) rec.dur = a.duration; }
         }
@@ -259,14 +264,25 @@
     return { todo, done: m ? items.length - todo.length : 0, secs };
   }
   const tooMuch = B => B.secs > US.understand._pure.HEAVY_SECS && US.settings.get('understand.heavyInBackground') !== true;
+  // the background: a clip that fails is left alone for this session, and three in a row stop it – the rest of the queue goes on
+  const skip = new Set(); let inRow = 0, stopped = '';
+  const again = () => { skip.clear(); inRow = 0; stopped = ''; };
+  US.bus.on('models', again);
   /** One slice for the background queue. -> true when something was done */
   async function slice(items, keepGoing) {
-    if (!on()) return false;
-    const B = backlog(items); if (!B.todo.length || tooMuch(B)) return false;
-    await build(B.todo[0], { keepGoing }); return true;
+    if (!on() || stopped) return false;
+    const B = backlog(items), next = B.todo.find(it => !skip.has(keyOf(it.path))); if (!next || tooMuch(B)) return false;
+    try { await build(next, { keepGoing }); inRow = 0; return true; } catch (e) {
+      if (e && e.code === 'CANCELLED') return false;
+      const why = (US.errors && US.errors.explain(e).title) || String(e && e.message || e);
+      skip.add(keyOf(next.path)); if (++inRow >= 3) stopped = why;
+      US.log('info', `Finding shots (background): ${next.name} was left out – ${why}`, String(e && e.detail || ''), 'understand');
+      return true;   // on to the next one
+    }
   }
   /** Everything left, as part of a job (Run now, Overnight prep). -> {done, failed, error} */
   async function buildAll(items, job, { heavy = true } = {}) {
+    again();
     const out = { done: 0, failed: 0, error: null }, todo = backlog(items, { heavy }).todo;
     for (let i = 0; i < todo.length; i++) {
       job.check(); job.progress(i / todo.length, `Finding shots: ${i + 1} of ${todo.length} · ${todo[i].name}`);
@@ -278,7 +294,7 @@
   function note(items) {
     if (!on() || !items.length) return '';
     const B = backlog(items); if (!B.todo.length) return '';
-    return `Finding shots by meaning works for ${B.done} of ${US.plural(items.length, 'clip')} so far${tooMuch(B) ? `; the rest (about ${US.fmtDur(B.secs)}) waits for Overnight prep or Run now` : ''}.`;
+    return `Finding shots by meaning works for ${B.done} of ${US.plural(items.length, 'clip')} so far${stopped ? `, and has stopped: ${stopped.replace(/\.$/, '')}` : tooMuch(B) ? `; the rest (about ${US.fmtDur(B.secs)}) waits for Overnight prep or Run now` : ''}.`;
   }
 
   /* =================== searching =================== */
@@ -338,7 +354,7 @@
   US.find = {
     on: () => !!on(), model: on, needs, build, backlog, slice, buildAll, note, search, knows, join, routes,
     /** Forget what's in memory (tests; another project). The files stay. */
-    reset() { mem.clear(); asked = null; askedFor = ''; dropSound(); },
+    reset() { mem.clear(); again(); asked = null; askedFor = ''; dropSound(); },
     _pure: { VERSION, FULL, DIM, LIMIT, KEEP_Q, seeTimes, hearStarts, tidy, toBytes, pack, unpack, compare, limitFor, moments, byPlace, join, keyOf, post, read, prove }
   };
 })();
