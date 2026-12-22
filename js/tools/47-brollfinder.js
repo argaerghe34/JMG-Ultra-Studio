@@ -504,7 +504,7 @@
   US.tools.register({
     id: 'brollfinder', name: 'B-roll finder', short: 'B-roll finder', icon: 'brollfinder', group: 'selects', order: 47,
     blurb: 'Type what you need; it finds free stock footage online, shows you the options, and downloads only the ones you tick.',
-    hostFns: ['importFiles'],
+    hostFns: ['importFiles', 'storyClips', 'storyCue', 'storySourceRange', 'brollPlace'],
     tour: [
       { target: '[data-bf="query"]', title: 'Say what you need', text: 'One request per line – “aerial of London at dusk”, “hands typing on a laptop”. Each gets its own set of options.' },
       { target: '[data-bf="where"]', title: 'Where to look', text: 'Pexels and Pixabay need a free key each (pasted here, once). Wikimedia Commons needs none; YouTube uses the Download tab’s downloader.', tip: '“Only free-to-use footage” is on to start with: everything shown may be used in your film, some with a credit.' },
@@ -558,6 +558,21 @@
         whereBox.appendChild(ui.field('Longest clip', ui.select({ options: [{ value: '120', label: '2 minutes' }, { value: '600', label: '10 minutes' }, { value: '1800', label: '30 minutes' }, { value: '0', label: 'Any length' }], value: String(o.maxLen), onChange: x => { o.maxLen = +x; save(); } }), 'Longer videos are left out – B-roll is usually short, and long ones are big downloads.'));
       }
       const where = h('div', { dataset: { bf: 'where' } }, ui.section('Where to look', [whereBox], { open: !SOURCES.some(s => s.secret && net.key(s.secret)), hint: 'Pexels, Pixabay, Wikimedia Commons, YouTube…' }));
+
+      /* the project's own footage, for the same requests: beside the web search, never waited for */
+      const ownBox = h('div', { dataset: { bf: 'own' } });
+      let ownRun = 0;
+      async function lookAtOwn(requests) {
+        const run = ++ownRun, O = US.ownShots; US.clear(ownBox);
+        if (!O || !O.on() || !requests.length) return;
+        const rows = requests.slice(0, 12).map(term => { const el = h('div.sel-like', h('div.field-hint', 'Looking in your own footage…')); return { term, el }; });
+        ownBox.appendChild(ui.card(h('div.card-title', 'From your own footage'), rows.map(r => [requests.length > 1 ? h('div.field-label', '“', US.keep(r.term), '”') : null, r.el])));
+        for (const r of rows) {
+          const got = await O.look(r.term, { limit: 6 });
+          if (run !== ownRun) return;   // another search since
+          US.clear(r.el); US.append(r.el, [h('div.field-hint', O.sentence(got)), got.hits.length ? h('div.list', got.hits.map(x => O.row(x, { place: true }))) : null]);
+        }
+      }
 
       /* the options */
       const resultsBox = h('div.bff-results', { dataset: { bf: 'results' } });
@@ -650,6 +665,7 @@
 
       const go = ui.actionButton('Find B-roll', async () => {
         const requests = parseRequests(query.value);
+        lookAtOwn(requests).catch(() => {});
         const r = await US.jobs.run({ title: 'Looking for B-roll', tool: 'brollfinder' }, async job => {
           let phrases = null;
           if (o.ai && requests.length && US.ai && US.ai.available && US.ai.available()) {
@@ -672,7 +688,7 @@
           h('div.row.bff-aimrow', h('span', 'Aim for'), aim, h('span', 'clips for each request')),
           shapeBox, freeOnly, aiBox, where, go,
           h('div.field-hint', 'Looking only shows you what’s there – nothing is downloaded.')),
-        resultsBox, downloadCard);
+        ownBox, resultsBox, downloadCard);
       count(); drawWhere(); drawAI(); showFolder(); drawDownload();
       return {
         el: v.el,

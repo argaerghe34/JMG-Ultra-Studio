@@ -320,7 +320,8 @@
    * Moments that look or sound like the words, best first. -> {state, hits, clips}
    * state: 'off' (no model chosen) | 'empty' (no clip built yet) | 'nothing' (nothing close) | 'found' | 'late' (not ready
    * within waitMs: the model is starting or busy; it carries on, so the question is ready next time)
-   * hits: [{path, name, start, end, text, kind: 'looks'|'sounds', score (under any word match's), meaning: true}]
+   * hits: [{path, name, start, end, text, kind: 'looks'|'sounds', alike (0..1; a picture's and a sound's
+   * can't be compared), dur: the clip's length, score (under any word match's), meaning: true}]
    */
   function search(query, { waitMs = 0, ...o } = {}) {
     if (!waitMs) return searchNow(query, o);
@@ -336,7 +337,7 @@
     out.clips = have.length; if (!have.length) return Object.assign(out, { state: 'empty' });
     const v = await vectorOf(query, m, job), looks = [], sounds = [], sl = limitFor(query, 'see'), hl = limitFor(query, 'hear');
     for (const [p, x] of have) {
-      const d = x.rec.dur || 0, name = US.basename(p), add = (list, kind) => o => list.push({ path: p, name, start: Math.round(o.start * 10) / 10, end: Math.round(o.end * 10) / 10, kind, alike: o.alike });
+      const d = x.rec.dur || 0, name = US.basename(p), add = (list, kind) => o => list.push({ path: p, name, start: Math.round(o.start * 10) / 10, end: Math.round(o.end * 10) / 10, kind, alike: o.alike, dur: d });
       const T = x.rec.see.t, half = Math.max(0.5, d && x.rec.see.next ? d / seeTimes(d).length / 2 : 1);
       if (x.see.n) moments(compare(x.see, v), T.map(s => [Math.max(0, s - half), d ? Math.min(d, s + half) : s + half]), sl).forEach(add(looks, 'looks'));
       if (x.hear.n) moments(compare(x.hear, v), x.rec.hear.s.map(s => [s, d ? Math.min(d, s + HEAR_LEN) : s + HEAR_LEN]), hl).forEach(add(sounds, 'sounds'));
@@ -345,7 +346,7 @@
     const best = (a, b) => b.alike - a.alike;
     out.hits = byPlace([looks.sort(best).slice(0, 200), sounds.sort(best).slice(0, 200)]).slice(0, limit).map((h, i) => {
       const said = US.understand && US.understand.peek ? US.understand.describeRange(US.understand.peek(h.path), h.start, h.end) : null;
-      return { path: h.path, name: h.name, start: h.start, end: h.end, kind: h.kind, meaning: true, score: Math.round(490 / (1 + i / 20)) / 1000, text: `${h.both ? 'Looks and sounds' : h.kind === 'sounds' ? 'Sounds' : 'Looks'} like “${String(query).trim()}”${said ? ` · ${said.text}` : ''}` };
+      return { path: h.path, name: h.name, start: h.start, end: h.end, kind: h.kind, alike: Math.round(h.alike * 1000) / 1000, dur: h.dur, meaning: true, score: Math.round(490 / (1 + i / 20)) / 1000, text: `${h.both ? 'Looks and sounds' : h.kind === 'sounds' ? 'Sounds' : 'Looks'} like “${String(query).trim()}”${said ? ` · ${said.text}` : ''}` };
     });
     out.state = out.hits.length ? 'found' : 'nothing';
     return out;

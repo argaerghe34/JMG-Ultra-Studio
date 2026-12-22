@@ -97,6 +97,12 @@
     return { shots, uncovered };
   }
 
+  /** Moments without the seconds a chosen shot uses: what is left before and after it, when there's enough of it. */
+  function without(moments, c) {
+    return [].concat(...moments.map(m => (!c.path || c.path !== m.path || m.start >= c.out || m.end <= c.in ? [m]
+      : [[m.start, c.in], [c.out, m.end]].filter(x => x[1] - x[0] >= 1.5).map(([start, end]) => Object.assign({}, m, { start, end })))));
+  }
+
   /* ---------- running it ---------- */
   const V = () => US.vision;
   /** Moments from the B-roll clips: Selects' graded moments (analysing them, with Media Encoder copies if needed), or plain stretches. */
@@ -130,17 +136,25 @@
     return { moments, failed };
   }
 
-  /** Lay B-roll over a sequence (on a copy). getItems() -> {items}: the B-roll clips. */
+  /**
+   * Lay B-roll over a sequence (on a copy). getItems() -> {items}: the B-roll clips. opts.chosen: shots the editor picked
+   * by hand, with their place – [{clipId, name, path, in, out, at}]: they go in as they are, and the rest goes around
+   * them; opts.onlyChosen: nothing else is laid.
+   */
   async function coverSequence(job, seqId, opts, getItems) {
     job.set({ who: 'premiere', msg: 'Reading the sequence' });
     const info = await US.host.call('sequenceInfo', { seqId });
-    const { spots, skipped } = findSpots(info, opts);
-    if (!spots.length) throw new US.UserError('NOTHING_FOUND', { title: opts.mode === 'jump' ? 'No jump cuts to cover in this sequence.' : 'Nothing to cover in this sequence.', action: skipped.covered ? 'The spots already have B-roll over them.' : opts.mode === 'jump' ? 'Try “Cuts between people” or “Long stretches”, or check the talking-head track.' : 'Check the talking-head track is right.' });
-    const { items } = await getItems();
+    const chosen = opts.chosen || [], found = opts.onlyChosen ? { spots: [], skipped: { covered: 0, intro: 0 } } : findSpots(info, opts), skipped = found.skipped;
+    const spots = found.spots.filter(s => !chosen.some(c => c.at < s.at + s.len + 0.5 && c.at + c.out - c.in > s.at - 0.5));
+    // chosen shots stand by themselves when there is nothing left to cover (a promo tries “every few seconds” last)
+    const alone = chosen.length && !spots.length && (opts.onlyChosen || opts.mode === 'every');
+    if (!spots.length && !alone) throw new US.UserError('NOTHING_FOUND', { title: opts.mode === 'jump' ? 'No jump cuts to cover in this sequence.' : 'Nothing to cover in this sequence.', action: skipped.covered ? 'The spots already have B-roll over them.' : opts.mode === 'jump' ? 'Try “Cuts between people” or “Long stretches”, or check the talking-head track.' : 'Check the talking-head track is right.' });
+    const { items } = alone ? { items: [] } : await getItems();
     const video = items.filter(it => it.kind === 'video' && !it.offline);
-    if (!video.length) throw new US.UserError('NO_SELECTION', { title: 'No usable B-roll clips.', action: 'Pick a bin of B-roll (video clips), then try again.' });
-    const { moments, failed } = await brollMoments(video, opts, job);
-    const { shots, uncovered } = assignShots(spots, moments);
+    if (!video.length && !alone) throw new US.UserError('NO_SELECTION', { title: 'No usable B-roll clips.', action: 'Pick a bin of B-roll (video clips), then try again.' });
+    const { moments, failed } = alone ? { moments: [], failed: [] } : await brollMoments(video, opts, job);
+    const given = assignShots(spots, chosen.reduce(without, moments)), uncovered = given.uncovered;
+    const shots = chosen.map(c => Object.assign({ chosen: true, score: 0 }, c)).concat(given.shots).sort((a, b) => a.at - b.at);
     if (!shots.length) throw new US.UserError('NOTHING_FOUND', { title: 'None of the B-roll is long enough to use.', action: 'Use a shorter shot length, or add longer clips.' });
     job.check();
     job.set({ who: 'premiere' }).progress(0.85, `Laying ${US.plural(shots.length, 'shot')} on a copy of “${info.name}”`);
@@ -152,7 +166,7 @@
     return Object.assign(result, { summary: `${US.plural(r.placed, 'cutaway')} on V${r.track + 1} of “${copy.name}”` + (uncovered.length ? ` · ${uncovered.length} not covered (not enough B-roll)` : '') + (failed.length ? ` · ${failed.length} B-roll clips couldn’t be read` : '') });
   }
 
-  /** For other tools (Story's promo): B-roll from a bin over a sequence. o: {seqId, binId, mode, len, lead, useSelects, footage, keepSound} */
+  /** For other tools (Story's promo): B-roll from a bin over a sequence. o: {seqId, binId, mode, len, lead, useSelects, footage, keepSound, chosen, onlyChosen} */
   async function cover(job, o) {
     const getItems = async () => {
       const list = await US.host.call('binList', { binId: o.binId, kinds: ['video'], recursive: true });

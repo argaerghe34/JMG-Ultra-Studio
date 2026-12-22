@@ -1365,31 +1365,40 @@
   /* ================= promo: a narrative with B-roll, captions and a vertical version ================= */
   /**
    * Build a narrative group, cover its jump cuts with B-roll from a bin, add captions, and make a 9:16 version.
-   * o: {broll: binId or '', captions: 'social' | 'subtitles' | '', vertical: bool} -> {seq, vertical, summary}
+   * o: {broll: binId or '', shots: [{lineId, hit}] the editor chose from the project's own footage, captions: 'social' | 'subtitles' | '', vertical: bool} -> {seq, vertical, summary}
    */
   async function makePromo(job, col, o = {}) {
-    const total = 1 + (o.broll ? 1 : 0) + (o.vertical ? 1 : 0) + (o.captions ? (o.vertical ? 2 : 1) : 0);
+    const picks = o.shots || [], total = 1 + (o.broll || picks.length ? 1 : 0) + (o.vertical ? 1 : 0) + (o.captions ? (o.vertical ? 2 : 1) : 0);
     let n = 0; const stage = () => { job.range(n / total, (n + 1) / total); n++; };
     const done = [];
     stage();
     let seq = (await buildNarrative(job, col, { alternates: false })).seq;   // a promo is the story only
     done.push(`“${seq.name}”`);
-    if (o.broll) {
+    if (o.broll || picks.length) {
       stage();
       // the B-roll engine is Story's own (22-story-broll.js); say so plainly if this copy hasn't got it
       if (!US.broll || typeof US.broll.cover !== 'function') throw new US.UserError('BAD_INPUT', { title: `“${seq.name}” is built, but the B-roll step isn’t in this copy of Ultra Studio.`, action: 'Make the promo again with B-roll set to none, or reinstall Ultra Studio.', detail: 'US.broll.cover (js/tools/22-story-broll.js) is missing' });
       // jump cuts (and cuts back to someone) first; a short promo of different people has few, so then every 6 s
       let r = null;
-      for (const mode of ['cuts', 'every']) {
-        try { r = await US.broll.cover(job, { seqId: seq.id, binId: o.broll, mode, every: 6 }); break; } catch (e) { if (US.errors.explain(e).code !== 'NOTHING_FOUND' || mode === 'every') { if (US.errors.explain(e).code !== 'NOTHING_FOUND') throw e; } }
+      const chosen = picks.length ? await placesFor(job, seq.id, picks) : [];
+      if (!o.broll && chosen.length) r = await US.broll.cover(job, { seqId: seq.id, chosen, onlyChosen: true });
+      else if (o.broll) for (const mode of ['cuts', 'every']) {
+        try { r = await US.broll.cover(job, { seqId: seq.id, binId: o.broll, mode, every: 6, chosen }); break; } catch (e) { if (US.errors.explain(e).code !== 'NOTHING_FOUND' || mode === 'every') { if (US.errors.explain(e).code !== 'NOTHING_FOUND') throw e; } }
       }
-      if (r) { seq = r.copy; done.push(`${US.plural(r.shots.length, 'B-roll cutaway')}`); } else done.push('no spots for B-roll (too short)');
+      if (r) { seq = r.copy; done.push(`${US.plural(r.shots.length, 'B-roll cutaway')}${chosen.length ? ` (${chosen.length} chosen by you)` : ''}`); } else done.push('no spots for B-roll (too short)');
+      if (chosen.length < picks.length) done.push(`${US.plural(picks.length - chosen.length, 'chosen shot')} left out (the line isn’t in the sequence)`);
     }
     const fin = await finishSocial(job, seq, { vertical: o.vertical, captions: o.captions, stage });
     done.push(...fin.done);
     job.range(0, 1);
     await US.host.call('openSequence', { seqId: (fin.vertical || seq).id }); await US.refreshContext();
     return { seq, vertical: fin.vertical, summary: `Promo: ${done.join(', ')}` };
+  }
+  /** Where the shots chosen for lines go in a built sequence: over their own line. -> US.broll.cover's `chosen` */
+  async function placesFor(job, seqId, picks) {
+    const at = new Map(); for (const e of (await timelineTranscript(job, { seqId })).result.entries) if (!at.has(e.lineId)) at.set(e.lineId, e);
+    const O = US.ownShots;
+    return picks.map(p => { const e = at.get(p.lineId), o = e && O.over(e.start, e.end); if (!o) return null; const c = O.piece(p.hit, o.len); return { clipId: p.hit.id, path: p.hit.path, name: p.hit.name, in: c.in, out: c.out, at: +o.at.toFixed(3) }; }).filter(Boolean);
   }
   /**
    * The social steps after a build: a vertical version (aspect 9:16, 4:5 or 1:1 – the host's own reframe, then fitted to
@@ -1773,6 +1782,7 @@
     return Object.assign(MO().listened(state.transcripts.filter(t => keys.has(t.key)), heardRecord), { off: P.route === 'off', canHear: !!(P.quick || P.listenModel) });
   }
   /** The candidates found from the words and timing (worked out again only when the transcripts or names change), and from what was heard. */
+  const lineShots = new Map();   // shots offered and chosen for a narrative's lines (shotsBox)
   let linesStamp = 0, candMemo = null, planMemo = null;
   /** Moments in the lines chosen to work on (found with each whole interview around them, for the timing cues). */
   function momentCandidates() {
@@ -4218,6 +4228,45 @@
           h('ol.story-alts', shown.map((a, i) => { const l = lineById.get(a.lineId); return h('li.story-alt' + (on && i < n ? '' : '.dim'), h('div.story-beat-main', a.why ? h('div.story-beat-purpose', a.why) : null, h('div.story-text', `“${l.text}”`), h('div.story-meta', `${whoSaid(l)} · ${(l.end - l.start).toFixed(1)} s`)), playButton(l)); }))
         ], { open: false });
       }
+      /* Shots from the project for what each line says (US.ownShots). Kept while the panel is open: narrative id ->
+         Map line id -> {q: what is looked for, r: what was found, pick: the moment the editor ticked}. Nothing is ticked by itself. */
+      const linesOfStory = col => col.cards.filter(k => k.lineId && !k.hidden && lineById.has(k.lineId)).map(k => trimOf(k) ? Object.assign({}, lineById.get(k.lineId), trimOf(k)) : lineById.get(k.lineId));
+      const shotsOf = col => lineShots.get(col.id) || lineShots.set(col.id, new Map()).get(col.id);
+      const chosenShots = col => { const S = shotsOf(col); return linesOfStory(col).filter(l => (S.get(l.id) || {}).pick).map(l => ({ lineId: l.id, hit: S.get(l.id).pick })); };
+      function shotsBox(col) {
+        const O = US.ownShots; if (!O || !O.on()) return null;
+        const S = shotsOf(col), lines = linesOfStory(col), box = h('div', { dataset: { story: 'shots' } });
+        const interviews = state.transcripts.map(t => t.path).filter(Boolean), start = []; lines.reduce((t, l) => (start.push(t), t + l.end - l.start), 0);
+        const lookFor = async (l, job) => { const x = S.get(l.id) || {}; x.q = x.q == null ? O.question(l.text) : x.q; S.set(l.id, x); x.r = await O.look(x.q, { exclude: interviews, limit: 60, job }); };
+        // shots chosen for lines less than a minute away aren't offered again
+        const usedNear = i => lines.map((l, k) => (k !== i && Math.abs(start[k] - start[i]) < 60 && (S.get(l.id) || {}).pick) || null).filter(Boolean);
+        const draw = () => {
+          US.clear(box);
+          const n = chosenShots(col).length, any = lines.some(l => (S.get(l.id) || {}).r);
+          US.append(box, [h('div.row', h('span.field-hint.grow', `${any ? `${US.plural(n, 'shot')} chosen. ` : ''}Or choose shots from your own footage that show what a line says. They go over that line; the bin above covers the rest.`),
+            ui.button(any ? 'Look again' : 'Look for shots', { small: true, icon: 'search', onClick: () => US.jobs.run({ title: 'Looking for shots that match the lines', tool: 'story' }, async job => {
+              job.set({ who: 'computer', msg: 'Looking in your own footage' });
+              let found = 0, bad = 0;
+              for (let i = 0; i < lines.length && bad < 2; i++) {
+                job.check(); job.progress(i / lines.length, `Line ${i + 1} of ${lines.length}`); await lookFor(lines[i], job);
+                const r = S.get(lines[i].id).r; if (O.offer(r.hits).length) found++;
+                if (r.state === 'empty') break;   // no clip is ready: the other lines would say the same
+                if (r.state === 'late' || r.state === 'failed') bad++;   // the model doesn't answer: not a minute more for every line
+              }
+              draw(); return { summary: `Shots to choose from for ${found} of ${US.plural(lines.length, 'line')}` };
+            }) }))]);
+          if (any) lines.forEach((l, i) => {
+            const x = S.get(l.id); if (!x || !x.r) return;
+            const hits = O.offer(x.r.hits, { exclude: interviews, used: usedNear(i) }), shown = x.pick && !hits.some(y => y.path === x.pick.path && y.start === x.pick.start) ? [x.pick].concat(hits) : hits;
+            const state2 = x.r.state === 'found' && !hits.length ? Object.assign({}, x.r, { state: 'nothing' }) : x.r;
+            const again = async v => { x.q = String(v || '').trim(); await lookFor(l, null); draw(); };
+            box.appendChild(h('div.sel-like', { dataset: { line: l.id } }, h('div.story-text', '“', US.keep(l.text), '”'),
+              h('div.row', h('div.grow', ui.input({ value: x.q, placeholder: 'What the shot should show', onEnter: again }))),
+              shown.length ? h('div.list', shown.map(hit => O.row(hit, { pick: { on: !!x.pick && x.pick.path === hit.path && x.pick.start === hit.start, set: v => { x.pick = v ? hit : null; draw(); } } }))) : h('div.field-hint', O.sentence(state2))));
+          });
+        };
+        draw(); return box;
+      }
       /** "Make it a promo": the same build, then B-roll, captions and a vertical version. */
       function promoBox(col) {
         const P = Object.assign({ broll: '', captions: 'social', vertical: true }, US.settings.get('story.promo', {}));
@@ -4228,8 +4277,8 @@
         const vert = ui.toggle({ label: 'A vertical 9:16 version too', hint: 'Auto Reframe, at full size (1080×1920)', value: P.vertical, onChange: x => { P.vertical = x; save(); } });
         return ui.section('Make it a promo', [
           h('div.field-hint', 'Builds this narrative, then covers its jump cuts with your best B-roll, adds captions timed to the words, and makes a vertical version for Reels, TikTok and Shorts. Each step makes a new sequence; nothing is changed in place.'),
-          ui.field('B-roll from', bin), ui.field('Captions', caps), vert,
-          ui.actionButton('Make the promo', () => US.jobs.run({ title: 'Making a promo', tool: 'story' }, job => makePromo(job, col, Object.assign({}, P, { broll: bin.get(), captions: caps.get(), vertical: vert.get() }))), { icon: 'film' })
+          ui.field('B-roll from', bin), shotsBox(col), ui.field('Captions', caps), vert,
+          ui.actionButton('Make the promo', () => US.jobs.run({ title: 'Making a promo', tool: 'story' }, job => makePromo(job, col, Object.assign({}, P, { shots: chosenShots(col), broll: bin.get(), captions: caps.get(), vertical: vert.get() }))), { icon: 'film' })
         ], { open: false });
       }
       function coverageView(r) {

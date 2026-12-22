@@ -254,14 +254,14 @@ test('heard and AI: a note among the cues, no extra line sent and no extra reque
   const sent = x => [].concat(x[0].req.user).map(p => p.text || p.cache || (typeof p === 'string' ? p : JSON.stringify(p))).join('\n');
   assert.ok(/laughter-heard-during/.test(sent(b)) && !/w2(\t|\\t)/.test(sent(b)), sent(b));
   assert.ok(sent(b).length > sent(a).length && sent(b).length - sent(a).length < 80, 'only a short note more');
-  const keep = [US.ai.available, US.ai.json]; US.ai.available = () => true; let asked = 0;
-  US.ai.json = async () => { asked++; return { moments: [{ lineId: 'w3', type: 'poignant', reason: 'Loses her mother', score: 0.9 }] }; };
+  const keep = US.ai; let asked = 0;
+  US.ai = { available: () => true, label: () => 'AI', json: async () => { asked++; return { moments: [{ lineId: 'w3', type: 'poignant', reason: 'Loses her mother', score: 0.9 }] }; } };
   try {
     const got = byId(await M.classifyAI(withS, Object.assign({ job }, o)));
     assert.strictEqual(asked, 1);
     assert.ok(got.get('w3').reasons[0] === 'Loses her mother' && got.get('w3').reasons.includes('Crying heard during this line'), got.get('w3').reasons.join());
     assert.strictEqual(got.get('w2').by, 'basic', 'the sound’s own moment is kept as it was');
-  } finally { [US.ai.available, US.ai.json] = keep; }
+  } finally { US.ai = keep; }
 });
 
 test('heard in Story: an interview’s kept record is used, a new one is noticed, and the screen’s count of what has been listened to', async () => {

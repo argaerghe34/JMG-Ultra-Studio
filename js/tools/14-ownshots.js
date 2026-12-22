@@ -34,14 +34,14 @@
    * What to look for to cover a line – no AI: the line as it was said, without “um” and notes in brackets; a long one cut
    * to the clauses next to each other with the most to see in them. '' when nothing in it can be pictured (“And that
    * changed everything for me”): then nothing is looked for. The words are left in their sentence on purpose: with only
-   * the concrete ones the model found 22 of 28, with the sentence 26 (22 Dec 2026, see dev/tests/ownshots.test.js).
+   * the concrete ones the model found the right photo for 31 of 38 lines, in their sentence for 33 (see NEAR).
    * A line mostly in another alphabet goes as it is, up to MOST words: there is no list of small words for it.
    */
   function question(text) {
     const s = String(text || '').replace(/\[[^\]]*\]|\([^)]*\)/g, ' ').replace(/[’‘`]/g, "'").replace(/\b(um+|uh+|erm*|hmm+|you know|i mean)\b,?/gi, ' ').replace(/\s+/g, ' ').replace(/ ([,.;:!?])/g, '$1').replace(/^[\s,.;:–—-]+/, '').trim();
     const words = t => t.split(' ').filter(Boolean), letters = s.match(/\p{L}/gu) || [], latin = letters.filter(c => /[A-Za-zÀ-ɏ]/.test(c)).length;
     if (!letters.length) return '';
-    if (latin < letters.length / 2) return words(s).slice(0, MOST).join(' ');
+    if (latin < letters.length / 2) return words(s.replace(/[^\p{L}\p{M}\p{N}' -]+/gu, ' ')).slice(0, MOST).join(' ');
     if (!concrete(s).length) return '';
     if (words(s).length <= MOST) return s;
     // clauses; one that is too long by itself is cut into MOST words
@@ -55,5 +55,117 @@
     return best ? best.t.replace(/^(and|but|so|because|then)\s+/i, '').replace(/[,;:–—-]+$/, '') : '';
   }
 
-  US.ownShots = { question, concrete, EMPTY, MOST };
+  /* How far under the best match another shot may be and still be offered. Measured 22 Dec 2026 with EmbeddingGemma 2 and
+     US.find's own limit (0.70) on 98 made-up interview lines and 40 photos: of 38 lines with a fitting photo 33 got one,
+     5 got nothing; of 60 with none (40 about something else, 20 only thoughts) none was given a photo. Of the photos
+     offered 8 of 46 didn't fit; within 0.04 of the best, 3 of 41. Photos, not hours of real footage: expect more there. */
+  const NEAR = 0.04;
+  const PAD = 5;        // seconds around a shot already used that count as the same shot
+  /**
+   * Which found moments to offer for a line: pictures only, not from the interviews themselves (exclude: paths), not what
+   * is used nearby ([{path, start, end}]), nothing much less alike than the best. The rest keep their order.
+   */
+  function offer(hits, { exclude = [], used = [], limit = 3 } = {}) {
+    const no = new Set(exclude.map(p => US.pathKey(p)));
+    const left = hits.filter(h => h.kind === 'looks' && !no.has(US.pathKey(h.path)) && !used.some(u => US.pathKey(u.path) === US.pathKey(h.path) && h.start < u.end + PAD && h.end > u.start - PAD));
+    const best = Math.max(0, ...left.map(h => h.alike || 0));
+    return left.filter(h => (h.alike || 0) >= best - NEAR).slice(0, limit);
+  }
+  /** The stretch of a found moment to use, `len` seconds long: its middle, a little wider when the moment is shorter, inside the clip. -> {in, out} */
+  function piece(hit, len) {
+    const dur = hit.dur > 0 ? hit.dur : Math.max(hit.end, hit.start + len), n = Math.min(len, dur), mid = (hit.start + hit.end) / 2;
+    const a = US.clamp(mid - n / 2, 0, Math.max(0, dur - n));
+    return { in: Math.round(a * 1000) / 1000, out: Math.round((a + n) * 1000) / 1000 };
+  }
+  /** Where a chosen shot sits over its line on the timeline: just after the line starts, at most four seconds, never past its end. -> {at, len} */
+  function over(start, end) {
+    const d = end - start; if (!(d > 0)) return null;
+    const lead = d >= 3 ? 0.8 : 0;
+    return { at: start + lead, len: Math.min(4, d - lead) };
+  }
+  /** How it went, in a sentence. r: as look() gives. */
+  function sentence(r) {
+    const ready = r.of ? `${r.ready} of ${US.plural(r.of, 'clip')} ready` : '';
+    if (r.state === 'found') return ready;
+    if (r.state === 'nothing') return `Nothing close in your own footage (${ready}).`;
+    if (r.state === 'empty') return r.of ? `None of your ${US.plural(r.of, 'clip')} is ready to be found yet: that is worked out in quiet moments, or in Overnight prep.` : 'There’s no footage in this project yet.';
+    if (r.state === 'late') return 'The model that finds shots is still starting. Look again in a moment.';
+    if (r.state === 'blank') return 'Nothing in this line can be pictured. Type what the shot should show.';
+    if (r.state === 'off') return 'Finding shots isn’t switched on for this project.';
+    return 'Your own footage couldn’t be searched just now.';
+  }
+
+  /* =================== the project's clips, and looking =================== */
+  const NOT_VIDEO = /\.(wav|mp3|aac|m4a|aif|aiff|flac|ogg|png|jpe?g|tiff?|bmp|gif|webp|heic|psd|ai|svg|srt|prproj|aep|mogrt)$/i;
+  const on = () => !!(US.find && US.find.on());
+  const project = () => (US.ctx && US.ctx.project && (US.ctx.project.path || US.ctx.project.name)) || '';
+  let listed = null;
+  /** The project's video clips, one per file: [{id, path, name}]. Asked of the editor at most once a minute. */
+  function clips() {
+    const p = project(); if (!p) return Promise.resolve([]);
+    if (listed && listed.p === p && Date.now() - listed.at < 60000) return listed.list;
+    const mine = { p, at: Date.now() };
+    mine.list = US.host.call('storyClips', {}).then(all => {
+      const by = new Map();
+      for (const c of all || []) { if (!c.path || NOT_VIDEO.test(c.path) || /^JMG Ultra Studio\b/.test(c.bin || '')) continue; const k = US.pathKey(c.path), had = by.get(k); if (!had || (had.sub && !c.sub)) by.set(k, c); }
+      return Array.from(by.values());
+    });
+    mine.list.catch(() => { if (listed === mine) listed = null; });
+    listed = mine; return mine.list;
+  }
+  /**
+   * Moments in the project's own footage for some words. -> {state: US.find.search's, or 'blank' | 'failed', hits: [its
+   * hits, each with the clip's id], ready, of: clips}. Never throws, except when stopped.
+   */
+  async function look(query, { exclude = [], limit = 20, waitMs = 60000, job = null } = {}) {
+    const out = { state: 'off', hits: [], ready: 0, of: 0 };
+    if (!on()) return out;
+    if (!String(query || '').trim()) return Object.assign(out, { state: 'blank' });
+    try {
+      const no = new Set(exclude.map(p => US.pathKey(p))), list = (await clips()).filter(c => !no.has(US.pathKey(c.path))), id = new Map(list.map(c => [c.path, c.id]));
+      const r = await US.find.search(query, { paths: list.map(c => c.path), limit, waitMs, job });
+      return Object.assign(out, { state: r.state, ready: r.clips, of: list.length, hits: r.hits.map(h => Object.assign({}, h, { id: id.get(h.path) })) });
+    } catch (e) {
+      if (e && e.code === 'CANCELLED') throw e;
+      US.log('info', 'Looking in the project’s own footage didn’t work', String(e && (e.detail || e.title || e.message) || e), 'footage');
+      return Object.assign(out, { state: 'failed' });
+    }
+  }
+
+  /* =================== on screen =================== */
+  const act = fn => async e => { if (e) e.stopPropagation(); try { await fn(); } catch (x) { US.ui.showError(x); } };
+  const stills = new Map();   // small pictures already fetched: a list is drawn again at every tick
+  function still(hit) {
+    const t = (hit.start + hit.end) / 2, k = hit.path + '|' + t;
+    if (!stills.has(k)) { if (stills.size > 300) stills.clear(); stills.set(k, US.footage.grab({ id: hit.id, path: hit.path, name: hit.name, duration: hit.dur }, [t], { width: 160, quiet: true }).then(g => (g.stills[0] ? g.stills[0].data : ''), () => '')); }
+    return stills.get(k);
+  }
+  const play = hit => US.host.cue(hit.id, hit.start, { play: true });
+  async function open(hit) {
+    const r = await US.host.call('storySourceRange', { id: hit.id, in: hit.start, out: hit.end });
+    if (r && r.opened === false) US.ui.toast({ type: 'info', title: 'Selected in the Media Pool with In and Out marked', text: 'Resolve can’t open clips in the Source Viewer by script: double-click it to open the shot there.', timeout: 5000 });
+  }
+  /** Picture only, at the playhead, on an empty track above everything: nothing already in the sequence is touched. */
+  async function placeAbove(hit, len = 4) {
+    const s = (await US.host.call('context')).sequence;
+    if (!s) throw new US.UserError('NO_SEQUENCE');
+    if (s.playhead == null) throw new US.UserError('BAD_INPUT', { title: 'The playhead can’t be read just now.', action: 'Open the sequence so its playhead shows, then try again.' });
+    const p = piece(hit, len), r = await US.host.call('brollPlace', { seqId: s.id, shots: [{ id: hit.id, in: p.in, out: p.out, at: s.playhead }], keepSound: false });
+    if (!r.placed) throw new US.UserError('HOST_SCRIPT', { title: 'The shot couldn’t be placed.', action: 'Open it instead, and drag it in.' });
+    US.ui.toast({ type: 'ok', title: `On V${r.track + 1} at ${US.fmtDur(s.playhead)}`, text: 'Picture only, above everything else: nothing under it changed.', timeout: 4000 });
+  }
+  /** One found moment: a small picture, name and time, and what can be done with it. pick: {on, set(bool)} gives it a tick box. */
+  function row(hit, { place = false, pick = null } = {}) {
+    const h = US.h, ui = US.ui, pic = h('div', { style: { width: '80px', height: '45px', flex: 'none', borderRadius: '4px', overflow: 'hidden' } });
+    if (US.footage && US.footage.grab && hit.kind === 'looks') still(hit).then(s => { if (s) pic.appendChild(h('img', { src: 'data:image/jpeg;base64,' + s, alt: '', style: { width: '100%', height: '100%', objectFit: 'cover' } })); });
+    const icon = (name, title, fn) => h('button.icon-btn', { title, onclick: act(fn) }, US.icon(name, 14)), resolve = US.app.is('resolve');
+    return h('div.list-row', { dataset: { own: hit.name } },
+      pick ? h('input', { type: 'checkbox', checked: !!pick.on, title: 'Use this shot', onchange: e => pick.set(e.target.checked) }) : null, pic,
+      h('div.list-main', h('div.list-title', US.keep(hit.name)), h('div.list-sub', `${US.fmtDur(hit.start, true)}–${US.fmtDur(hit.end, true)} · ${hit.kind === 'sounds' ? 'sounds' : 'looks'} like it`)),
+      icon('play', resolve ? 'Play its sound here, and select it in the Media Pool' : 'Play it in the Source Monitor', () => play(hit)),
+      icon('source', resolve ? 'Select it in the Media Pool with this moment’s In and Out marked' : 'Open it in the Source Monitor with this moment’s In and Out set', () => open(hit)),
+      place ? icon('playhead', 'Put it at the playhead, on an empty track above everything (picture only)', () => placeAbove(hit)) : null);
+  }
+
+  US.ownShots = { on, clips, look, row, question, sentence, offer, piece, over, placeAbove, reset() { listed = null; stills.clear(); }, _pure: { concrete, EMPTY, MOST, NEAR, PAD } };
 })();
