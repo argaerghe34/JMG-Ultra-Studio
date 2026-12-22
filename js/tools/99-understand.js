@@ -24,7 +24,7 @@
     const f = U().footage(), q = U().queue;
     const clips = q.listed && q.items.length ? q.items : f ? { minutes: f.minutes, clips: f.clips } : null;
     if (!clips) return null;
-    const P = U().plan(), v = US.settings.get('understand.visionModel', ''), vm = (M().get(v) || P.vision.model || M().list().find(m => m.best));
+    const P = U().plan(), v = US.settings.get('understand.visionModel', ''), vm = (M().get(v) || P.vision.model || M().recommended('vision'));
     const cloud = US.ai.mediaModel();
     return { footage: f || { clips: q.items.length, minutes: Math.round(q.items.reduce((n, c) => n + c.duration, 0) / 6) / 10 }, e: U().estimate(clips, { bench: U().bench(), visionModel: vm, cloud: cloud.provider === 'none' ? null : cloud, prices: US.ai.MEDIA_PRICES }), vm, cloud };
   }
@@ -33,7 +33,7 @@
     const e = n.e, L = e.local, out = {};
     out.footage = `${US.plural(n.footage.clips, 'clip')}, ${US.fmtDur(e.minutes * 60)} of footage`;
     out.local = `Listening (built in): ${dur(L.listenSecs)}${L.listenMeasured ? ', measured on this computer' : ' – an estimate, press Measure for this computer’s real speed'}. ` +
-      (L.visionSecs ? `Looking with ${L.visionModel}: ${L.visionMeasured ? dur(L.visionSecs[1]) + ', measured on this computer' : durRange(L.visionSecs) + ' – an estimate (' + n.vm.assume.join('–') + ' seconds a still, ' + e.stills + ' stills); it isn’t measured here until the model has run'}. ` : 'Looking: needs a vision model (below). ') + 'Cost: nothing.';
+      (L.visionSecs ? `Looking with ${L.visionModel}: ${L.visionMeasured ? dur(L.visionSecs[1]) + ', measured on this computer' : durRange(L.visionSecs) + ' – an estimate (' + (n.vm.assume || [2, 15]).join('–') + ' seconds a still, ' + e.stills + ' stills); it isn’t measured here until the model has run'}. ` : 'Looking: needs a vision model (below). ') + 'Cost: nothing.';
     if (e.cloud) {
       const c = e.cloud;
       out.cloud = `${c.label}: ${durRange(c.secs)} with a good connection, about ${c.megabytes} MB uploaded. ` +
@@ -67,6 +67,8 @@
     if (U().route() === 'cloud' && !(await confirmCloud())) throw new US.UserError('CANCELLED');
     return U().runAll(job, { heavy: true });
   });
+  /** Look again, with the model chosen now, at the clips another one did. */
+  const lookAgainNow = () => US.jobs.run({ title: 'Looking at the footage again', tool: 'settings' }, job => U().runAll(job, { heavy: false, again: true }));
   function addToOvernight() {
     const o = US.overnight ? US.overnight.settings() : { steps: [] };
     if (!o.steps.includes('understand')) { o.steps = o.steps.concat('understand'); US.settings.set('overnight', o); }
@@ -120,7 +122,9 @@
     }
 
     function statusCard() {
+      const o = U().route() === 'local' ? U().others() : { clips: 0 }, now = U().plan().vision.label;
       return h('div.und-block', h('div.und-head', 'What it’s doing'), chip(),
+        o.clips ? h('div.row', { dataset: { again: '1' } }, h('span.field-hint.grow', `${US.plural(o.clips, 'clip')} looked at by ${o.by}: kept as ${o.clips === 1 ? 'it is' : 'they are'}. ${now} can look again${o.secs ? ` – ${durRange(o.secs)}` : ''}.`), ui.button('Look again', { small: true, kind: 'ghost', title: `Replaces what ${o.by} said about these clips with what ${now} sees. What was heard stays.`, onClick: () => lookAgainNow().then(draw) })) : null,
         ui.toggle({ label: 'Work in the background while the computer is quiet', hint: 'Small slices, only when no job is running, the processor is free, the panel is responsive and the battery isn’t low. It stops the moment you start something. Nothing opens Media Encoder or any window.', value: U().backgroundOn(), onChange: x => set('background', x) }),
         ui.toggle({ label: 'Let big jobs run in the background too', hint: 'Off: looking at more than about 20 minutes’ worth of work is scheduled (Overnight prep, or Run now) instead of started while you edit. On: it works through it in quiet moments.', value: US.settings.get('understand.heavyInBackground', false) === true, onChange: x => set('heavyInBackground', x) }));
     }
@@ -143,23 +147,30 @@
           h('div.list-main',
             h('div.list-title', US.keep(m.name), ui.pill('from ' + m.from, m.from === 'Ultra Studio' ? 'var(--accent)' : 'var(--text-2)'), u.length ? ui.pill('in use for ' + u.join(' and '), 'var(--ok)') : null),
             h('div.list-sub', `Can do: ${can(m)}${m.size ? ' · ' + m.size : ''}${cat ? ` · needs ${cat.memory}` : ''}${m.tag && m.tag !== m.name ? ` · ${m.tag}` : ''}`),
-            m.can.look === false ? h('div.list-sub', 'A text-only model: it can’t look at pictures.') : null),
+            m.can.look === false ? h('div.list-sub', 'A text-only model: it can’t look at pictures.') : null,
+            cat && cat.retired ? h('div.list-sub', `Still works, but there are better ones now${Mo.get(cat.retired.use) && !Mo.installed(cat.retired.use) ? `: ${Mo.get(cat.retired.use).name}, below` : ''}.`) : null),
           h('div.sel-right',
             m.removable === 'us' ? ui.button('Delete', { small: true, kind: 'ghost', title: `Frees ${m.size} on this computer`, onClick: async () => { if (await ui.confirm({ title: `Delete ${m.name} from this computer?`, text: `It frees ${m.size}. You can download it again later.`, ok: 'Delete', danger: true })) { Mo.remove(m.id); lookAgain(); } } })
               : m.removable === 'ollama' ? ui.button('Remove', { small: true, kind: 'ghost', title: 'Removes it from Ollama on this computer', onClick: async () => { if (!(await ui.confirm({ title: `Remove ${m.name} from Ollama?`, text: `${m.size ? 'It frees ' + m.size + '. ' : ''}It goes from Ollama itself, for every app that uses it. You can get it again in Ollama.`, ok: 'Remove', danger: true }))) return; try { await US.ai.removeLocal(m.tag); if (Mo.sameId(now.text) === Mo.sameId(m.tag)) Mo.setJob('text', ''); if (Mo.sameId(now.lookOwn) === Mo.sameId(m.tag)) US.settings.set('footage.localModel', ''); } catch (e) { ui.showError(e); } lookAgain(); } })
                 : null));
       });
       // Ultra Studio's own, not downloaded yet
-      const more = Mo.list().filter(m => !Mo.installed(m.id)).map(m => {
-        const size = Mo.fmtSize(Mo.totalBytes(m)), extra = !rt.installed() && rt.supported() ? ` + ${Mo.fmtSize(rt.bytes())} helper, once` : '';
+      const best = m => (m.best === true ? 'recommended' : Array.isArray(m.best) && m.best.length ? `recommended for ${m.best.map(b => (b === 'listening' ? 'listening' : 'looking')).join(' and ')}` : '');
+      const get = async m => {
+        if (m.licenceNote && !(await ui.confirm({ title: `Download ${m.name}?`, text: `${m.licenceNote} (${m.licence})`, ok: 'That’s fine – download' }))) return;
+        await US.jobs.run({ title: `Downloading ${m.name}`, tool: 'settings' }, job => Mo.download(m.id, job)); lookAgain();
+      };
+      const more = Mo.list().filter(m => !Mo.installed(m.id) && !m.retired).map(m => {
+        const size = Mo.fmtSize(Mo.totalBytes(m)), extra = (!rt.installed() || Mo.tooOld(m)) && rt.supported() ? ` + ${Mo.fmtSize(rt.bytes())} helper, once` : '';
         return h('div.list-row',
           h('span.swatch', { style: { background: 'var(--surface-3)' }, title: 'Not downloaded' }),
           h('div.list-main',
-            h('div.list-title', m.name, m.best ? ui.pill('recommended') : null),
+            h('div.list-title', m.name, best(m) ? ui.pill(best(m)) : null),
             h('div.list-sub', `${m.use.includes('listening') ? 'Looks and listens' : 'Looks'} · ${size} · needs ${m.memory} · ${m.licence}`),
             h('div.list-sub', m.what),
+            m.licenceNote ? h('div.list-sub', m.licenceNote) : null,
             h('div.list-sub', h('a', { href: '#', onclick: e => { e.preventDefault(); US.app.openUrl ? US.app.openUrl(m.source) : US.host.openUrl(m.source); } }, 'Where it comes from'))),
-          h('div.sel-right', ui.button(`Download (${size}${extra})`, { small: true, kind: 'primary', disabled: !rt.supported(), title: rt.supported() ? `From ${new URL(m.files[0].url).hostname}, checked before it’s used` : 'The helper that runs models isn’t available for this kind of computer', onClick: () => US.jobs.run({ title: `Downloading ${m.name}`, tool: 'settings' }, job => Mo.download(m.id, job)).then(lookAgain) })));
+          h('div.sel-right', ui.button(`Download (${size}${extra})`, { small: true, kind: 'primary', disabled: !rt.supported(), title: rt.supported() ? `From ${new URL(m.files[0].url).hostname}, checked before it’s used` : 'The helper that runs models isn’t available for this kind of computer', onClick: () => get(m) })));
       });
       const appLine = inv.server.running ? `${inv.server.app} is running on this computer – its models are listed here too.` : asked ? 'Ollama or LM Studio isn’t running, so only Ultra Studio’s own models are listed. Start it and press Look again to see yours.' : 'Looking for Ollama or LM Studio…';
       const p = Mo.pendingUpdates(), chk = US.settings.get('understand.updateCheck', null);

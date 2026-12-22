@@ -20,19 +20,10 @@
   const fmtT = s => { s = Math.round(Math.max(0, +s || 0)); const m = Math.floor(s / 60), ss = s - m * 60; return `${m}:${ss < 10 ? '0' : ''}${ss}`; };
   const IMAGE = /\.(png|jpe?g|tiff?|bmp|gif|webp|heic)$/i;
 
-  /* ---------- the optional models for this computer (Settings › AI › Models on this computer) ---------- */
-  // Nothing here is downloaded unless the editor presses Download (or says yes when a feature asks).
-  const MODELS = [
-    { id: 'qwen3.5:4b', name: 'Qwen 3.5 (4B)', size: '3.4 GB', needs: 'about 8 GB of memory', use: 'vision', best: true,
-      what: 'Looks at stills of your footage and describes them, on this computer.',
-      where: 'Describe the footage (Overnight prep, or “describe my footage” in Ask) and Ask’s “look at this clip” – when you choose “A model on this computer” to do the looking. Not needed if Claude or Gemini describe your footage.' },
-    { id: 'minicpm-v4.6:1b', name: 'MiniCPM-V 4.6 (1B)', size: '1.6 GB', needs: 'about 4 GB of memory', use: 'vision',
-      what: 'A smaller, quicker model for describing stills – for a computer with little memory. Its descriptions are plainer.',
-      where: 'The same places as the one above, instead of it.' },
-    { id: 'gemma4:e4b', name: 'Gemma 4 (E4B)', size: '9.6 GB', needs: '16 GB of memory or more', use: 'vision',
-      what: 'A larger model for describing stills: better at reading writing in the picture, slower.',
-      where: 'The same places, on a strong computer.' }
-  ];
+  /* ---------- the optional models for this computer ---------- */
+  // One catalogue holds them all (US.models, Settings › Vision & listening models); these are the ones it knows in
+  // Ollama. Nothing is downloaded unless the editor presses Download (or says yes when a feature asks).
+  const ollamaModels = () => (US.models && US.models.known ? US.models.known() : []);
   const visionModel = () => String(US.settings.get('footage.localModel', '') || '').trim();
 
   /* ---------- pure pieces ---------- */
@@ -127,7 +118,7 @@
   /** Ask whoever looks: Ultra Studio's own model through its helper, else the AI named by L.use (US.ai.json enforces the stills switch). */
   async function lookAI(L, req, job) {
     if (!L.helper) return US.ai.json(Object.assign({}, req, { use: L.use }));
-    return US.models.use(L.helper, { job: job && job.busy ? job : null }, url => US.ai.localAt(Object.assign({}, req, { url, model: L.helper, maxTokens: Math.max(req.maxTokens || 0, 1200) })));
+    return US.models.ask(L.helper, Object.assign({}, req, { maxTokens: Math.max(req.maxTokens || 0, 1200) }), { job: job && job.busy ? job : null });
   }
 
   /* ---------- models on this computer: only ever downloaded when the editor says so ---------- */
@@ -142,7 +133,7 @@
     const st = await US.ai.localStatus();
     if (!st.ok) throw new US.UserError('AI_FAILED', { title: 'Ollama isn’t running on this computer.', action: 'Models on this computer run in Ollama, a free app: get it from ollama.com, open it once, then press Download again.' });
     if (st.kind !== 'ollama') throw new US.UserError('AI_FAILED', { title: 'This needs Ollama.', action: 'LM Studio downloads models in its own window – get the model there, then choose it in Settings › AI › Footage. With Ollama (ollama.com), Ultra Studio downloads it for you.' });
-    const m = MODELS.find(x => x.id === id) || { id, name: id, size: '' };
+    const m = ollamaModels().find(x => x.id === id) || { id, name: id, size: '' };
     job && job.set({ who: 'computer', msg: `Downloading ${m.name}${m.size ? ` (${m.size})` : ''}` });
     const p = US.ai.pullLocal(id, x => { if (job) { if (job.cancelled) p.cancel(); else if (x.total) job.progress(x.done / x.total, `Downloading ${m.name} · ${(x.done / 1e9).toFixed(1)} of ${(x.total / 1e9).toFixed(1)} GB`); else job.busy(`${m.name}: ${x.status || 'getting ready'}`); } });
     await p;
@@ -156,10 +147,22 @@
   async function ready(job, { ask = true } = {}) {
     let L = looker();
     if (L.where === 'cloud' || L.helper) return true;   // Ultra Studio's own model is on disk already, and needs no Ollama
+    // nothing chosen yet: Ultra Studio's own recommended model – one download, no other app
+    const mine = L.where === 'none' && US.models && US.models.runtime.supported() ? US.models.recommended('vision') : null;
+    if (mine) {
+      const M = US.models, size = M.fmtSize(M.totalBytes(mine) + (M.runtime.installed() && !M.tooOld(mine) ? 0 : M.runtime.bytes()));
+      if (!ask || !US.ui || !US.ui.modal) throw new US.UserError('AI_FAILED', { title: 'No model for looking at footage is on this computer yet.', action: `Settings › Vision & listening models: press Download next to ${mine.name} – or choose Claude or Gemini to look at footage.` });
+      const yes = await US.ui.modal({ title: `Download ${mine.name}?`, body: US.h('div', US.h('p', `It looks at stills of your footage and describes them, on this computer: nothing leaves it. ${mine.what}`), US.h('p', `It is a ${size} download from its makers’ page and needs ${mine.memory} of memory while it works. It stays until you delete it (Settings › Vision & listening models).`), mine.licenceNote ? US.h('p.field-hint', mine.licenceNote) : null, US.h('p.field-hint', 'Nothing is downloaded unless you say so here.')),
+        buttons: [{ label: 'Not now', value: false, kind: 'ghost' }, { label: `Download (${size})`, value: true, kind: 'primary' }] });
+      if (!yes) throw new US.UserError('CANCELLED', { title: 'Nothing was downloaded or looked at.' });
+      await M.download(mine.id, job);
+      M.setJob('look', 'us:' + mine.id); US.settings.set('footage.with', 'local');
+      return true;
+    }
     const st = await modelStatus();
-    const id = L.where === 'local' ? L.use.model : (MODELS.find(m => m.best) || MODELS[0]).id;
+    const id = L.where === 'local' ? L.use.model : (ollamaModels().find(m => m.best) || ollamaModels()[0] || {}).id;
     if (L.where === 'local' && st.running && st.installed.some(x => sameModel(x, id))) return true;
-    const m = MODELS.find(x => x.id === id) || { id, name: id, size: 'a few GB', what: 'Looks at stills of your footage and describes them, on this computer.' };
+    const m = ollamaModels().find(x => x.id === id) || { id, name: id, size: 'a few GB', what: 'Looks at stills of your footage and describes them, on this computer.' };
     if (!ask || !US.ui || !US.ui.modal) throw new US.UserError('AI_FAILED', { title: `The model for looking at footage on this computer (${m.name}) isn’t downloaded.`, action: 'Settings › AI › Models on this computer: press Download – or choose Claude or Gemini to look at footage.' });
     if (!st.running) {
       const go = await US.ui.modal({ title: 'Looking at footage on this computer needs Ollama', body: US.h('div', US.h('p', 'Ollama is a free app that runs AI models on your own computer, so nothing leaves it. It isn’t running here (or isn’t installed).'), US.h('p.field-hint', 'Get it from ollama.com, open it once, then try again. Or let Claude or Gemini look at your footage instead (Settings › AI › Footage).')),
@@ -365,5 +368,5 @@
     }
   });
 
-  US.footage = { VERSION, MODELS, SHOTS, SCHEMA, visionModel, modelStatus, download, ready, timesFor, request, tidy, textOf, find, rowOf, costFor, looker, mustBeAllowed, ffmpeg, grab, lookOf, describable, listClips, describe, ask };
+  US.footage = { VERSION, get MODELS() { return ollamaModels(); }, SHOTS, SCHEMA, visionModel, modelStatus, download, ready, timesFor, request, tidy, textOf, find, rowOf, costFor, looker, mustBeAllowed, ffmpeg, grab, lookOf, describable, listClips, describe, ask };
 })();

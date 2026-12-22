@@ -30,13 +30,13 @@ function tinyCatalogue(id = 'tiny', name = 'Tiny') {
   const man = { version: 5, runtime: { id: 'llama-server', version: 't1', builds: { [M.platformKey()]: { name: 'h.tar.gz', url: 'https://github.com/x/h.tar.gz', bytes: 3, sha256: 'a'.repeat(64), exe: 'bin/llama-server' } } },
     models: [{ id, name, use: ['vision', 'listening'], version: '1', licence: 'MIT', source: 'https://huggingface.co/x/y', memory: 'little', stillsPerAsk: 2, chunkSec: 30, assume: [1, 2], what: 'test', files: files.map(x => ({ role: x.role, name: x.name, url: x.url, bytes: x.bytes, sha256: x.sha256 })) }] };
   US.settings.set('understand.modelsDir', fs.mkdtempSync(path.join(os.tmpdir(), 'us-models-')));
-  US.settings.set('understand.manifest', man);
+  US.settings.set('understand.catalogue', man);
   const m = M.get(id);
   fs.mkdirSync(M.modelDir(m), { recursive: true });
   for (const x of files) fs.writeFileSync(path.join(M.modelDir(m), x.name), x.body);
   const exe = path.join(M.runtime.info().dir, 'bin', 'llama-server'); fs.mkdirSync(path.dirname(exe), { recursive: true }); fs.writeFileSync(exe, '#!');
   US.settings.set('understand.visionModel', id);
-  return { man, files, undo() { M.stop(); US.settings.set('understand.manifest', null); US.settings.set('understand.modelsDir', ''); US.settings.set('understand.visionModel', ''); US.settings.set('understand.listenModel', 'builtin'); } };
+  return { man, files, undo() { M.stop(); US.settings.set('understand.catalogue', null); US.settings.set('understand.modelsDir', ''); US.settings.set('understand.visionModel', ''); US.settings.set('understand.listenModel', 'builtin'); } };
 }
 
 test('when to look and listen: about a still every ten seconds (1–24 a clip); sound in pieces a model can take', () => {
@@ -88,7 +88,7 @@ test('the models’ list: every file is HTTPS from its makers with a size and ch
   assert.strictEqual(M.validManifest(bad), false);
   const bad2 = JSON.parse(JSON.stringify(M.BUILTIN)); bad2.runtime.builds['darwin-arm64'].exe = '../../evil';
   assert.strictEqual(M.validManifest(bad2), false);
-  US.settings.set('understand.manifest', bad); assert.strictEqual(M.manifest(), M.BUILTIN, 'the built-in list is used instead'); US.settings.set('understand.manifest', null);
+  US.settings.set('understand.catalogue', bad); assert.strictEqual(M.manifest(), M.BUILTIN, 'the built-in list is used instead'); US.settings.set('understand.catalogue', null);
   assert.strictEqual(M.autoUpdate(), false, '“Update models automatically” is off until switched on');
   assert.strictEqual(M.BUILTIN.models.some(m => M.installed(m.id)), false, 'nothing is on the computer until Download is pressed');
 });
@@ -155,7 +155,7 @@ function fakeSpawn(started) {
 // a second model beside the tiny one
 function addSecond(T) {
   const man = JSON.parse(JSON.stringify(T.man)); man.models.push(Object.assign(JSON.parse(JSON.stringify(man.models[0])), { id: 'second', name: 'Second' }));
-  US.settings.set('understand.manifest', man);
+  US.settings.set('understand.catalogue', man);
   fs.mkdirSync(M.modelDir(M.get('second')), { recursive: true });
   for (const x of T.files) fs.writeFileSync(path.join(M.modelDir(M.get('second')), x.name), x.body);
 }
@@ -203,14 +203,14 @@ test('an app update that wants a newer helper: the one here goes on working, the
   const T = tinyCatalogue(), started = [], key = M.platformKey();
   try {
     const man = JSON.parse(JSON.stringify(T.man)); man.version = 7; man.runtime.version = 't2';
-    US.settings.set('understand.manifest', man);   // as if the app had been updated: the new list is simply in use
+    US.settings.set('understand.catalogue', man);   // as if the app had been updated: the new list is simply in use
     assert.ok(M.runtime.installed() && M.runtime.info().version === 't1' && M.runtime.info().wanted === 't2', 'the older helper is used');
     await M.start('tiny', { spawn: fakeSpawn(started) });
     assert.ok(/helper-t1/.test(started[0].exe));
     assert.deepStrictEqual(M.pendingUpdates().map(u => [u.id, u.from, u.to]), [['llama-server', 't1', 't2']], 'offered without a check');
-    man.runtime.builds[key].version = 't1'; US.settings.set('understand.manifest', man);
+    man.runtime.builds[key].version = 't1'; US.settings.set('understand.catalogue', man);
     assert.deepStrictEqual(M.pendingUpdates(), [], 'this kind of computer stays on t1');
-    delete man.runtime.builds[key].version; man.runtime.version = 't0'; US.settings.set('understand.manifest', man);
+    delete man.runtime.builds[key].version; man.runtime.version = 't0'; US.settings.set('understand.catalogue', man);
     assert.deepStrictEqual(M.pendingUpdates(), [], 'an older one is never an update');
     for (const v of ['../x', 'a/b', '']) { const bad = JSON.parse(JSON.stringify(man)); bad.runtime.version = v; assert.ok(!M.validManifest(bad), 'a version is a folder name: ' + v); }
   } finally { T.undo(); }
@@ -225,7 +225,7 @@ test('taking updates: nothing is lost when the download fails; the old helper go
     const file = path.join(dir, v + '.tar.gz'); require('child_process').execFileSync('/usr/bin/tar', ['-czf', file, '-C', path.join(dir, v), 'bin']);
     const body = fs.readFileSync(file); return { name: 'h.tar.gz', url: 'https://github.com/x/h.tar.gz', bytes: body.length, sha256: crypto.createHash('sha256').update(body).digest('hex'), exe: 'bin/llama-server', body };
   };
-  const offer = (v, b) => { const next = JSON.parse(JSON.stringify(M.manifest())); next.version++; next.runtime.version = v; const { body, ...rest } = b; next.runtime.builds[key] = rest; US.settings.set('understand.pending', next); return next; };
+  const offer = (v, b) => { const next = JSON.parse(JSON.stringify(M.manifest())); next.version++; next.runtime.version = v; const { body, ...rest } = b; next.runtime.builds[key] = rest; US.settings.set('understand.cataloguePending', next); return next; };
   const put = (v, b) => { const d = path.join(M.dir(), `helper-${v}.new`); fs.mkdirSync(d, { recursive: true }); fs.writeFileSync(path.join(d, b.name), b.body); };
   try {
     // no way to fetch it: everything stays as it was, and it is still offered
@@ -235,14 +235,14 @@ test('taking updates: nothing is lost when the download fails; the old helper go
     assert.ok(M.manifest().version === 5 && M.runtime.installed() && M.runtime.info().version === 't1');
     assert.strictEqual(M.pendingUpdates().length, 1, 'still offered');
     // it comes down: tried, used, and the old one goes
-    US.settings.set('understand.pending', n2); put('t2', good);
+    US.settings.set('understand.cataloguePending', n2); put('t2', good);
     assert.ok(/1 update downloaded/.test((await M.applyUpdates(null)).summary));
     assert.deepStrictEqual([M.manifest().version, M.runtime.info().version, fs.readdirSync(M.dir()).filter(x => /^helper-/.test(x))], [6, 't2', ['helper-t2']]);
     // the next one doesn't run on this computer: thrown away, said, not offered again, the one here kept
     const broken = pack('t3', '#!/bin/sh\nexit 1\n'); offer('t3', broken); put('t3', broken);
     assert.ok(/doesn’t run on this computer/.test((await M.applyUpdates(null)).summary));
     assert.deepStrictEqual([M.runtime.installed(), M.runtime.info().version, M.pendingUpdates().length, fs.readdirSync(M.dir()).filter(x => /^helper-/.test(x))], [true, 't2', 0, ['helper-t2']]);
-  } finally { US.settings.set('understand.helperSkip', ''); US.settings.set('understand.pending', null); T.undo(); }
+  } finally { US.settings.set('understand.helperSkip', ''); US.settings.set('understand.cataloguePending', null); T.undo(); }
 });
 
 test('a list that only adds models is taken as it is: they show up to download, and nothing is downloaded', async () => {
@@ -252,7 +252,7 @@ test('a list that only adds models is taken as it is: they show up to download, 
     const r = await M.checkUpdates({ fetch: async () => JSON.stringify(next) });
     assert.deepStrictEqual([r.checked, r.updates.length, M.pendingUpdates().length], [true, 0, 0]);
     assert.ok(M.get('brand-new') && !M.installed('brand-new') && M.installed('tiny'));
-  } finally { US.settings.set('understand.pending', null); T.undo(); }
+  } finally { US.settings.set('understand.cataloguePending', null); T.undo(); }
 });
 
 test('Describe footage: with no Claude or Gemini key, Ultra Studio’s own model on this computer is found', () => {
@@ -276,7 +276,7 @@ test('model updates: found from a short list, told – and only downloaded when 
     assert.strictEqual(off.checked, false);
     const junk = await M.checkUpdates({ fetch: async () => '{"version":99,"models":[{"id":"x","files":[{"url":"http://evil"}]}]}' });
     assert.strictEqual(junk.checked, false, 'a list that doesn’t check out is ignored');
-  } finally { US.settings.set('understand.pending', null); T.undo(); }
+  } finally { US.settings.set('understand.cataloguePending', null); T.undo(); }
 });
 
 test('sound and stills for the cloud: refused until “Cloud” is chosen for the project, never for a project kept here; the record keeps sizes, not the sound', async () => {

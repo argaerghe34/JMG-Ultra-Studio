@@ -66,6 +66,8 @@
     return { system: VSYSTEM, user, schema: VSCHEMA, maxTokens: 700 + stills.length * 300, feature: 'Seeing footage' };
   }
   const tagsOf = x => Array.from(new Set((Array.isArray(x) ? x : []).map(t => String(t).toLowerCase().trim()).filter(t => t && t.length <= 30))).slice(0, 10);
+  // a small model fills a list it should leave empty: “none”, “reaction: none”, “no gesture visible”
+  const NOTHING = /^(?:(?:reactions?|gestures?|looks?|actions?|text|events?|other)\s*[:–-]\s*)?(?:none|nothing|n\/a|no(?: (?:visible|clear|readable|obvious))? (?:reactions?|gestures?|looks?|actions?|text|events?|writing))(?: (?:visible|seen|shown|present|observed|detected))?\.?$/i;
   /**
    * A model's answer about some stills, tidied: times kept inside the clip and in order, each shot at least covering
    * the stills it was made from. times: when the stills were taken; span: seconds one still stands for.
@@ -81,7 +83,7 @@
     // no gaps or overlaps: each shot runs to the start of the next, the first from the start, the last to the end
     shots.forEach((s, i) => { s.start = i ? Math.max(shots[i - 1].start, s.start) : lo; if (i) shots[i - 1].end = s.start; if (i === shots.length - 1) s.end = hi; });
     shots = shots.filter(s => s.end - s.start > 0.05 || shots.length === 1).map(s => Object.assign(s, { start: Math.round(s.start * 10) / 10, end: Math.round(s.end * 10) / 10 }));
-    const events = (Array.isArray(r && r.events) ? r.events : []).map(e => ({ t: Math.round(US.clamp(num(e.at, times[0]), lo, hi) * 10) / 10, kind: EVENT_KINDS.includes(e.kind) ? e.kind : 'other', text: clip(e.what, 140) })).filter(e => e.text).slice(0, 12);
+    const events = (Array.isArray(r && r.events) ? r.events : []).map(e => ({ t: Math.round(US.clamp(num(e.at, times[0]), lo, hi) * 10) / 10, kind: EVENT_KINDS.includes(e.kind) ? e.kind : 'other', text: clip(e.what, 140) })).filter(e => e.text && !NOTHING.test(e.text)).slice(0, 12);
     return { shots, events };
   }
   /** Shots next to each other that say the same kind of thing become one (a tiny model answers still by still). */
@@ -325,10 +327,16 @@
   function needs(rec, P = plan()) {
     const v = rec && rec.vision, l = rec && rec.listening, lm = rec && rec.listenModel;
     return {
-      vision: P.vision.kind !== 'none' && !(v && v.done && v.by === P.vision.id),
+      // done is done, whichever model did it: choosing another one doesn't start the project again (`others` offers that)
+      vision: P.vision.kind !== 'none' && !(v && v.done),
       listening: P.listening.kind === 'builtin' && !(l && (l.done || l.cant)),
-      listenModel: !!P.listenModel && !(lm && lm.done && lm.by === P.listenModel.id)
+      listenModel: !!P.listenModel && !(lm && lm.done)
     };
+  }
+  /** What was done by another model than the one chosen now: {vision, listenModel} – for “Look again”. */
+  function byOther(rec, P = plan()) {
+    const v = rec && !rec.fromLook && rec.vision, lm = rec && rec.listenModel;
+    return { vision: P.vision.kind !== 'none' && !!(v && v.done && v.by !== P.vision.id), listenModel: !!P.listenModel && !!(lm && lm.done && lm.by !== P.listenModel.id) };
   }
   const anyNeed = n => n.vision || n.listening || n.listenModel;
 
@@ -338,11 +346,11 @@
     async vision(P, req, opts) {
       if (P.vision.kind === 'cloud') return US.ai.media(Object.assign({}, req, { onUsage: opts.onUsage }));
       if (P.vision.kind === 'own') return US.ai.json(Object.assign({}, req, { use: { provider: 'local', model: P.vision.own }, onUsage: opts.onUsage }));
-      return US.models.use(P.vision.model.id, { job: opts.job }, url => US.ai.localAt(Object.assign({}, req, { url, model: P.vision.model.id })));
+      return US.models.ask(P.vision.model.id, req, { job: opts.job });
     },
     async listen(P, req, opts) {
       if (P.listenModel.kind === 'cloud') return US.ai.media(Object.assign({}, req, { onUsage: opts.onUsage }));
-      return US.models.use(P.listenModel.model.id, { job: opts.job }, url => US.ai.localAt(Object.assign({}, req, { url, model: P.listenModel.model.id })));
+      return US.models.ask(P.listenModel.model.id, req, { job: opts.job });
     },
     grab: (item, times) => US.footage.grab(item, times, { width: 512 }),
     /** A clip's sound, by a route that opens nothing; with heavy (Overnight prep, Run now) the editor's app may render it. */
@@ -365,12 +373,14 @@
    * Do what a clip still needs (or part of it: `keepGoing()` false stops between requests and the rest is picked up
    * next time). -> {rec, did: {vision, listening, listenModel}, more: true when it stopped early, usd, skipped}
    */
-  async function analyse(item, { job = null, heavy = false, keepGoing = () => true, force = false, only = null, plan: given = null } = {}) {
+  async function analyse(item, { job = null, heavy = false, keepGoing = () => true, force = false, again = false, only = null, plan: given = null } = {}) {
     const P = given || plan();   // given: who looks and listens, when the caller has decided (tests)
     let rec = force ? null : peek(item.path);
     if (rec && rec.fromLook) rec = null;
     rec = rec ? Object.assign({}, rec) : { v: VERSION, shots: [], events: [], sounds: [], duration: item.duration || 0 };
     if (!rec.duration && item.duration) rec.duration = item.duration;
+    // again: what another model did is done once more by the one chosen now; the rest of the record stays
+    if (again) { const o = byOther(rec, P); if (o.vision) delete rec.vision; if (o.listenModel) delete rec.listenModel; }
     const need = needs(rec, P), did = { vision: false, listening: false, listenModel: false }, out = { rec, did, more: false, usd: 0, paidUsd: 0, skipped: '' };
     const onUsage = u => { out.usd += u.usd || 0; out.paidUsd += u.paidUsd || 0; };
     const want = k => need[k] && (!only || only.includes(k));
@@ -540,6 +550,14 @@
     const visionSecs = e.local.visionSecs ? (e.local.visionSecs[0] + e.local.visionSecs[1]) / 2 : 0;
     return { todo, vision: vis.length, listening: todo.filter(t => t.need.listening && !t.need.listeningWaits).length, waitsForRender: todo.filter(t => t.need.listeningWaits).length, listenModel: todo.filter(t => t.need.listenModel).length, visionSecs, visionRange: e.local.visionSecs, stills: e.stills };
   }
+  /** Clips looked at by another model than the one chosen now. -> {clips, by: its name, secs: [low, high] to look again} */
+  function others(P = plan()) {
+    const its = Q.items.filter(it => byOther(peek(it.path), P).vision);
+    if (!its.length) return { clips: 0, by: '', secs: null };
+    const by = Array.from(new Set(its.map(it => peek(it.path).vision.label).filter(Boolean)));
+    const e = estimate(its, { bench: bench(), visionModel: P.vision.model || null });
+    return { clips: its.length, by: by.slice(0, 2).join(' and ') || 'another model', secs: e.local.visionSecs };
+  }
   /**
    * Where things stand, in plain words. -> {enabled, route, state, text, note, total, done, waiting, minutesLeft,
    * vision, listening, offers: ['overnight', 'now', 'settings']}
@@ -605,12 +623,12 @@
    * can't be read otherwise. limitUsd (Overnight prep): stop before the cloud would go over it – Claude at its price,
    * Gemini at Google's paid rate – judged by what the clips so far cost. -> {summary, done, failed, skipped, usd, stopped}
    */
-  async function runAll(job, { heavy = true, items = null, force = false, limitUsd = null } = {}) {
+  async function runAll(job, { heavy = true, items = null, force = false, again = false, limitUsd = null } = {}) {
     const P = plan();
     if (P.route === 'off') throw new US.UserError('NOTHING_FOUND', { title: 'Seeing and hearing is off for this project.', action: 'Switch it on in Settings › Vision & listening models.' });
     if (!items) { if (!Q.listed || Q.project !== curProject()) await listProject(); items = Q.items; }
     if (!items.length) throw new US.UserError('NOTHING_FOUND', { title: 'There’s no footage in this project yet.' });
-    const todo = force ? items.slice() : items.filter(it => { const r = peek(it.path), n = needs(r, P); if (heavy && r && r.listening && r.listening.waiting) n.listening = true; return anyNeed(n); });
+    const todo = force ? items.slice() : items.filter(it => { const r = peek(it.path), n = needs(r, P); if (heavy && r && r.listening && r.listening.waiting) n.listening = true; return anyNeed(n) || (again && anyNeed(byOther(r, P))); });
     const out = { done: 0, failed: 0, skipped: 0, usd: 0, paidUsd: 0, already: items.length - todo.length, stopped: '' };
     const limit = limitUsd != null && isFinite(+limitUsd) ? Math.max(0, +limitUsd) : null;
     let firstError = null, most = 0;   // the most one clip has cost so far
@@ -624,7 +642,7 @@
         Q.last = todo[i].name;
         try {
           if (heavy) { const r = peek(todo[i].path); if (r && r.listening && r.listening.waiting) { const c = Object.assign({}, r); delete c.listening; mem.set(keyOf(todo[i].path), c); try { US.cache.set('understand', keyOf(todo[i].path), c); } catch (e) { /* memory */ } } }
-          const r = await analyse(todo[i], { job, heavy, force });
+          const r = await analyse(todo[i], { job, heavy, force, again });
           out.usd += r.usd; out.paidUsd += r.paidUsd; most = Math.max(most, (r.usd || 0) + (r.paidUsd || 0)); if (r.skipped) out.skipped++; out.done++;
         } catch (e) {
           if (e instanceof US.UserError && e.code === 'CANCELLED') throw e;
@@ -738,7 +756,7 @@
       return digest(list.map(peek).filter(Boolean), maxChars);
     },
     /* the rest is for Settings, Selects, Overnight prep and the tests */
-    plan, route, setRoute, needs, analyse, runAll, benchmark, bench, estimate, calm, tick, kick, backlog, listProject, describeRange, searchRecords, digest,
+    plan, route, setRoute, needs, byOther, others, analyse, runAll, benchmark, bench, estimate, calm, tick, kick, backlog, listProject, describeRange, searchRecords, digest,
     backgroundOn, queue: Q, routes,
     /** Footage in the open project as last counted: {clips, minutes, at} or null. */
     footage: () => pstore().get('understand.footage') || null,

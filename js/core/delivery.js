@@ -473,7 +473,7 @@
     /** One piece to the model the plan names. The cloud goes through US.ai.media – which checks this project's delivery consent itself. */
     async listen(P, req, opts = {}) {
       if (P.kind === 'cloud') return US.ai.media(Object.assign({}, req, { purpose: 'delivery', use: 'gemini:' + P.cloudModel, onUsage: opts.onUsage }));
-      return US.models.use(P.model.id, { job: opts.job }, url => US.ai.localAt(Object.assign({}, req, { url, model: P.model.id, temperature: 0 })));
+      return US.models.ask(P.model.id, Object.assign({}, req, { temperature: 0 }), { job: opts.job });
     }
   };
   // the sound of the interview in hand, kept for a few minutes so a background slice doesn't read the file again each time

@@ -21,7 +21,7 @@ srv.listen(0, '127.0.0.1', async () => {
     const f = (name, body) => ({ role: /mmproj/.test(name) ? 'mmproj' : 'model', name, url: 'https://huggingface.co/x/y/resolve/main/' + name, bytes: Buffer.byteLength(body), sha256: crypto.createHash('sha256').update(body).digest('hex'), body });
     const files = [f('g.gguf', 'model'), f('mmproj-g.gguf', 'proj')];
     US.settings.set('understand.modelsDir', fs.mkdtempSync(path.join(os.tmpdir(), 'us-models-')));
-    US.settings.set('understand.manifest', { version: 5, runtime: { id: 'llama-server', version: 't1', builds: { [M.platformKey()]: { name: 'h.tar.gz', url: 'https://github.com/x/h.tar.gz', bytes: 3, sha256: 'a'.repeat(64), exe: 'bin/llama-server' } } },
+    US.settings.set('understand.catalogue', { version: 5, runtime: { id: 'llama-server', version: 't1', builds: { [M.platformKey()]: { name: 'h.tar.gz', url: 'https://github.com/x/h.tar.gz', bytes: 3, sha256: 'a'.repeat(64), exe: 'bin/llama-server' } } },
       models: [{ id: 'gemma-4-e2b', name: 'Gemma 4 E2B', use: ['vision', 'listening'], version: '1', licence: 'Apache-2.0', source: 'https://huggingface.co/x/y', memory: 'about 4.5 GB', what: 'test', files: files.map(x => ({ role: x.role, name: x.name, url: x.url, bytes: x.bytes, sha256: x.sha256 })) },
         { id: 'smolvlm2-500m', name: 'SmolVLM2 500M', use: ['vision'], version: '1', licence: 'Apache-2.0', source: 'https://huggingface.co/x/z', memory: 'about 1 GB', what: 'test', files: [{ role: 'model', name: 's.gguf', url: 'https://huggingface.co/x/z/resolve/main/s.gguf', bytes: 436808704, sha256: 'b'.repeat(64) }] }] });
     const m = M.get('gemma-4-e2b'); fs.mkdirSync(M.modelDir(m), { recursive: true }); for (const x of files) fs.writeFileSync(path.join(M.modelDir(m), x.name), x.body);

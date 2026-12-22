@@ -71,12 +71,12 @@ function tinyListener(id = 'tiny-listen', name = 'Tiny Listener') {
     models: [{ id, name, use: ['vision', 'listening'], version: '1', licence: 'MIT', source: 'https://huggingface.co/x/y', memory: 'little', stillsPerAsk: 2, chunkSec: 30, assume: [1, 2], what: 'test', files: files.map(x => ({ role: x.role, name: x.name, url: x.url, bytes: x.bytes, sha256: x.sha256 })) },
       { id: 'looks-only', name: 'Looks Only', use: ['vision'], version: '1', licence: 'MIT', source: 'https://huggingface.co/x/z', memory: 'little', stillsPerAsk: 2, assume: [1, 2], what: 'test', files: files.map(x => ({ role: x.role, name: 'l-' + x.name, url: x.url + 'l', bytes: x.bytes, sha256: x.sha256 })) }] };
   US.settings.set('understand.modelsDir', fs.mkdtempSync(path.join(os.tmpdir(), 'us-models-')));
-  US.settings.set('understand.manifest', man);
+  US.settings.set('understand.catalogue', man);
   const m = M.get(id);
   fs.mkdirSync(M.modelDir(m), { recursive: true });
   for (const x of files) fs.writeFileSync(path.join(M.modelDir(m), x.name), x.body);
   const exe = path.join(M.runtime.info().dir, 'bin', 'llama-server'); fs.mkdirSync(path.dirname(exe), { recursive: true }); fs.writeFileSync(exe, '#!');
-  return { undo() { M.stop(); US.settings.set('understand.manifest', null); US.settings.set('understand.modelsDir', ''); } };
+  return { undo() { M.stop(); US.settings.set('understand.catalogue', null); US.settings.set('understand.modelsDir', ''); } };
 }
 const done = () => { US.settings.set('delivery.hearing', {}); US.ai.setDelivery(false); US.ai.setMedia(false); US.ai.setProjectOffline(false); US.secrets.set('geminiKey', ''); US.secrets.set('anthropicKey', ''); US.ctx = CTX0; D.reset(); };
 

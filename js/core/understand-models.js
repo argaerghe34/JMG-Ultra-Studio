@@ -14,12 +14,26 @@
   'use strict';
   const US = window.US;
   const fs = require('fs'), path = require('path'), os = require('os'), crypto = require('crypto');
+  // at: a commit of the repository, so a file its makers replace later can't break the checksum written here
+  const HFat = (repo, at, file) => `https://huggingface.co/${repo}/resolve/${at}/${file}`;
   const HF = (repo, file) => `https://huggingface.co/${repo}/resolve/main/${file}`;
   const GH = (tag, file) => `https://github.com/ggml-org/llama.cpp/releases/download/${tag}/${file}`;
 
-  /* ---------- the catalogue (sizes and checksums as published on 19 Nov 2026) ---------- */
+  /* ---------- the catalogue: every model for this computer, in one list ----------
+     Sizes and checksums as published on the date below. models-2.json in the repository is this same list (“Check for
+     updates” reads it). models.json is the list for copies before this one: it stays as it is, because they would show
+     and start these models wrongly.
+       use        what it can do: 'vision', 'listening' (a word this version doesn't know: the entry isn't shown)
+       needs      the oldest helper it runs in (a llama.cpp build number)
+       ask        sent with each request: { temperature }
+       serve      how the helper is started for it: { ctx, ubatch, repeatPenalty, topK, minP, imageMaxTokens }
+       langs      the speech it understands; none = its makers don't say
+       licenceNote  who may use it, when that isn't everyone: shown on its row and asked before Download
+       extraFiles come with the model but it works without them (a speed-up)
+       retired    { since, use }: no longer offered; one that is here keeps working and says what is better now
+     known: names and sizes of models the editor may have in Ollama – labels, and what is offered there. */
   const BUILTIN = {
-    version: 1, date: '2026-11-19',
+    version: 2, date: '2026-12-22',
     // the helper: one archive per kind of computer; `exe` is where the program is inside it
     runtime: {
       id: 'llama-server', name: 'The helper that runs models (llama.cpp)', version: 'b12359', licence: 'MIT', source: 'https://github.com/ggml-org/llama.cpp',
@@ -30,19 +44,27 @@
       }
     },
     models: [
-      { id: 'smolvlm2-500m', name: 'SmolVLM2 500M', use: ['vision'], version: '1', licence: 'Apache-2.0', source: 'https://huggingface.co/ggml-org/SmolVLM2-500M-Video-Instruct-GGUF', memory: 'about 1 GB', stillsPerAsk: 1, assume: [1, 6],
+      { id: 'lfm3-vl-2b', name: 'LFM3-VL 2B', use: ['vision'], version: '1', licence: 'LFM Open License v1.0', source: 'https://huggingface.co/LiquidAI/LFM3-VL-2B-GGUF', memory: 'about 2.5 GB', needs: 11960, stillsPerAsk: 4, assume: [0.5, 6], best: ['vision'],
+        licenceNote: 'Free to use, paid work included, for a person or an organisation with less than US$10 million of revenue a year. A larger one needs its own licence from Liquid AI.',
+        ask: { temperature: 0.1 }, serve: { topK: 50, repeatPenalty: 1.1 },
+        what: 'Quick and accurate: tells soft, dark and blown-out shots from good ones, and says what is in a picture. Looks only – it doesn’t listen.',
+        files: [
+          { role: 'model', name: 'LFM3-VL-2B-QAD-Q4_0.gguf', url: HFat('LiquidAI/LFM3-VL-2B-GGUF', '1add221a5ea6c047fcf1eaaf2d247939d7cf8849', 'LFM3-VL-2B-QAD-Q4_0.gguf'), bytes: 1049615648, sha256: '621c455376cb96a20891697deb9975c6fb47dd5ea98ed3ad1f3b7e8f24f0b1e6' },
+          { role: 'mmproj', name: 'mmproj-LFM3-VL-2B-Q8_0.gguf', url: HFat('LiquidAI/LFM3-VL-2B-GGUF', '1add221a5ea6c047fcf1eaaf2d247939d7cf8849', 'mmproj-LFM3-VL-2B-Q8_0.gguf'), bytes: 203031872, sha256: 'c5c5b58d544a18da919172d2d0368090ea1a4a351b6feb7f8a326a264a5918ab' }
+        ] },
+      { id: 'smolvlm2-500m', name: 'SmolVLM2 500M', use: ['vision'], version: '1', licence: 'Apache-2.0', source: 'https://huggingface.co/ggml-org/SmolVLM2-500M-Video-Instruct-GGUF', memory: 'about 1 GB', stillsPerAsk: 1, retired: { since: '2026-12', use: 'lfm3-vl-2b' }, assume: [1, 6],
         what: 'The smallest. Quick, plain descriptions – for a computer with little memory, or to try it out.',
         files: [
           { role: 'model', name: 'SmolVLM2-500M-Video-Instruct-Q8_0.gguf', url: HF('ggml-org/SmolVLM2-500M-Video-Instruct-GGUF', 'SmolVLM2-500M-Video-Instruct-Q8_0.gguf'), bytes: 436808704, sha256: '6f67b8036b2469fcd71728702720c6b51aebd759b78137a8120733b4d66438bc' },
           { role: 'mmproj', name: 'mmproj-SmolVLM2-500M-Video-Instruct-Q8_0.gguf', url: HF('ggml-org/SmolVLM2-500M-Video-Instruct-GGUF', 'mmproj-SmolVLM2-500M-Video-Instruct-Q8_0.gguf'), bytes: 108785184, sha256: '921dc7e259f308e5b027111fa185efcbf33db13f6e35749ddf7f5cdb60ef520b' }
         ] },
-      { id: 'smolvlm2-2.2b', name: 'SmolVLM2 2.2B', use: ['vision'], version: '1', licence: 'Apache-2.0', source: 'https://huggingface.co/ggml-org/SmolVLM2-2.2B-Instruct-GGUF', memory: 'about 3 GB', stillsPerAsk: 1, assume: [2, 10],
+      { id: 'smolvlm2-2.2b', name: 'SmolVLM2 2.2B', use: ['vision'], version: '1', licence: 'Apache-2.0', source: 'https://huggingface.co/ggml-org/SmolVLM2-2.2B-Instruct-GGUF', memory: 'about 3 GB', stillsPerAsk: 1, retired: { since: '2026-12', use: 'lfm3-vl-2b' }, assume: [2, 10],
         what: 'A light all-rounder: better descriptions than the smallest, still modest in size.',
         files: [
           { role: 'model', name: 'SmolVLM2-2.2B-Instruct-Q4_K_M.gguf', url: HF('ggml-org/SmolVLM2-2.2B-Instruct-GGUF', 'SmolVLM2-2.2B-Instruct-Q4_K_M.gguf'), bytes: 1112602656, sha256: '0cf76814555b8665149075b74ab6b5c1d428ea1d3d01c1918c12012e8d7c9f58' },
           { role: 'mmproj', name: 'mmproj-SmolVLM2-2.2B-Instruct-Q8_0.gguf', url: HF('ggml-org/SmolVLM2-2.2B-Instruct-GGUF', 'mmproj-SmolVLM2-2.2B-Instruct-Q8_0.gguf'), bytes: 592523200, sha256: 'ae07ea1facd07dd3230c4483b63e8cda96c6944ad2481f33d531f79e892dd024' }
         ] },
-      { id: 'gemma-4-e2b', name: 'Gemma 4 E2B', use: ['vision', 'listening'], version: '1', licence: 'Apache-2.0', source: 'https://huggingface.co/ggml-org/gemma-4-E2B-it-GGUF', memory: 'about 4.5 GB', stillsPerAsk: 4, chunkSec: 30, assume: [3, 15], best: true,
+      { id: 'gemma-4-e2b', name: 'Gemma 4 E2B', use: ['vision', 'listening'], version: '1', licence: 'Apache-2.0', source: 'https://huggingface.co/ggml-org/gemma-4-E2B-it-GGUF', memory: 'about 4.5 GB', stillsPerAsk: 4, chunkSec: 30, assume: [3, 15], best: ['listening'],
         what: 'The recommended one: sees shots well (reads writing in the picture too) and can also listen, 30 seconds at a time. Listening with it is experimental – Google describes it for speech; how well it names laughter, applause or music is not proven.',
         files: [
           { role: 'model', name: 'gemma-4-E2B-it-Q4_0.gguf', url: HF('ggml-org/gemma-4-E2B-it-GGUF', 'gemma-4-E2B-it-Q4_0.gguf'), bytes: 2841481184, sha256: '8e30dff3ac4c8434c49a7036fa15564bdbb6044e42bf04550bf1a096ad7e6a52' },
@@ -54,10 +76,21 @@
           { role: 'model', name: 'gemma-4-E4B-it-Q4_0.gguf', url: HF('ggml-org/gemma-4-E4B-it-GGUF', 'gemma-4-E4B-it-Q4_0.gguf'), bytes: 4590807392, sha256: 'a555b900214b477d8880e7832e0b8925e139b0159640036b09fe472b6f2097f2' },
           { role: 'mmproj', name: 'mmproj-gemma-4-E4B-it-Q8_0.gguf', url: HF('ggml-org/gemma-4-E4B-it-GGUF', 'mmproj-gemma-4-E4B-it-Q8_0.gguf'), bytes: 559874848, sha256: '9257f21a0f5358204b4a612cff83fad2e56412f4f607f0049331ce60c0cf9d34' }
         ] }
+    ],
+    known: [
+      { id: 'qwen3.5:4b', name: 'Qwen 3.5 (4B)', size: '3.4 GB', needs: 'about 8 GB of memory', use: 'vision', best: true,
+        what: 'Looks at stills of your footage and describes them, on this computer.',
+        where: 'Describe the footage (Overnight prep, or “describe my footage” in Ask) and Ask’s “look at this clip” – when you choose “A model on this computer” to do the looking. Not needed if Claude or Gemini describe your footage.' },
+      { id: 'minicpm-v4.6:1b', name: 'MiniCPM-V 4.6 (1B)', size: '1.6 GB', needs: 'about 4 GB of memory', use: 'vision',
+        what: 'A smaller, quicker model for describing stills – for a computer with little memory. Its descriptions are plainer.',
+        where: 'The same places as the one above, instead of it.' },
+      { id: 'gemma4:e4b', name: 'Gemma 4 (E4B)', size: '9.6 GB', needs: '16 GB of memory or more', use: 'vision',
+        what: 'A larger model for describing stills: better at reading writing in the picture, slower.',
+        where: 'The same places, on a strong computer.' }
     ]
   };
   // the list of newer versions, kept in the app's own repository (a few KB of text; nothing about you is sent)
-  const MANIFEST_URL = 'https://raw.githubusercontent.com/argaerghe34/JMG-Ultra-Studio/main/models.json';
+  const MANIFEST_URL = 'https://raw.githubusercontent.com/argaerghe34/JMG-Ultra-Studio/main/models-2.json';
   const HOSTS = /^(huggingface\.co|github\.com|raw\.githubusercontent\.com)$/i;   // where a download may start
 
   /** A manifest is only believed when every file in it is HTTPS from a known place and has a size and a checksum. */
@@ -67,14 +100,20 @@
     const okVersion = v => /^[\w][\w.-]*$/.test(String(v)) && !/\.\./.test(String(v));   // versions become folder names
     if (!okVersion(m.runtime.version)) return false;
     if (!Object.values(m.runtime.builds).every(b => okFile(b) && typeof b.exe === 'string' && !/\.\.|^[\\/]/.test(b.exe) && (b.version == null || okVersion(b.version)))) return false;
-    return m.models.every(x => x && /^[a-z0-9.-]+$/.test(x.id || '') && okVersion(x.version) && Array.isArray(x.files) && x.files.length && x.files.every(okFile) && Array.isArray(x.use));
+    return m.models.every(x => x && /^[a-z0-9.-]+$/.test(x.id || '') && okVersion(x.version) && Array.isArray(x.files) && x.files.length && x.files.every(okFile) && Array.isArray(x.use)
+      && (x.extraFiles == null || (Array.isArray(x.extraFiles) && x.extraFiles.every(okFile))) && (x.needs == null || x.needs > 0));
   }
   /** The catalogue in use: the one built in, or a newer one fetched earlier (when it checks out). */
   function manifest() {
-    const got = US.settings.get('understand.manifest', null);
+    const got = US.settings.get('understand.catalogue', null);
     return got && validManifest(got) && got.version > BUILTIN.version ? got : BUILTIN;
   }
-  const list = () => manifest().models;
+  const USES = ['vision', 'listening'];   // what this version of the app can do with a model
+  const list = () => manifest().models.filter(m => m.use.some(u => USES.includes(u)));
+  /** The one to suggest for a job. */
+  const bestFor = (m, use) => m.best === true || (Array.isArray(m.best) && m.best.includes(use));   // true: for everything it does
+  const recommended = (use = 'vision') => list().find(m => bestFor(m, use) && m.use.includes(use) && !m.retired) || list().find(m => m.use.includes(use) && !m.retired) || null;
+  const known = () => manifest().known || BUILTIN.known;
   const get = id => list().find(m => m.id === id) || null;
   const totalBytes = m => (m.files || []).reduce((n, f) => n + f.bytes, 0);
   const fmtSize = n => (n >= 1e9 ? (n / 1e9).toFixed(n >= 1e10 ? 0 : 1) + ' GB' : Math.max(1, Math.round(n / 1e6)) + ' MB');
@@ -241,6 +280,8 @@
     },
     remove() { stop(); for (const d of helperDirs()) rmrf(d); US.bus.emit('models', { runtime: true, removed: true }); }
   };
+  /** Is the helper here older than a model needs? */
+  const tooOld = m => { const h = helperHere(); return !!(m && m.needs && h && verNum(h.version) < m.needs); };
   function helperDirs() { try { return fs.readdirSync(dir()).filter(n => /^helper-/.test(n)).map(n => path.join(dir(), n)); } catch (e) { return []; } }
 
   /* One model runs at a time. Whoever asks it something holds it until the answer is in (`use`): while it is held it is
@@ -292,6 +333,20 @@
       req.on('error', () => resolve(0)); req.on('timeout', () => { req.destroy(); resolve(0); });
     });
   }
+  /** How the helper is started for a model: this computer only, half the processor, and what its catalogue entry asks for. */
+  function startArgs(m, port, cores = os.cpus().length) {
+    const s = m.serve || {}, a = ['-m', fileOf(m, 'model')];
+    if (m.files.some(f => f.role === 'mmproj')) a.push('--mmproj', fileOf(m, 'mmproj'));
+    a.push('--host', '127.0.0.1', '--port', String(port), '--no-webui', '--ctx-size', String(s.ctx || 8192), '--threads', String(Math.max(2, Math.floor(cores / 2))),
+      // no thinking out loud: Gemma 4 otherwise spends its whole answer on reasoning and the answer comes back empty
+      // (seen in Premiere, 19 Nov 2026). Both flags are in b12359's server README.
+      '--reasoning', 'off', '--reasoning-budget', '0',
+      // one question at a time, and no store of old ones: the last question's shared beginning is still reused, but the
+      // helper would otherwise keep up to 8 GB of earlier ones in memory
+      '--parallel', '1', '--cache-ram', '0');
+    for (const [k, flag] of [['ubatch', '--ubatch-size'], ['ubatch', '--batch-size'], ['repeatPenalty', '--repeat-penalty'], ['topK', '--top-k'], ['minP', '--min-p'], ['imageMaxTokens', '--image-max-tokens']]) if (s[k] != null) a.push(flag, String(s[k]));
+    return a;
+  }
   /**
    * Start the helper with a model (or return it if it's already running that one). -> its address on this computer.
    * Hidden (no window), this computer only, half the processor's threads, low priority.
@@ -303,12 +358,22 @@
     const hold = {}, url = await US.models.start(id, { job, hold });
     try { return await ask(url); } finally { release(hold); }
   }
+  // Asked for in every request with a set shape: small models otherwise lay the answer out over many lines, and writing
+  // those takes half the time (measured 22 Dec 2026: 1.33 -> 0.70 s a still with Gemma 4 E2B, the same fields)
+  const ONE_LINE = ' Write the JSON on ONE line, without line breaks or indents.';
+  /** Ask one of Ultra Studio's own models: started if need be, with the settings it wants. req: as US.ai.localAt. */
+  function ask(id, req, { job = null } = {}) {
+    const m = get(id) || {}, full = Object.assign({}, m.ask, req, { model: id });
+    if (req.schema && typeof req.system === 'string') full.system = req.system + ONE_LINE;
+    return use(id, { job }, url => US.ai.localAt(Object.assign(full, { url })));
+  }
   function release(hold) { helper.holds.delete(hold); touch(); }
   async function startNow(id, { job, hold = null, spawn = require('child_process').spawn, waitMs = 180000 } = {}) {
     if (job && job.check) job.check();
     const m = get(id);
     if (!m || !installed(m)) throw new US.UserError('AI_FAILED', { title: 'That model isn’t on this computer.', action: 'Settings › Vision & listening models: press Download.' });
     if (!runtime.installed()) throw new US.UserError('AI_FAILED', { title: 'The helper that runs models isn’t on this computer.', action: 'Settings › Vision & listening models: press Download next to the model – the helper comes with it.' });
+    if (tooOld(m)) throw new US.UserError('AI_FAILED', { title: `${m.name} needs a newer helper than the one here.`, action: 'Settings › Vision & listening models: press Download next to “Updates available”.', detail: `helper ${helperHere().version}, needs b${m.needs}` });
     if (helper.proc && helper.model === id && helper.url) { if (hold) helper.holds.add(hold); touch(); return helper.url; }
     await untilFree(job, id);
     const old = helper.proc; stop(); await goneFor(old);
@@ -317,10 +382,7 @@
     helper.starting = (async () => {
       const port = await freePort(), url = `http://127.0.0.1:${port}`;
       if (helper.gen !== gen) throw stopped();
-      const args = ['-m', fileOf(m, 'model'), '--mmproj', fileOf(m, 'mmproj'), '--host', '127.0.0.1', '--port', String(port), '--no-webui', '--ctx-size', '8192', '--threads', String(Math.max(2, Math.floor(os.cpus().length / 2))),
-        // no thinking out loud: Gemma 4 otherwise spends its whole answer on reasoning and the answer comes back empty
-        // (seen in Premiere, 19 Nov 2026). Both flags are in b12359's server README.
-        '--reasoning', 'off', '--reasoning-budget', '0'];
+      const args = startArgs(m, port);
       let err = '', gone = false;
       const exe = exePath(), p = spawn(exe, args, { cwd: path.dirname(exe), windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'] });
       helper.proc = p; procs.add(p);
@@ -356,8 +418,8 @@
     const m = get(id);
     if (!m) throw new US.UserError('NOTHING_FOUND', { title: 'That model isn’t in the list.' });
     job && job.set({ who: 'computer', msg: `Downloading ${m.name} (${fmtSize(totalBytes(m))})` });
-    if (!opts.skipRuntime && !runtime.installed()) { job && job.range(0, 0.03); await runtime.install(job, opts); job && job.range(0.03, 1); }
-    await fetchAll(m.files, US.fsx.ensureDir(modelDir(m)), job, m.name, opts);
+    if (!opts.skipRuntime && (!runtime.installed() || tooOld(m))) { job && job.range(0, 0.03); await runtime.install(job, opts); job && job.range(0.03, 1); }
+    await fetchAll(m.files.concat(m.extraFiles || []), US.fsx.ensureDir(modelDir(m)), job, m.name, opts);
     job && job.range(0, 1);
     // an older version of the same model is no longer needed (once nothing is running from it)
     const old = oldVersions().filter(o => o.id === id);
@@ -403,12 +465,12 @@
     const cur = manifest(), newer = next.version > cur.version, updates = updatesIn(newer ? next : cur, cur);
     US.settings.set('understand.updateCheck', { at: Date.now(), ok: true, updates, version: next.version });
     // a list that only adds models changes nothing that is here and downloads nothing: it is simply the list from now on
-    if (newer && !updates.length) US.settings.set('understand.manifest', next);
-    US.settings.set('understand.pending', newer && updates.length ? next : null);
+    if (newer && !updates.length) US.settings.set('understand.catalogue', next);
+    US.settings.set('understand.cataloguePending', newer && updates.length ? next : null);
     if (newer) US.bus.emit('models', { list: next.version });
     return { checked: true, updates, newer: newer ? next : null };
   }
-  const pendingList = () => { const p = US.settings.get('understand.pending', null); return p && validManifest(p) && p.version > manifest().version ? p : null; };
+  const pendingList = () => { const p = US.settings.get('understand.cataloguePending', null); return p && validManifest(p) && p.version > manifest().version ? p : null; };
   /** Updates that haven't been taken yet: from the last check, or from the list this version of the app came with. */
   function pendingUpdates() { return updatesIn(pendingList() || manifest()); }
   /**
@@ -427,7 +489,7 @@
       n++;
     }
     await whenIdle(job, () => {
-      if (p) { US.settings.set('understand.manifest', p); US.settings.set('understand.pending', null); }
+      if (p) { US.settings.set('understand.catalogue', p); US.settings.set('understand.cataloguePending', null); }
       for (const o of oldVersions().filter(o => ups.some(u => u.id === o.id))) rmrf(o.dir);
       const h = helperHere(); if (h) for (const d of helperDirs()) if (d !== h.dir) rmrf(d);
     });
@@ -442,7 +504,6 @@
      LM Studio. One setting per job; whatever is chosen there is the one used – nothing runs twice. */
   /** The same model under two spellings is one model: case, and Ollama's “:latest”. */
   const sameId = n => String(n || '').trim().toLowerCase().replace(/:latest$/, '');
-  const KNOWN = () => (US.footage && US.footage.MODELS) || [];   // names and sizes of well-known Ollama vision models
   /**
    * The inventory from what was found. status: US.ai.localStatus(); names: what the app lists (both of its lists may
    * be given – doubles are dropped); caps: {name: ['vision', …] | null}; chosen: {text, look} (the editor's own model
@@ -460,7 +521,7 @@
     const seen = new Set();
     const add = (name, here) => {
       const id = sameId(name); if (!id || seen.has(id)) return; seen.add(id);
-      const known = KNOWN().find(k => sameId(k.id) === id), c = Object.keys(caps).find(k => sameId(k) === id), cap = c ? caps[c] : null;
+      const known = known().find(k => sameId(k.id) === id), c = Object.keys(caps).find(k => sameId(k) === id), cap = c ? caps[c] : null;
       const look = cap ? cap.includes('vision') : known ? true : null;
       out.push({ key: 'own:' + name, id: name, name: known ? known.name : name, tag: name, from: app || 'Ollama or LM Studio', here, size: known ? known.size : '', removable: here && status.kind === 'ollama' ? 'ollama' : '',
         can: { text: true, look, listen: false }, why: Object.assign({ listen: 'Ultra Studio can only listen with its own models' }, look === false ? { look: 'a text-only model – it can’t look at pictures' } : {}) });
@@ -516,5 +577,5 @@
     return { text: { value: pickOf(text, now.text, ''), options: text }, look: { value: pickOf(look, now.look, ''), options: look }, listen: { value: pickOf(listen, now.listen, 'builtin'), options: listen } };
   }
 
-  US.models = { sameId, inventory, inventoryFrom, jobs, setJob, pickers, BUILTIN, MANIFEST_URL, manifest, validManifest, list, get, totalBytes, fmtSize, dir, modelDir, fileOf, installed, remove, oldVersions, fetchFile, sha256File, download, runtime, start, use, stop, helper, touch, checkUpdates, pendingUpdates, applyUpdates, updatesIn, autoUpdate, platformKey };
+  US.models = { sameId, inventory, inventoryFrom, jobs, setJob, pickers, BUILTIN, MANIFEST_URL, manifest, validManifest, list, get, totalBytes, fmtSize, dir, modelDir, fileOf, installed, remove, oldVersions, fetchFile, sha256File, download, runtime, recommended, known, tooOld, startArgs, start, use, ask, stop, helper, touch, checkUpdates, pendingUpdates, applyUpdates, updatesIn, autoUpdate, platformKey };
 })();

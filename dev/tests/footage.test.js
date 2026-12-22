@@ -5,7 +5,7 @@
 const assert = require('assert'), http = require('http'), fs = require('fs'), os = require('os'), path = require('path');
 const { load, test } = require('./harness');
 global.addEventListener = global.addEventListener || (() => {});
-const US = load(['transcript', 'ai', 'js/tools/14-footage.js', 'js/tools/01-overnight.js']);
+const US = load(['transcript', 'ai', 'understand-models', 'js/tools/14-footage.js', 'js/tools/01-overnight.js']);
 const F = US.footage, job = { set() { return job; }, progress() { return job; }, busy() { return job; }, check() {}, log() {} };
 const CTX0 = US.ctx;   // other tests share this process: the project these tests pretend is open is put back each time
 const STILL = { image: { data: 'QUJD', mime: 'image/jpeg', w: 512, h: 288, note: 'DJI_001.MP4 at 0:08' } };
