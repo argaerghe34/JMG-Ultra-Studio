@@ -235,11 +235,30 @@
    * tiers, markBest, byType:{groups:[...], sequences}, basePath}. Everything new goes under "<basePath>/<run name>".
    */
   /** The single best frame of a select: sharp, no motion blur, faces if there are any, nothing blown out. -> seconds */
-  function bestFrame(data, s) {
-    const S = ((data && data.samples) || []).filter(x => x.t >= s.start - 0.01 && x.t <= s.end + 0.01);
-    if (!S.length) return (s.start + s.end) / 2;
+  function bestFrame(data, s) { const F = nearBest(data, s); return F.length ? F[0].t : (s.start + s.end) / 2; }
+  /** The best frame, then the few that measure nearly as well (at least 0.4 s apart). -> [{t, val}] */
+  function nearBest(data, s, { max = 4, within = 0.85 } = {}) {
+    const S = ((data && data.samples) || []).filter(x => x.t >= s.start - 0.01 && x.t <= s.end + 0.01), out = [];
     const val = x => (x.sh || 0) / (1 + 25 * Math.hypot(x.vx || 0, x.vy || 0)) * (1 + 0.25 * Math.min(2, Math.max(0, x.fc || 0))) * ((x.hi || 0) > 0.08 ? 0.7 : 1);
-    return S.reduce((b, x) => (val(x) > val(b) ? x : b)).t;
+    for (const x of S.map(x => ({ t: x.t, val: val(x) })).sort((a, b) => b.val - a.val)) if (out.length < max && (!out.length || x.val >= within * out[0].val) && !out.some(o => Math.abs(o.t - x.t) < 0.4)) out.push(x);
+    return out;
+  }
+  /** Among near-equal frames, the picture-quality score (−1…1) counts for up to a tenth: a nudge, never more. */
+  const nudge = (frames, quality) => frames.map((f, i) => ({ t: f.t, val: f.val * (1 + 0.1 * US.clamp(quality[i] == null ? 0 : quality[i], -1, 1)) })).reduce((b, x) => (x.val > b.val ? x : b)).t;
+  /** The frame to save for each select: as measured, with this Mac's view of the picture where a few are nearly as good. -> [seconds] */
+  async function bestFrames(list, job) {
+    const M = US.macSenses, out = list.map(s => bestFrame(dataFor(s.clipId), s));
+    if (!M || !(await M.eyes(job)).quality) return out;
+    const pics = [], ask = [];
+    for (let i = 0; i < list.length; i++) {
+      const data = dataFor(list[i].clipId), F = nearBest(data, list[i]); if (F.length < 2 || !data.file) continue;
+      let v = null;
+      try { v = await V().openVideo(data.file); const mine = []; for (const f of F) { job.check(); await V().seek(v, f.t); mine.push({ crops: M.crops(v, v.videoWidth, v.videoHeight, { faces: false }) }); } ask.push({ i, F, at: pics.length }); pics.push(...mine); }
+      catch (e) { if (e && e.code === 'CANCELLED') throw e; /* as measured */ } finally { if (v) V().closeVideo(v); }
+    }
+    let r = null; if (pics.length) { try { r = await M.see(pics, { job, faces: false }); } catch (e) { if (e.code === 'CANCELLED') throw e; } }
+    if (r) for (const a of ask) out[a.i] = nudge(a.F, a.F.map((f, k) => r[a.at + k].quality));
+    return out;
   }
   const dataFor = clipId => { const c = state.clips.find(x => (x.item.srcId || x.item.id) === clipId); return c && c.data; };
 
@@ -383,13 +402,14 @@
       const list = chosen.slice(0, o.stillsMax || 50);
       stillsDir = US.fsx.ensureDir(path.join(US.fsx.exportsDir(), 'Stills', run.replace(/[\\/:*?"<>|]+/g, '-')));
       let n = 0;
+      const times = await bestFrames(list, job);
       for (let i = 0; i < list.length; i += 10) {
         job.check();
         const chunk = list.slice(i, i + 10);
         job.set({ who: 'premiere' }).progress(i / list.length, `Stills ${i + 1}–${i + chunk.length} of ${list.length}`);
         // Premiere renders to a plain name (QE's frame export may not survive ★, – or accents on Windows), then it's renamed
         const finals = [], stills = chunk.map((s, k) => {
-          const t = bestFrame(dataFor(s.clipId), s);
+          const t = times[i + k];
           finals.push(path.join(stillsDir, `${nameFor(s, rankOf.get(s.key))}_${US.basename(s.clipName).replace(/\.[^.]+$/, '')}_${t.toFixed(2)}s.png`.replace(/[\\/:*?"<>|]+/g, '-')));
           return { id: s.clipId, seconds: t, out: path.join(stillsDir, `us-still-${i + k}.png`) };
         });
@@ -785,7 +805,7 @@
     }
   });
 
-  US.selects = { known, sizeOf, searchSelects, meaningSelects, applyType, state, rescore, effective, makeOutputs, bestFrame, runPlan, planForItems, planForSequence, copyFailed, removeMarkers, saveSettings, seqSpan,
+  US.selects = { known, sizeOf, searchSelects, meaningSelects, applyType, state, rescore, effective, makeOutputs, bestFrame, _stills: { nearBest, nudge, bestFrames }, runPlan, planForItems, planForSequence, copyFailed, removeMarkers, saveSettings, seqSpan,
     /** Older callers (and tests): analyse items with the current settings. */
     analyse: (items, label, job) => runPlan(planForItems(items, label), job) };
 })();
