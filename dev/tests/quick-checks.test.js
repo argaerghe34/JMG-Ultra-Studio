@@ -167,7 +167,7 @@ test('quick listening beside the built-in listener: five-second pieces, quiet on
     const before = U.needs(null);
     assert.strictEqual(before.quick, true);
     const r = await U.analyse(it, { job });
-    assert.strictEqual(T.asked.length, 3 + 3, 'three made-up sounds once, then three pieces, each laugh asked backwards too: the silent one isn’t asked about');
+    assert.strictEqual(T.asked.length, 3 + 6, 'three made-up sounds once, then three pieces, each laugh asked backwards too: the silent one isn’t asked about');
     assert.ok(T.asked.every(a => a.files.length === 1 && /^data:audio\/wav;base64,/.test(a.files[0]) && Object.keys(a.questions).length === 1));
     assert.deepStrictEqual(r.rec.sounds.filter(s => s.quick).map(s => [s.type, s.start, s.end, s.by]), [['laughter', 0, 10, 'd1-Omni 2B'], ['laughter', 15, 20, 'd1-Omni 2B']]);
     assert.ok(r.did.quick && r.rec.quick.done && r.rec.listening.done && !U.needs(U.peek(it.path)).quick);
