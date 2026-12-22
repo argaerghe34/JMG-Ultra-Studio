@@ -237,6 +237,10 @@
       "source": "https://huggingface.co/LiquidAI/d1-Omni-2B-GGUF",
       "memory": "about 2 GB",
       "needs": 12359,
+      "assume": [
+        0.15,
+        1.5
+      ],
       "best": [
         "decide"
       ],

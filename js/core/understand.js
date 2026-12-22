@@ -105,9 +105,11 @@
       tone: { type: 'string' }
     }
   };
+  // no example answers in here: a small model gives them back as what it heard (LFM3-Omni wrote the one for “tone” about
+  // 191 of 218 test clips, 22 Dec 2026)
   const ASYSTEM = 'You listen to a piece of sound from a video editor’s clip and note what a transcript would miss. Do NOT transcribe the words. ' +
-    '"sounds": each thing heard that isn’t plain talking – laughter, applause, cheering, music, singing, a crowd, wind, traffic, other noise, a long silence, a raised voice, crying – with "from"/"to" in seconds from the start of this piece and "what" in a few words (“two people laugh”, “soft piano”). An empty list when there is only plain talk. ' +
-    '"tone": how the speaking sounds, in a few words (“warm and amused”, “hesitant, close to tears”, “flat”), or "" when nobody speaks. Only what you can hear – never guess. British English.';
+    '"sounds": each thing heard that isn’t plain talking – laughter, applause, cheering, music, singing, a crowd, wind, traffic, other noise, a long silence, a raised voice, crying – with "from"/"to" in seconds from the start of this piece and "what" in a few words of your own. An empty list when there is only plain talk. ' +
+    '"tone": how the speaking in THIS piece sounds, in a few words of your own – the voice, not what is said – or "" when nobody speaks. Only what you can hear – never guess. British English.';
   function listenRequest(item, chunk, wavBase64, bytes) {
     return { system: ASYSTEM, user: [`A piece of the sound of “${item.name || 'clip'}”, ${Math.round(chunk.end - chunk.start)} seconds long (from ${fmtT(chunk.start)} in the clip).`, { media: { kind: 'audio', data: wavBase64, mime: 'audio/wav', bytes, seconds: chunk.end - chunk.start, note: `${item.name || 'clip'} ${fmtT(chunk.start)}–${fmtT(chunk.end)}` } }], schema: ASCHEMA, maxTokens: 900, feature: 'Hearing footage' };
   }
@@ -125,6 +127,58 @@
   function mergeSounds(builtin, model) {
     const covered = b => model.some(m => Math.min(m.end, b.end) - Math.max(m.start, b.start) > 0.5 * (b.end - b.start) && (m.type === b.type || b.type === 'noise' || b.type === 'emphasis' || b.type === 'applause'));
     return builtin.filter(b => !covered(b)).concat(model).sort((a, b) => a.start - b.start);
+  }
+
+  /* ---------- quick listening: the decision model says what a short piece of sound is ----------
+     One question for every five seconds. The list holds the look-alikes too (a cough for a laugh, a knock for clapping,
+     a sigh for crying): with them in it the model stops taking one for the other. Tried on 22 Dec 2026 with 60 public
+     recordings of everyday sounds – alone, and under speech – and 70 pieces of plain speech; what each sound got:
+       laughter  alone 0.54–0.77, under speech 0.42–0.79;  plain speech at most 0.36
+       applause  alone 0.40–0.66;                          anything else at most 0.16
+       crying    alone 0.23–0.56;                          acted sad speech up to 0.38
+       wind      alone 0.12–0.53;                          engines and sirens up to 0.36
+       singing, cheering, music: no real recording was at hand; speech got at most 0.23, 0.33 and 0.02
+     So a sound counts when it is the likeliest answer and gets at least `least` – chosen to miss some rather than to make
+     any up. A sound without one is only there as a look-alike. All of it is here: change a number, nothing else. */
+  const HEAR = {
+    piece: 5, max: 1440,   // seconds a piece; pieces a clip (two hours; a longer one: spread evenly)
+    quiet: -55,            // dB: a piece below this isn't asked about
+    question: 'What can be heard besides plain talking?',
+    sounds: {
+      talk: { ask: 'a person talking' },
+      laughter: { ask: 'people laughing', least: 0.4 },
+      applause: { ask: 'many people clapping, applause', least: 0.35 },
+      cheering: { ask: 'a crowd cheering or shouting', least: 0.5 },
+      crying: { ask: 'someone crying or sobbing', least: 0.45 },
+      music: { ask: 'music, instruments playing', least: 0.4 },
+      singing: { ask: 'someone singing', least: 0.5 },
+      crowd: { ask: 'the murmur of many people' },
+      wind: { ask: 'wind', least: 0.45 },
+      traffic: { ask: 'traffic, an engine or a siren' },
+      cough: { ask: 'coughing or clearing the throat', least: 0.5, type: 'other', text: 'coughing' },
+      breath: { ask: 'breathing or sighing' },
+      knock: { ask: 'knocking, banging or footsteps' },
+      water: { ask: 'rain or running water', least: 0.5, type: 'noise', text: 'rain or running water' },
+      animal: { ask: 'an animal' },
+      silence: { ask: 'silence' },
+      tone: { ask: 'a plain electronic tone or hum' }
+    }
+  };
+  const HEAR_Q = { type: 'choice', instructions: HEAR.question, criteria: Object.fromEntries(Object.keys(HEAR.sounds).map(k => [k, HEAR.sounds[k].ask])) };
+  /** The model's answer about a piece -> a sound for the record, or null when it isn't sure enough (or it is plain talk). */
+  function quickSound(answer, piece, by) {
+    const p = (answer && answer.probabilities) || {}, top = Object.keys(p).sort((a, b) => p[b] - p[a])[0], S = top && Object.prototype.hasOwnProperty.call(HEAR.sounds, top) ? HEAR.sounds[top] : null;
+    if (!S || !S.least || !(p[top] >= S.least)) return null;
+    return { type: S.type || top, start: Math.round(piece.start * 10) / 10, end: Math.round(piece.end * 10) / 10, text: S.text || '', conf: Math.round(p[top] * 100) / 100, by, quick: true };
+  }
+  /** The same sound in pieces next to each other is one sound. */
+  function joinSame(sounds) {
+    const out = [];
+    for (const s of sounds) {
+      const l = out.slice().reverse().find(x => x.type === s.type && x.text === s.text);
+      if (l && s.start - l.end < 0.2) { l.end = Math.max(l.end, s.end); l.conf = Math.max(l.conf, s.conf); } else out.push(Object.assign({}, s));
+    }
+    return out;
   }
 
   /** The whole-clip line of a record, from its shots. */
@@ -261,7 +315,7 @@
   }
   /** Who would look and listen right now. vision/listening: {kind, id, label, model} – kind 'none' when nothing can. */
   function plan() {
-    const M = US.models, r = route(), out = { route: r, vision: { kind: 'none', id: '', label: '' }, listening: { kind: 'builtin', id: 'builtin', label: 'Built-in listening' }, listenModel: null };
+    const M = US.models, r = route(), out = { route: r, vision: { kind: 'none', id: '', label: '' }, listening: { kind: 'builtin', id: 'builtin', label: 'Built-in listening' }, listenModel: null, quick: null };
     if (r === 'off') { out.listening = { kind: 'none', id: '', label: '' }; return out; }
     if (r === 'cloud') {
       const C = US.ai.mediaModel();
@@ -276,6 +330,8 @@
     else out.vision.needsModel = true;
     const l = String(set('listenModel') || 'builtin'), lm = M && l !== 'builtin' && M.get(l) && M.get(l).use.includes('listening') && M.installed(l) && M.runtime.installed() ? M.get(l) : null;
     if (lm) out.listenModel = { kind: 'helper', id: lm.id + '@' + lm.version, label: lm.name, model: lm, chunkSec: lm.chunkSec || 30, max: 20 };
+    const dm = M && M.decider ? M.decider() : null;
+    if (dm) out.quick = { kind: 'helper', id: dm.id + '@' + dm.version, label: dm.name, model: dm };
     return out;
   }
 
@@ -323,14 +379,15 @@
     pstore().set('understand.index', idx);
     return rec;
   }
-  /** Which parts of a clip still need doing with the current plan: {vision, listening, listenModel} */
+  /** Which parts of a clip still need doing with the current plan: {vision, listening, listenModel, quick} */
   function needs(rec, P = plan()) {
-    const v = rec && rec.vision, l = rec && rec.listening, lm = rec && rec.listenModel;
+    const v = rec && rec.vision, l = rec && rec.listening, lm = rec && rec.listenModel, q = rec && rec.quick;
     return {
       // done is done, whichever model did it: choosing another one doesn't start the project again (`others` offers that)
       vision: P.vision.kind !== 'none' && !(v && v.done),
       listening: P.listening.kind === 'builtin' && !(l && (l.done || l.cant)),
-      listenModel: !!P.listenModel && !(lm && lm.done)
+      listenModel: !!P.listenModel && !(lm && lm.done),
+      quick: !!P.quick && !(q && (q.done || q.cant)) && !(l && l.noTrack)
     };
   }
   /** What was done by another model than the one chosen now: {vision, listenModel} – for “Look again”. */
@@ -338,7 +395,7 @@
     const v = rec && !rec.fromLook && rec.vision, lm = rec && rec.listenModel;
     return { vision: P.vision.kind !== 'none' && !!(v && v.done && v.by !== P.vision.id), listenModel: !!P.listenModel && !!(lm && lm.done && lm.by !== P.listenModel.id) };
   }
-  const anyNeed = n => n.vision || n.listening || n.listenModel;
+  const anyNeed = n => n.vision || n.listening || n.listenModel || n.quick;
 
   /* =================== the routes: asking a model =================== */
   // tests put stand-ins here
@@ -352,6 +409,8 @@
       if (P.listenModel.kind === 'cloud') return US.ai.media(Object.assign({}, req, { onUsage: opts.onUsage }));
       return US.models.ask(P.listenModel.model.id, req, { job: opts.job });
     },
+    /** One quick question about a piece of sound. -> its answer ({choice, probabilities}) */
+    async quick(P, question, wav, { job, as }) { return (await US.models.decide({ sounds: [wav], questions: { q: question }, job: job || as, feature: 'Hearing footage – quick checks', model: P.quick.model.id })).answers.q; },
     grab: (item, times) => US.footage.grab(item, times, { width: 512 }),
     /** A clip's sound, by a route that opens nothing; with heavy (Overnight prep, Run now) the editor's app may render it. */
     async sound(item, { heavy = false, job = null } = {}) {
@@ -371,7 +430,7 @@
   const NO_TRACK = /matches no streams|does not contain any stream|no audio stream|no sound track/i;
   /**
    * Do what a clip still needs (or part of it: `keepGoing()` false stops between requests and the rest is picked up
-   * next time). -> {rec, did: {vision, listening, listenModel}, more: true when it stopped early, usd, skipped}
+   * next time). -> {rec, did: {vision, listening, listenModel, quick}, more: true when it stopped early, usd, skipped}
    */
   async function analyse(item, { job = null, heavy = false, keepGoing = () => true, force = false, again = false, only = null, plan: given = null } = {}) {
     const P = given || plan();   // given: who looks and listens, when the caller has decided (tests)
@@ -381,7 +440,7 @@
     if (!rec.duration && item.duration) rec.duration = item.duration;
     // again: what another model did is done once more by the one chosen now; the rest of the record stays
     if (again) { const o = byOther(rec, P); if (o.vision) delete rec.vision; if (o.listenModel) delete rec.listenModel; }
-    const need = needs(rec, P), did = { vision: false, listening: false, listenModel: false }, out = { rec, did, more: false, usd: 0, paidUsd: 0, skipped: '' };
+    const need = needs(rec, P), did = { vision: false, listening: false, listenModel: false, quick: false }, out = { rec, did, more: false, usd: 0, paidUsd: 0, skipped: '' };
     const onUsage = u => { out.usd += u.usd || 0; out.paidUsd += u.paidUsd || 0; };
     const want = k => need[k] && (!only || only.includes(k));
     let audio = null;
@@ -411,6 +470,17 @@
         }
       }
       save(item, rec);
+    }
+
+    if (want('quick') && !(rec.listening && rec.listening.waiting)) {
+      if (!keepGoing()) out.more = true;
+      else {
+        try { did.quick = await quickListen(P, item, rec, await getAudio(), { job, keepGoing }); out.more = !did.quick; }
+        catch (e) {
+          if (e && (e.code === 'CANCELLED' || e instanceof US.UserError)) throw e;
+          rec.quick = { by: P.quick.id, cant: true, why: 'no sound could be read', at: Date.now() }; out.skipped = out.skipped || 'sound'; save(item, rec);
+        }
+      }
     }
 
     if (want('vision') && keepGoing()) {
@@ -455,7 +525,7 @@
             found.push(...t.sounds); if (t.tone) tones.push(t.tone);
           }
           if (!out.more) {
-            rec.sounds = mergeSounds((rec.sounds || []).filter(s => s.by === 'built-in'), found);
+            rec.sounds = mergeSounds((rec.sounds || []).filter(s => s.by === 'built-in' || s.quick), found);
             rec.tone = clip(Array.from(new Set(tones)).slice(0, 3).join('; '), 160);
             rec.listenModel = { done: true, by: L.id, label: L.label, pieces: chunks.length, partial: chunks.length * L.chunkSec < a.duration - 1, at: Date.now() };
             did.listenModel = true; save(item, rec);
@@ -467,6 +537,53 @@
       }
     }
     return out;
+  }
+
+  /**
+   * The quick listener on a clip's sound, piece by piece, joined with what is known already; kept as it goes, so it
+   * carries on where it stopped. -> true when the clip is done
+   */
+  async function quickListen(P, item, rec, a, { job = null, keepGoing = () => true } = {}) {
+    if (!(await quickCheck(P, job)).ok) { rec.quick = { by: P.quick.id, cant: true, why: 'it named a sound in silence', at: Date.now() }; save(item, rec); return true; }
+    const pieces = listenChunks(a.duration, { chunk: HEAR.piece, max: HEAR.max }), as = {};
+    const had = rec.quick && rec.quick.by === P.quick.id && !rec.quick.done && rec.quick.next ? rec.quick : null;
+    const others = () => (rec.sounds || []).filter(s => !s.quick);
+    const found = had ? (rec.sounds || []).filter(s => s.quick) : [];
+    const keep = q => { rec.quick = q; rec.sounds = mergeSounds(others(), joinSame(found)); save(item, rec); };
+    for (let i = had ? had.next : 0; i < pieces.length; i++) {
+      if (!keepGoing()) { keep({ by: P.quick.id, next: i, total: pieces.length }); return false; }
+      job && job.check && job.check();
+      if (i % 12 === 0) job && job.set && job.set({ who: 'computer', msg: `${P.quick.label} is listening to ${item.name} · ${fmtT(pieces[i].start)}` });
+      const s = await quickPiece(P, a.data.subarray(Math.floor(pieces[i].start * a.sr), Math.floor(pieces[i].end * a.sr)), a.sr, pieces[i], { job, as });
+      if (s) found.push(s);
+    }
+    keep({ by: P.quick.id, label: P.quick.label, done: true, pieces: pieces.length, partial: pieces.length * HEAR.piece < a.duration - 1, at: Date.now() });
+    return true;
+  }
+  const loudness = d => { let t = 0; for (let i = 0; i < d.length; i++) t += d[i] * d[i]; return 10 * Math.log10(t / Math.max(1, d.length) + 1e-12); };
+  /** One piece: too quiet to hold anything – not asked; else what the model is sure enough of, or null. */
+  async function quickPiece(P, data, sr, piece, opts) {
+    if (loudness(data) < HEAR.quiet) return null;
+    const wav = US.audio.wavBytes(data, sr).toString('base64');
+    return quickSound(await routes.quick(P, HEAR_Q, wav, opts), piece, P.quick.label);
+  }
+  /**
+   * Before a model is believed (once per model and version, a second): near-silence, a tone and a hum must give nothing.
+   * -> {ok, at, detail}
+   */
+  async function quickCheck(P, job = null) {
+    const all = Object.assign({}, set('quickHearing')), had = all[P.quick.id];
+    if (had) return had;
+    const sr = 16000, n = sr * HEAR.piece, bad = [], as = {}, piece = { start: 0, end: HEAR.piece };
+    job && job.set && job.set({ who: 'computer', msg: `Checking that ${P.quick.label} really listens (once)` });
+    for (const [what, f] of [['silence', i => (((i * 1103515245 + 12345) >>> 8) % 1000 / 1000 - 0.5) * 0.02], ['a tone', i => 0.2 * Math.sin(2 * Math.PI * 440 * i / sr)], ['a hum', i => 0.2 * Math.sin(2 * Math.PI * 50 * i / sr)]]) {
+      const s = await quickPiece(P, Float32Array.from({ length: n }, (_, i) => f(i)), sr, piece, { job, as });
+      if (s) bad.push(`${what}: ${s.type}`);
+    }
+    const r = all[P.quick.id] = { ok: !bad.length, at: Date.now(), detail: bad.join('; ') };
+    US.settings.set('understand.quickHearing', all);
+    if (!r.ok) US.log('info', `${P.quick.label} isn’t used for listening: it named a sound where there was none`, r.detail, 'understand');
+    return r;
   }
 
   /* ---------- measured speed on this computer ---------- */
@@ -544,11 +661,11 @@
   /** What's left: [{item, need}] and how long the model work would take here. */
   function backlog(P = plan()) {
     const todo = [];
-    for (const it of Q.items) { const n = needs(peek(it.path), P), r = peek(it.path); if (r && r.vision && r.vision.cant && r.vision.by === P.vision.id) n.vision = false; if (r && r.listening && r.listening.waiting) { if (retried.has(it.path)) n.listeningWaits = true; else n.retry = true; } if (r && r.listenModel && r.listenModel.waiting) n.listenModel = false; if (anyNeed(n)) todo.push({ item: it, need: n }); }
+    for (const it of Q.items) { const n = needs(peek(it.path), P), r = peek(it.path); if (r && r.vision && r.vision.cant && r.vision.by === P.vision.id) n.vision = false; if (r && r.listening && r.listening.waiting) { if (retried.has(it.path)) n.listeningWaits = true; else n.retry = true; } if (r && r.listenModel && r.listenModel.waiting) n.listenModel = false; if (r && r.listening && r.listening.waiting) n.quick = false; if (anyNeed(n)) todo.push({ item: it, need: n }); }
     const vis = todo.filter(t => t.need.vision).map(t => t.item);
     const e = estimate(vis, { bench: bench(), visionModel: P.vision.model || (P.vision.kind === 'own' ? { id: P.vision.id, name: P.vision.label, assume: [2, 15] } : null) });
     const visionSecs = e.local.visionSecs ? (e.local.visionSecs[0] + e.local.visionSecs[1]) / 2 : 0;
-    return { todo, vision: vis.length, listening: todo.filter(t => t.need.listening && !t.need.listeningWaits).length, waitsForRender: todo.filter(t => t.need.listeningWaits).length, listenModel: todo.filter(t => t.need.listenModel).length, visionSecs, visionRange: e.local.visionSecs, stills: e.stills };
+    return { todo, vision: vis.length, listening: todo.filter(t => t.need.listening && !t.need.listeningWaits).length, waitsForRender: todo.filter(t => t.need.listeningWaits).length, listenModel: todo.filter(t => t.need.listenModel).length, quick: todo.filter(t => t.need.quick).length, visionSecs, visionRange: e.local.visionSecs, stills: e.stills };
   }
   /** Clips looked at by another model than the one chosen now. -> {clips, by: its name, secs: [low, high] to look again} */
   function others(P = plan()) {
@@ -564,7 +681,7 @@
    * state: 'off' | 'no-project' | 'starting' | 'up-to-date' | 'working' | 'paused' | 'scheduled' | 'needs-model' | 'cloud-waiting'
    */
   function status() {
-    const P = plan(), base = { enabled: P.route !== 'off', route: P.route, vision: P.vision.label, listening: P.listenModel ? `${P.listening.label} + ${P.listenModel.label}` : P.listening.label, total: Q.items.length, done: 0, waiting: 0, minutesLeft: 0, offers: [], note: '', why: Q.why };
+    const P = plan(), base = { enabled: P.route !== 'off', route: P.route, vision: P.vision.label, listening: [P.listening, P.listenModel, P.quick].filter(Boolean).map(x => x.label).join(' + '), total: Q.items.length, done: 0, waiting: 0, minutesLeft: 0, offers: [], note: '', why: Q.why };
     if (P.route === 'off') return Object.assign(base, { state: 'off', text: 'Seeing and hearing is off for this project' });
     if (!curProject()) return Object.assign(base, { state: 'no-project', text: 'No project open' });
     if (!Q.listed || Q.project !== curProject()) return Object.assign(base, { state: 'starting', text: backgroundOn() ? 'Waiting for a quiet moment to look through the project' : 'Background work is switched off', offers: ['now'] });
@@ -576,10 +693,10 @@
     if (!B.todo.length) return Object.assign(base, { state: 'up-to-date', text: `All ${US.plural(Q.items.length, 'clip')} looked at and listened to` });
     if (Q.running) return Object.assign(base, { state: 'working', text: `Understanding the footage · ${base.done} of ${Q.items.length} clips`, note: Q.last ? `Now: ${Q.last}` : '' });
     if (P.route === 'cloud') return Object.assign(base, { state: 'cloud-waiting', text: `${US.plural(B.todo.length, 'clip')} waiting for the cloud`, note: `Sending footage costs money, so it isn’t done behind your back. ${P.vision.label} will look at ${US.plural(B.vision, 'clip')}${B.listenModel ? ' and listen to ' + B.listenModel : ''} when you press Run now, or in Overnight prep within the limit you set.`, offers: ['now', 'overnight'] });
-    if (P.vision.needsModel && !B.listening && !B.listenModel) return Object.assign(base, { state: 'needs-model', text: `Listened to ${base.total - B.waitsForRender} of ${base.total} clips · nothing here can look at footage yet`, note: NEED + (B.waitsForRender ? ` ${US.plural(B.waitsForRender, 'clip')} couldn’t be listened to without a render: Overnight prep does those.` : ''), offers: ['settings'].concat(B.waitsForRender ? ['overnight'] : []) });
+    if (P.vision.needsModel && !B.listening && !B.listenModel && !B.quick) return Object.assign(base, { state: 'needs-model', text: `Listened to ${base.total - B.waitsForRender} of ${base.total} clips · nothing here can look at footage yet`, note: NEED + (B.waitsForRender ? ` ${US.plural(B.waitsForRender, 'clip')} couldn’t be listened to without a render: Overnight prep does those.` : ''), offers: ['settings'].concat(B.waitsForRender ? ['overnight'] : []) });
     const heavy = B.visionSecs > HEAVY_SECS && !heavyInBackground();
-    if (!B.listening && !B.listenModel && (!B.vision || P.vision.kind === 'none') && B.waitsForRender) return Object.assign(base, { state: 'scheduled', text: `${US.plural(B.waitsForRender, 'clip')} can’t be listened to without a render`, note: `Their sound can’t be read here directly (no ffmpeg on this computer, and the panel can’t decode them), and nothing is rendered behind your back. Overnight prep does it, or run it now.`, offers: ['overnight', 'now'] });
-    if (heavy && !B.listening) return Object.assign(base, { state: 'scheduled', text: `${US.plural(B.vision, 'clip')} waiting to be looked at – too much to do while you edit`, note: `${P.vision.label} would need about ${range} of this computer’s full attention (${B.stills} stills${bench().vision[(P.vision.model || {}).id] ? ', measured here' : ', an estimate – not yet measured here'}), which would slow ${US.app ? US.app.name : 'the editor'}. It’s scheduled rather than started: add it to Overnight prep, or run it now anyway.`, offers: ['overnight', 'now'] });
+    if (!B.listening && !B.listenModel && !B.quick && (!B.vision || P.vision.kind === 'none') && B.waitsForRender) return Object.assign(base, { state: 'scheduled', text: `${US.plural(B.waitsForRender, 'clip')} can’t be listened to without a render`, note: `Their sound can’t be read here directly (no ffmpeg on this computer, and the panel can’t decode them), and nothing is rendered behind your back. Overnight prep does it, or run it now.`, offers: ['overnight', 'now'] });
+    if (heavy && !B.listening && !B.quick) return Object.assign(base, { state: 'scheduled', text: `${US.plural(B.vision, 'clip')} waiting to be looked at – too much to do while you edit`, note: `${P.vision.label} would need about ${range} of this computer’s full attention (${B.stills} stills${bench().vision[(P.vision.model || {}).id] ? ', measured here' : ', an estimate – not yet measured here'}), which would slow ${US.app ? US.app.name : 'the editor'}. It’s scheduled rather than started: add it to Overnight prep, or run it now anyway.`, offers: ['overnight', 'now'] });
     const c = calm();
     if (!backgroundOn()) return Object.assign(base, { state: 'paused', text: `${US.plural(B.todo.length, 'clip')} waiting · background work is switched off`, offers: ['now', 'overnight'] });
     if (!c.ok) return Object.assign(base, { state: 'paused', text: `${US.plural(B.todo.length, 'clip')} waiting · paused while ${c.why}`, note: 'It carries on by itself when things are quiet.', offers: ['overnight'] });
@@ -598,12 +715,12 @@
       if (P.route === 'cloud') return false;   // never behind the editor's back: Run now or Overnight prep
       if (Q.failed >= 3) return false;          // something is wrong (a model that won't start…): wait to be asked
       const B = backlog(P), heavy = B.visionSecs > HEAVY_SECS && !heavyInBackground();
-      const next = B.todo.find(t => t.need.listening && !t.need.listeningWaits) || (!heavy && B.todo.find(t => t.need.vision)) || (!heavy && B.todo.find(t => t.need.listenModel));
+      const next = B.todo.find(t => t.need.listening && !t.need.listeningWaits) || (!heavy && B.todo.find(t => t.need.vision)) || (!heavy && B.todo.find(t => t.need.listenModel)) || B.todo.find(t => t.need.quick);
       if (!next) return false;
       Q.last = next.item.name;
       if (next.need.retry) retried.add(next.item.path);
       US.bus.emit('understand', status());
-      const only = next.need.listening && !next.need.listeningWaits ? ['listening'] : next.need.vision ? ['vision'] : ['listenModel'];
+      const only = next.need.listening && !next.need.listeningWaits ? ['listening'] : next.need.vision && !heavy ? ['vision'] : next.need.listenModel && !heavy ? ['listenModel'] : ['quick'];
       const t0 = Date.now();
       // a slice: stop between requests after ~25 s, or as soon as the computer is no longer calm
       await analyse(next.item, { only, keepGoing: () => Date.now() - t0 < 25000 && calm().ok });
@@ -797,7 +914,7 @@
     },
     /** Forget what's kept in memory (tests; after models change). */
     reset() { mem.clear(); shared = null; sharedFor = ''; Q.items = []; Q.listed = false; Q.project = ''; Q.failed = 0; },
-    _pure: { visionTimes, listenChunks, visionRequest, tidyVision, mergeShots, listenRequest, tidyListen, builtinSounds, mergeSounds, summarise, rowsOf, digestOf, VSCHEMA, ASCHEMA, keyOf, sharedFile, travelKey, HEAVY_SECS }
+    _pure: { visionTimes, listenChunks, visionRequest, tidyVision, mergeShots, listenRequest, tidyListen, builtinSounds, mergeSounds, HEAR, HEAR_Q, quickSound, joinSame, quickCheck, summarise, rowsOf, digestOf, VSCHEMA, ASCHEMA, keyOf, sharedFile, travelKey, HEAVY_SECS }
   };
 
   /* =================== US.listen: speech to words on this computer (Ask's dictation) =================== */

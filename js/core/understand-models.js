@@ -77,7 +77,7 @@
           { role: 'model', name: 'gemma-4-E4B-it-Q4_0.gguf', url: HF('ggml-org/gemma-4-E4B-it-GGUF', 'gemma-4-E4B-it-Q4_0.gguf'), bytes: 4590807392, sha256: 'a555b900214b477d8880e7832e0b8925e139b0159640036b09fe472b6f2097f2' },
           { role: 'mmproj', name: 'mmproj-gemma-4-E4B-it-Q8_0.gguf', url: HF('ggml-org/gemma-4-E4B-it-GGUF', 'mmproj-gemma-4-E4B-it-Q8_0.gguf'), bytes: 559874848, sha256: '9257f21a0f5358204b4a612cff83fad2e56412f4f607f0049331ce60c0cf9d34' }
         ] },
-      { id: 'd1-omni-2b', name: 'd1-Omni 2B', use: ['decide'], version: '1', licence: 'LFM Open License v1.0', source: 'https://huggingface.co/LiquidAI/d1-Omni-2B-GGUF', memory: 'about 2 GB', needs: 12359, best: ['decide'],
+      { id: 'd1-omni-2b', name: 'd1-Omni 2B', use: ['decide'], version: '1', licence: 'LFM Open License v1.0', source: 'https://huggingface.co/LiquidAI/d1-Omni-2B-GGUF', memory: 'about 2 GB', needs: 12359, assume: [0.15, 1.5], best: ['decide'],
         licenceNote: 'Free to use, paid work included, for a person or an organisation with less than US$10 million of revenue a year. A larger one needs its own licence from Liquid AI.',
         serve: { ctx: 8192, ubatch: 4096 },   // everything it is asked at once has to fit in one batch
         what: 'Answers set questions about a picture or a piece of sound, quickly: is this shot usable, is someone laughing. It writes nothing – no descriptions, no notes.',
@@ -404,7 +404,9 @@
 
   /* ---------- quick checks: set questions about pictures and sound, answered with probabilities ----------
      A decision model writes nothing; llama-server answers for it at /v1/systemone. Only the three kinds of question the
-     helper of today knows (b12359): yes/no, one of a list, a score. Like every model here it runs in the helper on
+     helper of today knows (b12359): yes/no, one of a list, a score. set_size 1: each question is answered by itself. A
+     newer helper (b13368) otherwise reads them together, and the same question then gets another probability (up to 0.4
+     apart, 22 Dec 2026) – the limits the tools go by would no longer hold. Like every model here it runs in the helper on
      127.0.0.1, and nothing else is ever asked. */
   const PER_ASK = 16;   // questions, and files, in one request
   const KINDS = { noul: () => true, choice: q => q.criteria && typeof q.criteria === 'object' && !Array.isArray(q.criteria) && Object.keys(q.criteria).length > 1 && !q.multiple, score: q => Array.isArray(q.criteria) && q.criteria.length >= 2 && q.criteria.length <= 10 };
@@ -493,7 +495,7 @@
         for (const some of inPieces(ids, PER_ASK)) {
           if (job && job.check) job.check();
           let r;
-          try { r = await postHere(url, { state, files: lot, questions: Object.fromEntries(some.map(id => [id, questions[id]])) }, job); }
+          try { r = await postHere(url, { state, files: lot, set_size: 1, questions: Object.fromEntries(some.map(id => [id, questions[id]])) }, job); }
           catch (e) {
             line.add(0, String(e && e.message || e));
             if (e && e.code === 'CANCELLED') throw e;

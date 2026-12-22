@@ -433,7 +433,7 @@ test('a clip is looked at and listened to once: the record has shots, moments an
     const pl = U.plan();
     assert.deepStrictEqual([pl.route, pl.vision.kind, pl.listening.kind, pl.listenModel.kind], ['local', 'helper', 'builtin', 'helper']);
     const r = await U.analyse(item, { job });
-    assert.deepStrictEqual(r.did, { vision: true, listening: true, listenModel: true });
+    assert.deepStrictEqual(r.did, { vision: true, listening: true, listenModel: true, quick: false });
     assert.deepStrictEqual(R.calls.grab, [[4.67, 14], [23.33]], 'three stills, two to a request for this model');
     assert.ok(R.calls.vision[0].user.filter(b => b.image).every(b => b.image.w <= 512) && !JSON.stringify(R.calls.vision[0].user.filter(b => !b.image)).includes(path.dirname(item.path)), 'small stills, no file paths');
     assert.strictEqual(R.calls.listen[0].user[1].media.mime, 'audio/wav');
@@ -443,8 +443,8 @@ test('a clip is looked at and listened to once: the record has shots, moments an
     assert.ok(rec.vision.done && rec.listening.done && rec.listenModel.done);
     // once: nothing is asked again
     const again = await U.analyse(item, { job });
-    assert.deepStrictEqual([again.did, R.calls.vision.length], [{ vision: false, listening: false, listenModel: false }, 2]);
-    assert.deepStrictEqual(U.needs(rec), { vision: false, listening: false, listenModel: false });
+    assert.deepStrictEqual([again.did, R.calls.vision.length], [{ vision: false, listening: false, listenModel: false, quick: false }, 2]);
+    assert.deepStrictEqual(U.needs(rec), { vision: false, listening: false, listenModel: false, quick: false });
     // quoted for a moment with no speech
     const d = await U.describe({ path: item.path, start: 1, end: 6 });
     assert.ok(/market stall/.test(d.text) && /laughs and looks away/.test(d.text) && /Sound: laughter \(a woman laughs\)/.test(d.text), d.text);
