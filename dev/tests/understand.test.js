@@ -433,7 +433,7 @@ test('a clip is looked at and listened to once: the record has shots, moments an
     const pl = U.plan();
     assert.deepStrictEqual([pl.route, pl.vision.kind, pl.listening.kind, pl.listenModel.kind], ['local', 'helper', 'builtin', 'helper']);
     const r = await U.analyse(item, { job });
-    assert.deepStrictEqual(r.did, { vision: true, listening: true, listenModel: true });
+    assert.deepStrictEqual(r.did, { vision: true, listening: true, listenModel: true, quick: false });
     assert.deepStrictEqual(R.calls.grab, [[4.67, 14], [23.33]], 'three stills, two to a request for this model');
     assert.ok(R.calls.vision[0].user.filter(b => b.image).every(b => b.image.w <= 512) && !JSON.stringify(R.calls.vision[0].user.filter(b => !b.image)).includes(path.dirname(item.path)), 'small stills, no file paths');
     assert.strictEqual(R.calls.listen[0].user[1].media.mime, 'audio/wav');
@@ -443,8 +443,8 @@ test('a clip is looked at and listened to once: the record has shots, moments an
     assert.ok(rec.vision.done && rec.listening.done && rec.listenModel.done);
     // once: nothing is asked again
     const again = await U.analyse(item, { job });
-    assert.deepStrictEqual([again.did, R.calls.vision.length], [{ vision: false, listening: false, listenModel: false }, 2]);
-    assert.deepStrictEqual(U.needs(rec), { vision: false, listening: false, listenModel: false });
+    assert.deepStrictEqual([again.did, R.calls.vision.length], [{ vision: false, listening: false, listenModel: false, quick: false }, 2]);
+    assert.deepStrictEqual(U.needs(rec), { vision: false, listening: false, listenModel: false, quick: false });
     // quoted for a moment with no speech
     const d = await U.describe({ path: item.path, start: 1, end: 6 });
     assert.ok(/market stall/.test(d.text) && /laughs and looks away/.test(d.text) && /Sound: laughter \(a woman laughs\)/.test(d.text), d.text);
@@ -610,7 +610,7 @@ test('Settings › Vision & listening models in jsdom: both routes with pros, co
   assert.deepStrictEqual([o.inSettings.ownCards, o.inSettings.cardTitles], [0, []], 'no cards inside Settings’ card (they would break Settings’ order)');
   assert.ok(o.prosCons.pros >= 6 && o.prosCons.cons >= 6, 'pros and cons for both');
   assert.deepStrictEqual(o.estimate, { footage: true, local: true, cloud: true, assumed: true }, 'the estimate is for this project, and says what is assumed');
-  assert.ok(o.downloads.length === 4 && o.downloads.every(t => /\d (MB|GB)/.test(t)) && o.deleteButtons === 0, 'nothing downloaded; each size is on its button: ' + o.downloads);
+  assert.ok(o.downloads.length === 5 && o.downloads.every(t => /\d (MB|GB)/.test(t)) && o.deleteButtons === 0, 'nothing downloaded; each size is on its button: ' + o.downloads);
   assert.ok(o.kept && o.autoUpdate && o.status && o.statusText);
   assert.ok(o.confirm && /see and hear/.test(o.confirm.title) && o.confirm.says && /Keep it on this computer/.test(o.confirm.buttons[0]) && /Yes – up to about/.test(o.confirm.buttons[1]), JSON.stringify(o.confirm));
   assert.deepStrictEqual(o.afterNo, { route: 'local', mediaOn: false }, 'cloud stays off on “no”');
@@ -773,7 +773,7 @@ test('Settings in jsdom with Qwen 3.5 in Ollama and Ultra Studio’s Gemma 4 E2B
   // one list, in one section: each model a single row (in 1.3.40 Qwen had a row and a dropdown entry in Footage, and another in Vision & listening models)
   assert.deepStrictEqual(o.rows.map(x => x.section), ['understand', 'understand', 'understand', 'understand']);
   assert.deepStrictEqual(o.rows.map(x => x.title), ['Gemma 4 E2Bfrom Ultra Studio', 'Qwen 3.5 (4B)from Ollamain use for reading and writing and looking', 'llama3.2:latestfrom Ollama', 'SmolVLM2 500M']);
-  assert.deepStrictEqual(o.jobs, ['Reading and writing', 'Looking at footage', 'Listening', 'Finding shots']);
+  assert.deepStrictEqual(o.jobs, ['Reading and writing', 'Looking at footage', 'Listening', 'Quick checks', 'Finding shots']);
   assert.deepStrictEqual(o.explains, { why: true, ways: true, two: true, app: true }, 'the three questions are answered on screen');
   assert.deepStrictEqual(o.buttons, { here: ['Delete', 'Remove', 'Remove'], more: ['Download (437 MB)'] }, 'nothing is lost: Ultra Studio’s can be deleted, Ollama’s removed, the rest downloaded');
   assert.deepStrictEqual(o.footage, { link: true, downloads: 0, permission: true, who: true });
