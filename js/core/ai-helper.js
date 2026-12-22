@@ -3,7 +3,8 @@
 
    Stills and sound of the footage pass through here, so it keeps the rules every US.ai call keeps: only the helper's
    own address on this computer, only the two kinds of request listed, always with a line in Settings › What was sent
-   to AI (record: what US.ai.sent.begin gave – without one nothing is asked), and Stop ends it. */
+   to AI (record: what US.ai.sent.begin gave – null when the editor has switched that list off, as for every US.ai
+   call; left out, nothing is asked), and Stop ends it. */
 (function () {
   'use strict';
   const US = window.US;
@@ -19,7 +20,7 @@
       const at = /^http:\/\/127\.0\.0\.1:(\d+)$/.exec(String(url));
       if (!at) return reject(no('refused: not the helper’s own address on this computer – ' + url));
       if (!PATHS.includes(path)) return reject(no('refused: ' + path));
-      if (!record) return reject(no('refused: no line in What was sent to AI'));
+      if (record === undefined) return reject(no('refused: no line in What was sent to AI'));
       const data = Buffer.from(JSON.stringify(body));
       let t = null;
       const fail = e => { clearInterval(t); reject(e && e.code === 'CANCELLED' ? e : new US.UserError('AI_FAILED', { title: 'The model on this computer didn’t answer.', action: 'Try again. If it keeps happening, choose another model in Settings › Vision & listening models.', detail: String(e && e.message || e) })); };
