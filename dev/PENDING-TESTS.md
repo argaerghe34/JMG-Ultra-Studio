@@ -194,3 +194,13 @@ Still to do, in the test project, with EmbeddingGemma 2 downloaded and chosen (S
   something that isn’t there: “Nothing close”. Playback stays smooth while it works.
 - Windows: the same; note the seconds per still (`US.settings.get('understand.findSpeed')`) and that it isn’t refused with “doesn’t work properly on this computer”.
 - Hours of real footage: how often it shows something that isn’t like the words (the limits in find.js come from 40 photos).
+
+## Quick checks and finding shots by meaning (branch claude/local-new-models, 22 Dec 2026) – no version yet
+Passed on the Mac outside the editors with the real models (LFM3-VL, d1-Omni, EmbeddingGemma 2 on helper b12359): six
+test clips in 54 s with each model started once; “Hebrew plaque”, “a man being interviewed” and a Hebrew search found
+the right moment; a horse and an aeroplane found nothing. Still to run:
+- **Premiere and Resolve (Mac):** `71-local-models` (new: everything at once; `dev.modelsFrom` may name a folder with
+  the models), then `58-understand`, `61-delivery` and `10c-selects-fast-look` again.
+- **By hand:** Settings › Vision & listening models: the five pickers; type “a red bus” in Selects' search and in Ask.
+- **Real footage:** a real interview and a real wedding or event, for laughter, applause and false finds.
+- **Windows:** all of it.

@@ -340,6 +340,8 @@ test('choosing another vision model doesn’t start the project again; “Look a
 });
 
 test('a small model’s “nothing” isn’t an event', () => {
+  const say = (from, to, description) => ({ from, to, description, shot: 'wide', setting: '', people: '', tags: [] });
+  assert.deepStrictEqual(P.tidyVision({ shots: [say(0, 5, 'A wall of notes.'), say(5, 10, 'Same as above, a little closer'), say(10, 20, 'A plaque.')], events: [] }, [2, 7, 15], 20, 6).shots.map(x => [x.start, x.end, x.text]), [[0, 10, 'A wall of notes.'], [10, 18, 'A plaque.']], '“same as above”: the shot before goes on');
   const ev = ['none', 'Reaction: none', 'no gesture visible', 'No visible reaction.', 'nothing', 'N/A', 'she nods', 'no one looks up'].map(what => ({ at: 1, kind: 'reaction', what }));
   assert.deepStrictEqual(P.tidyVision({ shots: [], events: ev }, [1], 10, 10).events.map(e => e.text), ['she nods', 'no one looks up']);
 });

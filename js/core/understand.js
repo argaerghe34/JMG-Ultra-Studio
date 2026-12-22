@@ -66,6 +66,7 @@
     return { system: VSYSTEM, user, schema: VSCHEMA, maxTokens: 700 + stills.length * 300, feature: 'Seeing footage' };
   }
   const tagsOf = x => Array.from(new Set((Array.isArray(x) ? x : []).map(t => String(t).toLowerCase().trim()).filter(t => t && t.length <= 30))).slice(0, 10);
+  const SAME_SHOT = /^(?:the )?same (?:as (?:above|before|the (?:previous|last|first))|(?:shot|scene|still|view|image|picture)\b)/i;
   // a small model fills a list it should leave empty: “none”, “reaction: none”, “no gesture visible”
   const NOTHING = /^(?:(?:reactions?|gestures?|looks?|actions?|text|events?|other)\s*[:–-]\s*)?(?:none|nothing|n\/a|no(?: (?:visible|clear|readable|obvious))? (?:reactions?|gestures?|looks?|actions?|text|events?|writing))(?: (?:visible|seen|shown|present|observed|detected))?\.?$/i;
   /**
@@ -79,6 +80,8 @@
       if (b < a) { const t = a; a = b; b = t; }
       return { start: a, end: b, text: clip(s.description, 300), shot: SHOTS.includes(s.shot) ? s.shot : 'other', setting: clip(s.setting, 80), people: clip(s.people, 80), tags: tagsOf(s.tags) };
     }).filter(s => s.text).sort((a, b) => a.start - b.start);
+    // “same as above, …” (LFM3-VL) describes nothing by itself: the shot before it simply goes on
+    if (shots.some(s => !SAME_SHOT.test(s.text))) shots = shots.filter(s => !SAME_SHOT.test(s.text));
     if (shots.length === 1) { shots[0].start = lo; shots[0].end = hi; }
     // no gaps or overlaps: each shot runs to the start of the next, the first from the start, the last to the end
     shots.forEach((s, i) => { s.start = i ? Math.max(shots[i - 1].start, s.start) : lo; if (i) shots[i - 1].end = s.start; if (i === shots.length - 1) s.end = hi; });
