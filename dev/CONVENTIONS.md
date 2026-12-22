@@ -4,7 +4,7 @@ One panel for two editors: a CEP panel for Premiere Pro (tested on 26.5.2, CEP 1
 No build step, no third-party libraries, no server. Folder = extension.
 
 ## Layout
-- `index.html` – loads `js/core/{util,platform,store,host,jobs,ui,app}.js`, then the engines `js/core/{time,audio,encoder,dsp,mac-senses,vision,transcript,ai,ai-helper,understand-models,understand,delivery,find,mcp}.js` (each if present, in that order), then every `js/tools/*.js` in name order, then `US.boot()`.
+- `index.html` – loads `js/core/{util,platform,store,host,jobs,ui,app}.js`, then the engines `js/core/{time,audio,encoder,dsp,mac-senses,vision,transcript,ai,ai-helper,understand-models,understand,delivery,find,speakers,mcp}.js` (each if present, in that order), then every `js/tools/*.js` in name order, then `US.boot()`.
 - `jsx/host.jsx` – Premiere side (ExtendScript, **ES3**). `jsx/tools/*.jsx` are loaded after it (same engine) and add `UStudio.fn.<name> = function (a) {...}`.
 - Everything in the panel hangs off `window.US`.
 
@@ -71,6 +71,7 @@ Register what the tool can do with `US.actions.register({ id:'silence.cut', tool
 - `js/core/find.js` – `US.find`: finding shots by meaning with a small model in our own helper (use `find` in the catalogue). Rows of numbers per media file in the cache kind `find` (never in the project's folder), built by `US.understand`'s quiet queue and Overnight prep, searched in plain JavaScript. It asks through `US.ai.helper` (`js/core/ai-helper.js`: this computer only, with its line in What was sent to AI – one for a whole run of building, one for each question). Search through `US.understand.search` (words first, then what looks or sounds alike) or `US.find.search`.
 - `js/tools/14-ownshots.js` – `US.ownShots`: shots from the project's own footage through `US.find` – `look(words)` (never throws; `sentence()` says how it went), `question(line)` (what to look for to cover a line, no AI; '' when nothing in it can be seen), `offer()` (interviews, shots used nearby and weak matches left out) and `row()`. Used by the B-roll finder and Story's promo; a chosen shot goes in through `US.broll.cover`'s `chosen`. Nothing is ticked or placed by itself.
 - What was heard in Story › Moments: `US.storyMoments.detect(…, { heardOf })` reads the kept sounds; a moment only the sound makes says so and is never sent to an AI (`heardOnly`).
+- `js/core/speakers.js` – `US.speakers`: who is speaking when (use `speakers` in the catalogue), for Story's “Tell the voices apart”; its built-in way (`js/tools/22-story-voices.js`) is used when the model isn't here or chosen. The model names its own program (`runtime`, one of the catalogue's `runtimes`): `US.models.runtimeOf(model.runtime)` installs, updates and removes it like the helper, and `US.models.track` keeps it from outliving the panel. Turns are kept per media file (cache kind `speakers`).
 - `js/tools/22-story-english.js` – `US.storyEnglish`: the language of an interview from its letters, English per line id through `US.ai.json` (text only; kept in `projects/<hash>-english.json` and “<project> – English.json”), the English transcript, subtitles for an interview and – through Story's `timelineTranscript` and the `storyCaptions` command – for a sequence. `US.transcript.deliveryNote(line)` appends its `[English: …]` too.
 
 ## Testing

@@ -205,6 +205,22 @@ Passed in Premiere 27.0.1 and Resolve Studio 21.2, 22 Dec 2026: `71-local-models
 - **Real footage:** a real interview and a real wedding or event, for laughter, applause and false finds.
 - **Windows:** all of it.
 
+## Who is speaking: Nemotron 3 Diarization (branch claude/local-speakers, 22 Dec 2026) – no version yet
+Tested on the Mac outside the editors with the real program (NeMo-Speech.cpp 0.3.1, unpacked and tried by the panel's own
+code) and model, through Story's own “Tell the voices apart”, on made conversations with known turns (`say` voices,
+actors' clips, Hebrew with Carmit). Not yet run in an editor, on Windows or on an Intel Mac, and not on a real interview
+(the clips in `dev/test-media` have speech-like noise, no people: it rightly heard nobody). Still to run:
+- **Premiere and Resolve, Mac:** `node dev/e2e/run.js 74-speakers` (and `--resolve 74-speakers`), with the model
+  downloaded or copies in `dev.modelsFrom`. Then `50-voices-names-proof` with Built-in chosen, to see that today's way is as it was.
+- **By hand:** Settings › Vision & listening models: Download Nemotron 3 Diarization (107 MB and its program), the “Who is
+  speaking” picker, Story › 1 Interviews › Tell the voices apart; name two, join two, Listen again (both kept), Put the
+  speakers back; Stop in the middle; Delete the model (its program goes too).
+- **Real recordings:** an interview with two similar voices (the model's weak spot: it can take them for one person), one
+  longer than an hour (heard in parts), and real Hebrew or Yiddish with two people. Check that the times still fit: 0.24 s
+  off each start and 0.09 s off each end were measured on made conversations.
+- **Windows:** the same by hand. The zip's inside (`nemo-speech-0.3.1-windows-x86_64-cpu/bin/nemo-speech.exe`) was read
+  from its makers' packaging script, not from the file. No window may show; try a user name with Hebrew letters in it.
+
 ## This Mac's own hearing and face finding (js/core/mac-senses.js, branch claude/local-mac-senses) – no version yet
 Tested on 22 Dec 2026 on macOS 27.3 (Apple silicon) outside the editors, with the real sounds and photos
 (`dev/bench/mac-senses/README.md`), the panel's canvas in a headless Chromium, and unit tests with stand-ins. Still to run:

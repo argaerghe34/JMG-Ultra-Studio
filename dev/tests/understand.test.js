@@ -79,7 +79,7 @@ test('the built-in listener: silence, wind and a burst of noise are found in mad
 
 test('the models’ list: every file is HTTPS from its makers with a size and checksum; models-2.json in the repository is the same list; models.json, for older copies, stays as it was', () => {
   assert.ok(M.validManifest(M.BUILTIN));
-  for (const m of M.BUILTIN.models) { assert.ok(/^(Apache-2\.0|MIT)$/.test(m.licence) || (m.licenceNote && /US\$10 million/.test(m.licenceNote)), m.id + ' has a licence that allows this use, or says who may use it'); assert.ok(m.files.find(f => f.role === 'model') && m.files.find(f => f.role === 'mmproj') && m.what && m.memory && m.source); }
+  for (const m of M.BUILTIN.models) { assert.ok(/^(Apache-2\.0|MIT|OpenMDW-1\.1)$/.test(m.licence) || (m.licenceNote && /US\$10 million/.test(m.licenceNote)), m.id + ' has a licence that allows this use, or says who may use it'); assert.ok(m.files.find(f => f.role === 'model') && (m.runtime || m.files.find(f => f.role === 'mmproj')) && m.what && m.memory && m.source); }
   assert.ok(M.BUILTIN.models.some(m => m.use.includes('vision')) && M.BUILTIN.models.some(m => m.use.includes('listening')));
   assert.deepStrictEqual(Object.keys(M.BUILTIN.runtime.builds).sort(), ['darwin-arm64', 'darwin-x64', 'win32-x64']);
   assert.deepStrictEqual(JSON.parse(fs.readFileSync(path.join(ROOT, 'models-2.json'), 'utf8')), JSON.parse(JSON.stringify(M.BUILTIN)), 'models-2.json (what “Check for updates” reads) matches the list built in');
@@ -612,7 +612,7 @@ test('Settings › Vision & listening models in jsdom: both routes with pros, co
   assert.deepStrictEqual([o.inSettings.ownCards, o.inSettings.cardTitles], [0, []], 'no cards inside Settings’ card (they would break Settings’ order)');
   assert.ok(o.prosCons.pros >= 6 && o.prosCons.cons >= 6, 'pros and cons for both');
   assert.deepStrictEqual(o.estimate, { footage: true, local: true, cloud: true, assumed: true }, 'the estimate is for this project, and says what is assumed');
-  assert.ok(o.downloads.length === 5 && o.downloads.every(t => /\d (MB|GB)/.test(t)) && o.deleteButtons === 0, 'nothing downloaded; each size is on its button: ' + o.downloads);
+  assert.ok(o.downloads.length === 6 && o.downloads.some(t => /107 MB \+ \d+ MB helper/.test(t)) && o.downloads.every(t => /\d (MB|GB)/.test(t)) && o.deleteButtons === 0, 'nothing downloaded; each size is on its button: ' + o.downloads);
   assert.ok(o.kept && o.autoUpdate && o.status && o.statusText);
   assert.ok(o.confirm && /see and hear/.test(o.confirm.title) && o.confirm.says && /Keep it on this computer/.test(o.confirm.buttons[0]) && /Yes – up to about/.test(o.confirm.buttons[1]), JSON.stringify(o.confirm));
   assert.deepStrictEqual(o.afterNo, { route: 'local', mediaOn: false }, 'cloud stays off on “no”');
@@ -776,7 +776,7 @@ test('Settings in jsdom with Qwen 3.5 in Ollama and Ultra Studio’s Gemma 4 E2B
   assert.deepStrictEqual(o.rows.map(x => x.section), ['understand', 'understand', 'understand', 'understand']);
   assert.deepStrictEqual(o.rows.map(x => x.title), ['Gemma 4 E2Bfrom Ultra Studio', 'Qwen 3.5 (4B)from Ollamain use for reading and writing and looking', 'llama3.2:latestfrom Ollama', 'SmolVLM2 500M']);
   assert.ok(o.mac.shown === o.mac.here && o.mac.on === o.mac.here, 'the switch for this Mac’s own hearing: on a Mac only, and on as it comes');
-  assert.deepStrictEqual(o.jobs, ['Reading and writing', 'Looking at footage', 'Listening', 'Quick checks', 'Finding shots']);
+  assert.deepStrictEqual(o.jobs, ['Reading and writing', 'Looking at footage', 'Listening', 'Quick checks', 'Finding shots', 'Who is speaking']);
   assert.deepStrictEqual(o.explains, { why: true, ways: true, two: true, app: true }, 'the three questions are answered on screen');
   assert.deepStrictEqual(o.buttons, { here: ['Delete', 'Remove', 'Remove'], more: ['Download (437 MB)'] }, 'nothing is lost: Ultra Studio’s can be deleted, Ollama’s removed, the rest downloaded');
   assert.deepStrictEqual(o.footage, { link: true, downloads: 0, permission: true, who: true });
