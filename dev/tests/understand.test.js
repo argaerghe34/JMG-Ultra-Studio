@@ -255,6 +255,49 @@ test('a list that only adds models is taken as it is: they show up to download, 
   } finally { US.settings.set('understand.pending', null); T.undo(); }
 });
 
+test('updates that were stopped part-way: what is here is taken, old versions go, a deleted model isn’t offered again, and a model dropped from the list stays', async () => {
+  const T = tinyCatalogue(), dirs = () => fs.readdirSync(M.dir()).filter(x => !/^helper/.test(x)).sort();
+  const fill = (id, v) => { const d = path.join(M.dir(), `${id}-v${v}`); fs.mkdirSync(d, { recursive: true }); for (const x of T.files) fs.writeFileSync(path.join(d, x.name), x.body); };
+  try {
+    addSecond(T);
+    const next = JSON.parse(JSON.stringify(M.manifest())); next.version = 6; next.models.forEach(m => { m.version = '2'; });
+    US.settings.set('understand.pending', next); fill('tiny', '2');   // the first came down, then Stop
+    assert.deepStrictEqual(M.pendingUpdates().map(u => u.id), ['second']);
+    fill('second', '2');   // the second too, but the list was never taken
+    assert.deepStrictEqual(M.pendingUpdates(), []);
+    await soon(50);
+    assert.deepStrictEqual([M.manifest().version, dirs()], [6, ['second-v2', 'tiny-v2']], 'in use, and the old ones have gone');
+    fill('tiny', '1'); M.remove('tiny');
+    assert.deepStrictEqual([dirs(), M.pendingUpdates()], [['second-v2'], []], 'every version deleted: nothing to offer');
+    // a list without a model that is here
+    const less = JSON.parse(JSON.stringify(next)); less.version = 7; less.models = less.models.filter(m => m.id !== 'second');
+    await M.checkUpdates({ fetch: async () => JSON.stringify(less) });
+    assert.ok(M.manifest().version === 7 && M.installed('second') && M.get('second').retired, 'still listed, so it works and can be deleted');
+  } finally { US.settings.set('understand.pending', null); T.undo(); }
+});
+
+test('a helper that is slow to go: the next model waits for it; one that won’t go is made to; and nothing starts once the panel is closing', async () => {
+  const T = tinyCatalogue(), log = []; let slow = 0;
+  const spawn = (exe, args) => {
+    const p = new EventEmitter(), srv = http.createServer((q, rs) => { rs.writeHead(200); rs.end('{}'); }); srv.listen(+args[args.indexOf('--port') + 1], '127.0.0.1');
+    let gone = false; const end = () => { if (!gone) { gone = true; srv.close(); log.push('gone'); p.emit('exit'); } };
+    p.pid = 0; p.stderr = new EventEmitter(); p.kill = sig => { log.push(sig || 'asked'); if (sig === 'SIGKILL') end(); else if (slow !== Infinity) setTimeout(end, slow); };
+    log.push('start'); return p;
+  };
+  const keepST = global.setTimeout;
+  try {
+    addSecond(T); slow = 300;
+    await M.start('tiny', { spawn }); M.stop();
+    await M.start('second', { spawn });
+    assert.deepStrictEqual(log, ['start', 'asked', 'gone', 'start'], 'never two at once, also after a Stop');
+    log.length = 0; slow = Infinity;
+    global.setTimeout = (fn, ms, ...a) => keepST(fn, ms === 5000 ? 100 : ms, ...a);
+    M.stop(); await M.start('tiny', { spawn });
+    assert.deepStrictEqual(log, ['asked', 'SIGKILL', 'gone', 'start']);
+    slow = 0;
+  } finally { global.setTimeout = keepST; T.undo(); }
+});
+
 test('Describe footage: with no Claude or Gemini key, Ultra Studio’s own model on this computer is found', () => {
   const T = tinyCatalogue(), keep = US.settings.get('footage.with'), keepC = US.ai.choices;
   try { US.settings.set('footage.with', 'cloud'); US.ai.choices = () => []; const L = US.footage.looker(); assert.deepStrictEqual([L.where, L.helper], ['local', 'tiny']); }
