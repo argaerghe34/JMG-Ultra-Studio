@@ -11,8 +11,9 @@ test('US.ai.helper asks only the helper on this computer, only what it is for, a
   try {
     assert.deepStrictEqual(await US.ai.helper(ok), { status: 200, json: { ok: 1 }, text: '{"ok":1}' });
     assert.deepStrictEqual((await US.ai.helper(Object.assign({}, ok, { path: '/v1/systemone', body: { a: 'odd' } }))), { status: 500, json: null, text: 'not json' });
+    assert.strictEqual((await US.ai.helper(Object.assign({}, ok, { record: null }))).status, 200, 'the list of what was sent is switched off: it still works, as every US.ai call does');
     const n = seen.length;
-    for (const bad of [{ url: 'https://example.com' }, { url: 'http://127.0.0.1.example.com:80' }, { url: 'http://localhost:80' }, { url: url + '/x' }, { path: '/v1/chat/completions' }, { record: null }])
+    for (const bad of [{ url: 'https://example.com' }, { url: 'http://127.0.0.1.example.com:80' }, { url: 'http://localhost:80' }, { url: url + '/x' }, { path: '/v1/chat/completions' }, { record: undefined }])
       await assert.rejects(() => US.ai.helper(Object.assign({}, ok, bad)), e => /refused/.test(e.detail), JSON.stringify(bad));
     assert.strictEqual(seen.length, n, 'nothing was sent');
     let stop = false; const p = US.ai.helper(Object.assign({}, ok, { body: 'slow', job: { check() { if (stop) throw new US.UserError('CANCELLED'); } } }));
