@@ -474,7 +474,6 @@
     const line = checkLine(job, feature, m, { system: ids.map(id => questions[id].instructions + (questions[id].criteria ? ' ' + JSON.stringify(questions[id].criteria) : ' (yes or no)')).join('\n'),
       user: `${stateText}[${what || 'no pictures or sound'} at a time, on this computer; the pictures and the sound themselves aren’t kept here]` });
     if (job && !job.check) job = null;   // it only stood for the piece of work
-    if (!line.h) throw bad('Quick checks only run with a line in “What was sent to AI”.', 'Settings › What was sent to AI: switch on “Keep a copy of everything sent to AI”, then try again.', 'the record is off, or couldn’t be written');
     return use(m.id, { job }, async url => {
       const t0 = Date.now(), got = [];
       for (const lot of lots) {
