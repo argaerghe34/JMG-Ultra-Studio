@@ -573,7 +573,7 @@
     const range = B.visionRange ? `${US.fmtDur(B.visionRange[0])}–${US.fmtDur(B.visionRange[1])}` : '';
     const NEED = 'Listening is built in. To see what’s in the shots, download a vision model – or choose Cloud – in Settings › Vision & listening models.';
     if (!B.todo.length && P.vision.kind === 'none') return Object.assign(base, { state: 'needs-model', text: `Listened to all ${US.plural(Q.items.length, 'clip')} · nothing here can look at footage yet`, note: NEED, offers: ['settings'] });
-    if (!B.todo.length) return Object.assign(base, { state: 'up-to-date', text: `All ${US.plural(Q.items.length, 'clip')} looked at and listened to` });
+    if (!B.todo.length) return Object.assign(base, { state: 'up-to-date', text: `All ${US.plural(Q.items.length, 'clip')} looked at and listened to`, note: US.find ? US.find.note(Q.items) : '' });
     if (Q.running) return Object.assign(base, { state: 'working', text: `Understanding the footage · ${base.done} of ${Q.items.length} clips`, note: Q.last ? `Now: ${Q.last}` : '' });
     if (P.route === 'cloud') return Object.assign(base, { state: 'cloud-waiting', text: `${US.plural(B.todo.length, 'clip')} waiting for the cloud`, note: `Sending footage costs money, so it isn’t done behind your back. ${P.vision.label} will look at ${US.plural(B.vision, 'clip')}${B.listenModel ? ' and listen to ' + B.listenModel : ''} when you press Run now, or in Overnight prep within the limit you set.`, offers: ['now', 'overnight'] });
     if (P.vision.needsModel && !B.listening && !B.listenModel) return Object.assign(base, { state: 'needs-model', text: `Listened to ${base.total - B.waitsForRender} of ${base.total} clips · nothing here can look at footage yet`, note: NEED + (B.waitsForRender ? ` ${US.plural(B.waitsForRender, 'clip')} couldn’t be listened to without a render: Overnight prep does those.` : ''), offers: ['settings'].concat(B.waitsForRender ? ['overnight'] : []) });
@@ -595,11 +595,13 @@
     Q.running = true;
     try {
       if (!Q.listed) { await listProject(); US.bus.emit('understand', status()); return true; }
-      if (P.route === 'cloud') return false;   // never behind the editor's back: Run now or Overnight prep
       if (Q.failed >= 3) return false;          // something is wrong (a model that won't start…): wait to be asked
+      // finding shots by meaning comes last, and always on this computer
+      const findSlice = async () => { const t1 = Date.now(), did = !!US.find && await US.find.slice(Q.items, () => Date.now() - t1 < 25000 && calm().ok); if (did) Q.failed = 0; return did; };
+      if (P.route === 'cloud') return await findSlice();   // the cloud never behind the editor's back: Run now or Overnight prep
       const B = backlog(P), heavy = B.visionSecs > HEAVY_SECS && !heavyInBackground();
       const next = B.todo.find(t => t.need.listening && !t.need.listeningWaits) || (!heavy && B.todo.find(t => t.need.vision)) || (!heavy && B.todo.find(t => t.need.listenModel));
-      if (!next) return false;
+      if (!next) return await findSlice();
       Q.last = next.item.name;
       if (next.need.retry) retried.add(next.item.path);
       US.bus.emit('understand', status());
@@ -650,6 +652,7 @@
           if (out.failed >= 3 && !out.done) break;   // a key, the model, the connection: the rest would fail the same way
         }
       }
+      if (US.find && US.find.on() && (out.done || !firstError)) out.find = await US.find.buildAll(items, job, { heavy });   // after everything else: the two models would keep pushing each other out
     } finally { Q.running = false; Q.failed = 0; US.bus.emit('understand', status()); }
     if (!out.done && !out.stopped && firstError) throw firstError;
     const bits = [`${US.plural(out.done, 'clip')} looked at and listened to`];
@@ -657,6 +660,8 @@
     if (out.already) bits.push(`${out.already} already done`);
     if (out.skipped) bits.push(`${out.skipped} only partly (couldn’t be read)`);
     if (out.failed) bits.push(`${out.failed} didn’t work`);
+    if (out.find && out.find.done) bits.push(`${US.plural(out.find.done, 'clip')} can now be found by what ${out.find.done === 1 ? 'it looks' : 'they look'} like`);
+    if (out.find && out.find.failed) bits.push(`finding shots by meaning didn’t work for ${out.find.failed}`);
     if (out.stopped === 'limit') bits.push(`stopped before the limit of ${US.ai.fmtUSD(limit)} – the rest waits`);
     if (out.paidUsd > 0.004) bits.push(`about ${US.ai.fmtUSD(out.paidUsd)} at Google’s paid rate (nothing within the free allowance)`); else if (out.usd > 0.004) bits.push(`about ${US.ai.fmtUSD(out.usd)}`);
     return Object.assign(out, { summary: bits.join(' · ') });
@@ -741,8 +746,21 @@
     async forClip(p) { return peek(p); },
     /** The same, at once (for drawing a list). */
     peek,
-    /** Find moments by what is seen or heard: [{path, name, start, end, text, kind, score}], best first. */
-    async search(query, { limit = 20, paths = null } = {}) { return searchRecords((paths || known()).map(peek).filter(Boolean), query, { limit }); },
+    /**
+     * Find moments by what is seen or heard: [{path, name, start, end, text, kind, score}], best first – the words of
+     * what is known about the footage, then (US.find, when its model is chosen) what looks or sounds like the question:
+     * kind 'looks' or 'sounds', meaning: true. With that model in use, the array's .meaning says how it went: 'empty', 'nothing'
+     * (nothing close), 'found', 'late' or 'failed'. onWords(rows) is called at once, before any model is asked; after
+     * waitMs the words alone are the answer (the model may have to start – the question is then ready next time).
+     */
+    async search(query, { limit = 20, paths = null, onWords = null, waitMs = 15000, job = null } = {}) {
+      const all = paths || known(), rows = searchRecords(all.map(peek).filter(Boolean), query, { limit });
+      if (onWords) onWords(rows);
+      if (!US.find || !US.find.on()) return rows;
+      let t = null; const late = new Promise(r => { t = setTimeout(() => r({ state: 'late', hits: [] }), waitMs); });
+      const found = await Promise.race([US.find.search(query, { paths: all, limit, job }).catch(e => { if (e && e.code === 'CANCELLED') throw e; US.log('info', 'Finding shots by meaning didn’t work', String(e && (e.detail || e.title || e.message) || e), 'understand'); return { state: 'failed', hits: [] }; }), late]).finally(() => clearTimeout(t));
+      const out = US.find.join(rows, found.hits, limit); out.meaning = found.state; return out;
+    },
     status,
     /** Where looking and listening happen for the open project: {where: 'cloud'|'local'|'off', label} (Ask's footage warning). */
     where() { const pl = plan(); return { where: pl.route === 'cloud' ? 'cloud' : pl.route === 'off' ? 'off' : 'local', label: pl.vision.label || (pl.listenModel && pl.listenModel.label) || pl.listening.label || '' }; },
@@ -796,7 +814,7 @@
           sounds: (r.sounds || []).map(s => `${s.type} ${fmtT(s.start)}–${fmtT(s.end)}`), quality: r.sound ? r.sound.label : '' }; });
     },
     /** Forget what's kept in memory (tests; after models change). */
-    reset() { mem.clear(); shared = null; sharedFor = ''; Q.items = []; Q.listed = false; Q.project = ''; Q.failed = 0; },
+    reset() { mem.clear(); if (US.find) US.find.reset(); shared = null; sharedFor = ''; Q.items = []; Q.listed = false; Q.project = ''; Q.failed = 0; },
     _pure: { visionTimes, listenChunks, visionRequest, tidyVision, mergeShots, listenRequest, tidyListen, builtinSounds, mergeSounds, summarise, rowsOf, digestOf, VSCHEMA, ASCHEMA, keyOf, sharedFile, travelKey, HEAVY_SECS }
   };
 

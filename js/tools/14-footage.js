@@ -70,6 +70,18 @@
     const words = String(query).toLowerCase().split(/\W+/).filter(w => w.length > 2);
     return lines.filter(l => words.some(w => l.text.toLowerCase().includes(w))).slice(0, limit).map(l => l.row);
   }
+  /**
+   * find(), then the clips whose own pictures or sound are like the words (US.find – also clips nobody has described):
+   * -> {rows, like: Map row -> its best moment {start, end, kind}, state: as US.find.search}
+   */
+  async function findSmart(rows, query, { limit = 40, job = null } = {}) {
+    const hits = find(rows, query, { limit }), like = new Map(), out = { rows: hits, like, state: 'off' };
+    if (!String(query || '').trim() || !US.find || !US.find.on()) return out;
+    let r; try { r = await US.find.search(query, { paths: rows.map(x => x.item.path).filter(Boolean), limit: limit * 3, job }); } catch (e) { if (e && e.code === 'CANCELLED') throw e; return Object.assign(out, { state: 'failed' }); }
+    out.state = r.state;
+    for (const h of r.hits) for (const x of rows) if (x.item.path === h.path && !like.has(x)) { like.set(x, h); if (!hits.includes(x)) out.rows = out.rows.concat(x); }
+    out.rows = out.rows.slice(0, limit); return out;
+  }
   /** One row for the AI or a list: name, kind of shot, what's in it. */
   const rowOf = (item, d) => [item.name, d.shot, d.description, d.setting, d.people, d.text ? `text: ${d.text}` : '', (d.tags || []).join(', ')].map(x => clip(x, 220)).join('\t');
   /** Roughly what describing `clips` clips will cost with a Claude model (stills in, a few lines out). */
@@ -368,5 +380,5 @@
     }
   });
 
-  US.footage = { VERSION, get MODELS() { return ollamaModels(); }, SHOTS, SCHEMA, visionModel, modelStatus, download, ready, timesFor, request, tidy, textOf, find, rowOf, costFor, looker, mustBeAllowed, ffmpeg, grab, lookOf, describable, listClips, describe, ask };
+  US.footage = { VERSION, get MODELS() { return ollamaModels(); }, SHOTS, SCHEMA, visionModel, modelStatus, download, ready, timesFor, request, tidy, textOf, find, findSmart, fmtT, rowOf, costFor, looker, mustBeAllowed, ffmpeg, grab, lookOf, describable, listClips, describe, ask };
 })();

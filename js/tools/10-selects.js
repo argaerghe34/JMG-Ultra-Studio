@@ -93,6 +93,13 @@
     return scored.sort((a, b) => b[0] - a[0]).map(x => x[1]);
   }
 
+  /** Selects a meaning search found (US.find: “looks like …”) that the words didn't: [{select, hit}], best first. */
+  function meaningSelects(selects, hits, already = []) {
+    const out = [], had = new Set(already);
+    for (const hit of hits) for (const x of selects) if (!had.has(x) && pathOfClip(x.clipId) === hit.path && Math.min(hit.end, x.end) - Math.max(hit.start, x.start) > 0) { had.add(x); out.push({ select: x, hit }); }
+    return out;
+  }
+
   /* ---------- what to analyse ---------- */
   async function itemsForBinName(name) {
     const bins = await US.host.call('listBins');
@@ -615,10 +622,10 @@
         return c;
       }
 
-      function row(s, isRej) {
+      function row(s, isRej, like = null) {
         const t = isRej ? null : tierOf(s);
         const color = isRej ? 'var(--surface-3)' : (s.flags.hero && outOpts.markBest ? HERO.color : TIER[t].color);
-        const pills = [];
+        const pills = like ? [ui.pill(like.kind === 'sounds' ? 'Sounds like it' : 'Looks like it', 'var(--accent-hi)')] : [];
         if (!isRej) {
           if (s.flags.hero) pills.push(ui.pill('★ Best', HERO.color));
           if (s.flags.reveal) pills.push(ui.pill('Reveal', '#b18cff'));
@@ -653,6 +660,20 @@
             h('div.list-sub', { title: (isRej ? s.why : s.reasons.join(' · ')) + where }, (isRej ? s.why : s.reasons.join(' · ')) + (k && k.bad.length ? ` · sound: ${k.bad.map(x => US.understand.SOUND_WORDS[x] || x).join(', ')}` : '') + where),
             k && k.text ? h('div.list-sub.sel-seen', { title: k.text }, US.keep(k.text)) : null),
           h('div.sel-right', !isRej && h('span.sel-score', String(s.score)), toggleBtn));
+      }
+
+      /** Under the word matches: the selects that look or sound like the search, added when the model has answered – never waited for. */
+      function addMeaning(card, pool, found, none, isRej) {
+        const q = query, box = h('div.sel-like', h('div.field-hint', 'Looking for shots like it…')), paths = Array.from(new Set(pool.map(x => pathOfClip(x.clipId)).filter(Boolean)));
+        card.appendChild(box);
+        US.find.search(q, { paths, limit: 200 }).then(r => {
+          if (box.isConnected === false || query !== q) return;   // another search since
+          US.clear(box);
+          const more = meaningSelects(pool, r.hits, found).slice(0, 60);
+          if (more.length) { if (none) none.remove(); US.append(box, [h('div.field-label', isRej ? 'Left out, but like it' : 'These look or sound like it'), h('div.list', more.map(x => row(x.select, isRej, x.hit)))]); }
+          else if (r.state === 'nothing') box.append(h('div.field-hint', 'Nothing close in the pictures or sound.'));
+          else if (r.state === 'empty') box.append(h('div.field-hint', 'These clips can’t be found by what they look like yet: that is worked out in quiet moments, or in Overnight prep.'));
+        }).catch(e => { US.clear(box); US.log('info', 'Finding shots by meaning didn’t work', String(e && (e.detail || e.title || e.message) || e), 'selects'); });
       }
 
       function render() {
@@ -692,10 +713,13 @@
         let rows;
         if (filter === 'rejected') rows = r.rejected.slice().sort((a, b) => a.clipName.localeCompare(b.clipName, undefined, { numeric: true }) || a.start - b.start);
         else { const f = (FILTERS.find(x => x[0] === filter) || FILTERS[0])[2]; rows = V().order(r.selects.filter(f), sortBy); }
+        const pool = rows;
         if (query) rows = searchSelects(rows, query);
         const list = h('div.list');
         rows.slice(0, limit).forEach(s => list.appendChild(row(s, filter === 'rejected')));
-        card.appendChild(rows.length ? list : ui.empty({ icon: 'info', title: 'Nothing here', text: query ? `Nothing seen or heard matches “${query}” here. Clips that haven’t been looked at yet can’t be found this way.` : filter === 'rejected' ? 'Every moment made the cut.' : 'Try looser settings or another filter.' }));
+        const none = rows.length ? null : ui.empty({ icon: 'info', title: 'Nothing here', text: query ? `Nothing seen or heard matches “${query}” here. Clips that haven’t been looked at yet can’t be found this way.` : filter === 'rejected' ? 'Every moment made the cut.' : 'Try looser settings or another filter.' });
+        card.appendChild(none || list);
+        if (query && US.find && US.find.on()) addMeaning(card, pool, rows, none, filter === 'rejected');
         if (rows.length > limit) card.appendChild(ui.button(`Show ${Math.min(200, rows.length - limit)} more`, { small: true, kind: 'ghost', onClick: () => { limit += 200; render(); } }));
         results.appendChild(card);
         const look = US.selectsLook ? US.selectsLook.card({ render: () => { rescore(); changed(); } }) : null;
@@ -761,7 +785,7 @@
     }
   });
 
-  US.selects = { known, sizeOf, searchSelects, applyType, state, rescore, effective, makeOutputs, bestFrame, runPlan, planForItems, planForSequence, copyFailed, removeMarkers, saveSettings, seqSpan,
+  US.selects = { known, sizeOf, searchSelects, meaningSelects, applyType, state, rescore, effective, makeOutputs, bestFrame, runPlan, planForItems, planForSequence, copyFailed, removeMarkers, saveSettings, seqSpan,
     /** Older callers (and tests): analyse items with the current settings. */
     analyse: (items, label, job) => runPlan(planForItems(items, label), job) };
 })();

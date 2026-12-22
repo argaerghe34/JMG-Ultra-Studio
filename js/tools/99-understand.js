@@ -137,8 +137,8 @@
     function modelsCard() {
       const Mo = M(), rt = Mo.runtime, now = Mo.jobs(), P = Mo.pickers(inv, now);
       const pick = (job, hint) => ui.select({ options: P[job].options, value: P[job].value, onChange: x => { Mo.setJob(job, x); draw(); } });
-      const using = m => [now.text && Mo.sameId(now.text) === Mo.sameId(m.id) && m.from !== 'Ultra Studio' ? 'reading and writing' : '', now.look === m.key || (m.from !== 'Ultra Studio' && /^own:/.test(now.look) && Mo.sameId(now.look.slice(4)) === Mo.sameId(m.id)) ? 'looking' : '', now.listen === m.id && m.from === 'Ultra Studio' ? 'listening' : ''].filter(Boolean);
-      const can = m => [m.can.text ? 'reads and writes' : '', m.can.look ? 'looks' : m.can.look === null ? 'looks, if it is a vision model' : '', m.can.listen ? 'listens' : ''].filter(Boolean).join(' · ');
+      const using = m => [now.text && Mo.sameId(now.text) === Mo.sameId(m.id) && m.from !== 'Ultra Studio' ? 'reading and writing' : '', now.look === m.key || (m.from !== 'Ultra Studio' && /^own:/.test(now.look) && Mo.sameId(now.look.slice(4)) === Mo.sameId(m.id)) ? 'looking' : '', now.listen === m.id && m.from === 'Ultra Studio' ? 'listening' : '', now.find === m.id && m.from === 'Ultra Studio' ? 'finding shots' : ''].filter(Boolean);
+      const can = m => [m.can.text ? 'reads and writes' : '', m.can.look ? 'looks' : m.can.look === null ? 'looks, if it is a vision model' : '', m.can.listen ? 'listens' : '', m.can.find ? 'finds shots' : ''].filter(Boolean).join(' · ');
       // every model that is here, once
       const here = inv.models.filter(m => m.here).map(m => {
         const u = using(m), cat = m.from === 'Ultra Studio' ? Mo.get(m.id) : null;
@@ -147,7 +147,7 @@
           h('div.list-main',
             h('div.list-title', US.keep(m.name), ui.pill('from ' + m.from, m.from === 'Ultra Studio' ? 'var(--accent)' : 'var(--text-2)'), u.length ? ui.pill('in use for ' + u.join(' and '), 'var(--ok)') : null),
             h('div.list-sub', `Can do: ${can(m)}${m.size ? ' · ' + m.size : ''}${cat ? ` · needs ${cat.memory}` : ''}${m.tag && m.tag !== m.name ? ` · ${m.tag}` : ''}`),
-            m.can.look === false ? h('div.list-sub', 'A text-only model: it can’t look at pictures.') : null,
+            m.can.look === false && !m.can.find ? h('div.list-sub', 'A text-only model: it can’t look at pictures.') : null,
             cat && cat.retired ? h('div.list-sub', `Still works, but there are better ones now${Mo.get(cat.retired.use) && !Mo.installed(cat.retired.use) ? `: ${Mo.get(cat.retired.use).name}, below` : ''}.`) : null),
           h('div.sel-right',
             m.removable === 'us' ? ui.button('Delete', { small: true, kind: 'ghost', title: `Frees ${m.size} on this computer`, onClick: async () => { if (await ui.confirm({ title: `Delete ${m.name} from this computer?`, text: `It frees ${m.size}. You can download it again later.`, ok: 'Delete', danger: true })) { Mo.remove(m.id); lookAgain(); } } })
@@ -155,7 +155,7 @@
                 : null));
       });
       // Ultra Studio's own, not downloaded yet
-      const best = m => (m.best === true ? 'recommended' : Array.isArray(m.best) && m.best.length ? `recommended for ${m.best.map(b => (b === 'listening' ? 'listening' : 'looking')).join(' and ')}` : '');
+      const best = m => (m.best === true ? 'recommended' : Array.isArray(m.best) && m.best.length ? `recommended for ${m.best.map(b => (b === 'listening' ? 'listening' : b === 'find' ? 'finding shots' : 'looking')).join(' and ')}` : '');
       const get = async m => {
         if (m.licenceNote && !(await ui.confirm({ title: `Download ${m.name}?`, text: `${m.licenceNote} (${m.licence})`, ok: 'That’s fine – download' }))) return;
         await US.jobs.run({ title: `Downloading ${m.name}`, tool: 'settings' }, job => Mo.download(m.id, job)); lookAgain();
@@ -166,7 +166,7 @@
           h('span.swatch', { style: { background: 'var(--surface-3)' }, title: 'Not downloaded' }),
           h('div.list-main',
             h('div.list-title', m.name, best(m) ? ui.pill(best(m)) : null),
-            h('div.list-sub', `${m.use.includes('listening') ? 'Looks and listens' : 'Looks'} · ${size} · needs ${m.memory} · ${m.licence}`),
+            h('div.list-sub', `${m.use.includes('find') ? 'Finds shots' : m.use.includes('listening') ? 'Looks and listens' : 'Looks'} · ${size} · needs ${m.memory} · ${m.licence}`),
             h('div.list-sub', m.what),
             m.licenceNote ? h('div.list-sub', m.licenceNote) : null,
             h('div.list-sub', h('a', { href: '#', onclick: e => { e.preventDefault(); US.app.openUrl ? US.app.openUrl(m.source) : US.host.openUrl(m.source); } }, 'Where it comes from'))),
@@ -176,13 +176,14 @@
       const p = Mo.pendingUpdates(), chk = US.settings.get('understand.updateCheck', null);
       return h('div.und-block', h('div.und-head', 'Models on this computer'),
         h('div.und-explain',
-          h('p', h('b', 'What this is. '), 'A model on this computer is an AI that runs here, so nothing it reads, sees or hears leaves. Ultra Studio has three jobs for one, and each job has its own picker below – that is why you may have more than one model: a model that is good at story work can’t necessarily look at pictures, and listening is different again. Small ones are quick and plain; larger ones are better and slower.'),
+          h('p', h('b', 'What this is. '), 'A model on this computer is an AI that runs here, so nothing it reads, sees or hears leaves. Ultra Studio has four jobs for one, and each job has its own picker below – that is why you may have more than one model: a model that is good at story work can’t necessarily look at pictures, and listening is different again. Small ones are quick and plain; larger ones are better and slower.'),
           h('p', h('b', 'Two ways to get one. '), h('i', 'Downloaded by Ultra Studio'), ' – press Download below and that’s all; there is nothing else to install (they run in a small helper Ultra Studio starts hidden and stops when idle). ', h('i', 'Your own, from Ollama or LM Studio'), ' – free apps that run models; anything you have in them is listed here as well. Story work (reading and writing) needs one of those, because Ultra Studio’s own models are for looking and listening.'),
           h('p', h('b', 'If two could do the same job. '), 'Only the one chosen in that job’s picker is used. Nothing runs twice, and a model that isn’t chosen for anything just sits on the disk until you delete it. Each model is listed once, with where it came from.')),
         h('div.und-jobs',
           h('div.und-job', h('div.und-job-name', 'Reading and writing', h('div.field-hint', 'Story’s themes and narratives, Ask, Producer – when you choose “On this computer” in AI (optional), or for a project set to “nothing leaves this computer”.')), h('div.und-job-pick', { dataset: { job: 'text' } }, pick('text'))),
           h('div.und-job', h('div.und-job-name', 'Looking at footage', h('div.field-hint', 'What’s in each shot, for Selects, Ask and Story – and the older “Describe the footage”.')), h('div.und-job-pick', { dataset: { job: 'look' } }, pick('look'))),
-          h('div.und-job', h('div.und-job-name', 'Listening', h('div.field-hint', 'Built in: music, applause, silence, wind, noise, a raised voice. A listening model adds laughter and tone of voice, and dictation in Ask.')), h('div.und-job-pick', { dataset: { job: 'listen' } }, pick('listen')))),
+          h('div.und-job', h('div.und-job-name', 'Listening', h('div.field-hint', 'Built in: music, applause, silence, wind, noise, a raised voice. A listening model adds laughter and tone of voice, and dictation in Ask.')), h('div.und-job-pick', { dataset: { job: 'listen' } }, pick('listen'))),
+          h('div.und-job', h('div.und-job-name', 'Finding shots', h('div.field-hint', 'Lets Ask and Selects find a shot by what it looks or sounds like – “a red bus” – even when nobody has described it.')), h('div.und-job-pick', { dataset: { job: 'find' } }, pick('find')))),
         h('div.row', h('span.field-hint.grow', appLine), ui.button('Look again', { small: true, kind: 'ghost', onClick: lookAgain })),
         h('div.field-label', 'On this computer now'),
         here.length ? h('div.list.und-here', here) : h('div.field-hint', 'No models yet. Listening works without one; download one below to look at footage.'),
@@ -248,10 +249,10 @@
   });
   US.actions.register({
     id: 'understand.search', tool: 'settings', title: 'Find moments by what’s seen or heard', changes: false,
-    describe: 'Searches the footage understanding (shot descriptions, reactions, gestures, sounds) and lists the matching moments with clip and time.',
+    describe: 'Searches the footage understanding (shot descriptions, reactions, gestures, sounds) and – when the model for finding shots is here – the pictures and sound themselves, and lists the matching moments with clip and time. “Looks like” marks a moment found by its picture, not by a description: a likeness, not a certainty.',
     params: { query: { type: 'string', default: '', desc: 'What to look for, in plain words: “people laughing”, “the market at dusk”' } },
     examples: ['find shots where people are laughing', 'where is the applause'],
     match: () => null,
-    run: async p => { const r = await U().search(p.query, { limit: 30 }); return { summary: r.length ? `${US.plural(r.length, 'moment')} found:\n` + r.map(x => `${x.name} ${US.fmtDur(x.start)}–${US.fmtDur(x.end)}\t${x.text}`).join('\n') : 'Nothing seen or heard matches that (clips not yet looked at can’t be found this way).', results: r }; }
+    run: async (p, job) => { const r = await U().search(p.query, { limit: 30, job, onWords: w => { if (US.find && US.find.on() && job && job.set) job.set({ who: 'computer', msg: `${US.plural(w.length, 'moment')} found by words – now looking for shots like it` }); } }); return { summary: r.length ? `${US.plural(r.length, 'moment')} found:\n` + r.map(x => `${x.name} ${US.fmtDur(x.start)}–${US.fmtDur(x.end)}\t${x.text}`).join('\n') : 'Nothing seen or heard matches that (clips not yet looked at can’t be found this way).' + (r.meaning === 'nothing' ? ' Nothing close in the pictures or sound either.' : r.meaning === 'late' ? ' The model that finds shots was still starting: ask again in a moment.' : ''), results: r }; }
   });
 })();
