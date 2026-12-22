@@ -23,11 +23,12 @@
      Sizes and checksums as published on the date below. models-2.json in the repository is this same list (“Check for
      updates” reads it). models.json is the list for copies before this one: it stays as it is, because they would show
      and start these models wrongly.
-       use        what it can do: 'vision', 'listening' (a word this version doesn't know: the entry isn't shown)
+       use        what it can do: 'vision', 'listening', 'find' (finding shots by meaning, js/core/find.js) (a word this version doesn't know: the entry isn't shown)
        needs      the oldest helper it runs in (a llama.cpp build number)
        ask        sent with each request: { temperature }
        oneLine    ask it for its answer on one line (Gemma: twice as quick)
-       serve      how the helper is started for it: { ctx, ubatch, repeatPenalty, topK, minP, imageMaxTokens }
+       serve      how the helper is started for it: { ctx, ubatch, repeatPenalty, topK, minP, imageMaxTokens,
+                  embeddings (it turns pictures, sound and words into numbers to compare, and writes nothing) }
        langs      the speech it understands; none = its makers don't say
        licenceNote  who may use it, when that isn't everyone: shown on its row and asked before Download
        extraFiles come with the model but it works without them (a speed-up)
@@ -76,6 +77,13 @@
         files: [
           { role: 'model', name: 'gemma-4-E4B-it-Q4_0.gguf', url: HF('ggml-org/gemma-4-E4B-it-GGUF', 'gemma-4-E4B-it-Q4_0.gguf'), bytes: 4590807392, sha256: 'a555b900214b477d8880e7832e0b8925e139b0159640036b09fe472b6f2097f2' },
           { role: 'mmproj', name: 'mmproj-gemma-4-E4B-it-Q8_0.gguf', url: HF('ggml-org/gemma-4-E4B-it-GGUF', 'mmproj-gemma-4-E4B-it-Q8_0.gguf'), bytes: 559874848, sha256: '9257f21a0f5358204b4a612cff83fad2e56412f4f607f0049331ce60c0cf9d34' }
+        ] },
+      { id: 'embeddinggemma-2', name: 'EmbeddingGemma 2', use: ['find'], version: '1', licence: 'Apache-2.0', source: 'https://huggingface.co/ggml-org/embeddinggemma-2-GGUF', memory: 'about 1.5 GB', needs: 12359, best: ['find'],
+        serve: { ctx: 4096, ubatch: 4096, embeddings: true },
+        what: 'Finds shots by what they look and sound like, even when nobody has described them: type “a red bus” or “people clapping”, in English, Hebrew and many other languages. It only finds – it doesn’t describe.',
+        files: [
+          { role: 'model', name: 'embeddinggemma-2-Q8_0.gguf', url: HFat('ggml-org/embeddinggemma-2-GGUF', '6ea3e3a309d12a4779cfda98b8c19800d2d5da71', 'embeddinggemma-2-Q8_0.gguf'), bytes: 309855456, sha256: '2188ac1deca4b77dffefd603c2776a9d76d9d74ec01841392982ebb840b09135' },
+          { role: 'mmproj', name: 'mmproj-embeddinggemma-2-Q8_0.gguf', url: HFat('ggml-org/embeddinggemma-2-GGUF', '6ea3e3a309d12a4779cfda98b8c19800d2d5da71', 'mmproj-embeddinggemma-2-Q8_0.gguf'), bytes: 554821056, sha256: '0531309472a6bc6f4b146c3736eee7795ec9db1903c25490d3c937490cef6dd8' }
         ] }
     ],
     known: [
@@ -109,7 +117,7 @@
     const got = US.settings.get('understand.catalogue', null);
     return got && validManifest(got) && got.version > BUILTIN.version ? got : BUILTIN;
   }
-  const USES = ['vision', 'listening'];   // what this version of the app can do with a model
+  const USES = ['vision', 'listening', 'find'];   // what this version of the app can do with a model
   const list = () => manifest().models.filter(m => m.use.some(u => USES.includes(u)));
   /** The one to suggest for a job. */
   const bestFor = (m, use) => m.best === true || (Array.isArray(m.best) && m.best.includes(use));   // true: for everything it does
@@ -148,6 +156,7 @@
     let names = []; try { names = fs.readdirSync(dir()); } catch (e) { /* none */ }
     for (const n of names) if (n.startsWith(id + '-v') && !n.slice(id.length + 2).includes('-')) rmrf(path.join(dir(), n));
     for (const k of ['understand.visionModel', 'understand.listenModel']) if (US.settings.get(k, '') === id) US.settings.set(k, k === 'understand.listenModel' ? 'builtin' : '');
+    if (US.settings.get('understand.findModel', '') === id) US.settings.set('understand.findModel', '');
     US.bus.emit('models', { id, removed: true });
     return true;
   }
@@ -357,6 +366,7 @@
       // should the panel ever be cut off so hard that it can't stop the helper: after ten idle minutes it lets its memory go by itself
       '--sleep-idle-seconds', '600');
     for (const [k, flag] of [['ubatch', '--ubatch-size'], ['ubatch', '--batch-size'], ['repeatPenalty', '--repeat-penalty'], ['topK', '--top-k'], ['minP', '--min-p'], ['imageMaxTokens', '--image-max-tokens']]) if (s[k] != null) a.push(flag, String(s[k]));
+    if (s.embeddings) a.push('--embeddings');
     return a;
   }
   /**
@@ -436,6 +446,7 @@
     // an older version of the same model is no longer needed (once nothing is running from it)
     if (oldVersions().some(o => o.id === id)) await whenIdle(job, sweep);
     if (m.use.includes('vision') && !US.settings.get('understand.visionModel', '')) US.settings.set('understand.visionModel', id);
+    if (m.use.includes('find') && !US.settings.get('understand.findModel', '')) US.settings.set('understand.findModel', id);
     US.bus.emit('models', { id, installed: true });
     return { summary: `${m.name} is on this computer (${fmtSize(totalBytes(m))})` };
   }
@@ -536,7 +547,7 @@
     const out = [];
     for (const m of list().filter(x => installed(x.id))) {
       out.push({ key: 'us:' + m.id, id: m.id, name: m.name, from: 'Ultra Studio', here: true, size: fmtSize(totalBytes(m)), removable: 'us',
-        can: { text: false, look: m.use.includes('vision'), listen: m.use.includes('listening') }, why: { text: 'it is set up for looking and listening, not for story work' } });
+        can: { text: false, look: m.use.includes('vision'), listen: m.use.includes('listening'), find: m.use.includes('find') }, why: { text: 'it is set up for looking and listening, not for story work' } });
     }
     const seen = new Set();
     const add = (name, here) => {
@@ -559,12 +570,14 @@
     if (status.kind === 'ollama' && US.ai.localCaps) for (const n of names.slice(0, 40)) caps[n] = await US.ai.localCaps(n);
     return inventoryFrom({ status, names, caps, chosen: jobs() });
   }
-  /** The model chosen for each job, as kept: {text (the editor's own model's name or ''), look ('us:id' | 'own:name' | ''), listen ('builtin' | id)} */
+  /** The model that finds shots by meaning: chosen, on this computer, and able to run. '' = words only. */
+  function finder() { const f = String(US.settings.get('understand.findModel', '') || ''), m = get(f); return m && m.use.includes('find') && installed(m) && runtime.installed() ? f : ''; }
+  /** The model chosen for each job, as kept: {text (the editor's own model's name or ''), look ('us:id' | 'own:name' | ''), listen ('builtin' | id), find (id | '' for words only)} */
   function jobs() {
     const v = String(US.settings.get('understand.visionModel', '') || ''), own = String(US.settings.get('footage.localModel', '') || '').trim();
     const mine = get(v) && installed(v) ? 'us:' + v : '';
     const l = String(US.settings.get('understand.listenModel', 'builtin') || 'builtin');
-    return { text: String(US.settings.get('ai.localModel', '') || '').trim(), look: mine || ((v === 'own' || !v || !mine) && own ? 'own:' + own : ''), lookOwn: own, listen: get(l) && installed(l) ? l : 'builtin' };
+    return { text: String(US.settings.get('ai.localModel', '') || '').trim(), look: mine || ((v === 'own' || !v || !mine) && own ? 'own:' + own : ''), lookOwn: own, listen: get(l) && installed(l) ? l : 'builtin', find: finder() };
   }
   /** Choose the model for a job (a picker's value). One setting per job – what every tool then uses. */
   function setJob(job, value) {
@@ -575,26 +588,28 @@
       else if (/^own:/.test(value)) { US.settings.set('footage.localModel', value.slice(4)); US.settings.set('understand.visionModel', 'own'); }
       else { US.settings.set('understand.visionModel', ''); US.settings.set('footage.localModel', ''); }
     } else if (job === 'listen') US.settings.set('understand.listenModel', value || 'builtin');
+    else if (job === 'find') US.settings.set('understand.findModel', value);
     US.bus.emit('models', { job });
   }
   /**
    * The three pickers: for each job every model that could be listed, once, named with where it comes from; one that
-   * can't do the job is greyed with the reason. -> {text|look|listen: {value, options: [{value, label, disabled}]}}
+   * can't do the job is greyed with the reason. -> {text|look|listen|find: {value, options: [{value, label, disabled}]}}
    */
   function pickers(inv, now = jobs()) {
     const label = m => `${m.name} – from ${m.from}${m.here ? '' : ' (not found just now)'}`;
     const us = inv.models.filter(m => m.from === 'Ultra Studio'), own = inv.models.filter(m => m.from !== 'Ultra Studio');
     const text = [{ value: '', label: own.length ? 'None chosen' : 'None – this job needs a model from Ollama or LM Studio' }]
       .concat(own.map(m => ({ value: m.tag, label: label(m) })))
-      .concat(us.map(m => ({ value: m.key, label: `${m.name} – from Ultra Studio (looks and listens only)`, disabled: true })));
+      .concat(us.map(m => ({ value: m.key, label: `${m.name} – from Ultra Studio (${m.can.find ? 'finds shots' : 'looks and listens'} only)`, disabled: true })));
     const look = [{ value: '', label: inv.models.some(m => m.can.look !== false) ? 'None chosen' : 'None yet – download one below' }]
       .concat(us.filter(m => m.can.look).map(m => ({ value: m.key, label: label(m) })))
       .concat(own.map(m => (m.can.look === false ? { value: m.key, label: `${m.name} – from ${m.from} (text only – can’t look)`, disabled: true } : { value: m.key, label: label(m) + (m.can.look === null ? ' – must be a model that takes pictures' : '') })));
     const listen = [{ value: 'builtin', label: 'Built-in listening – part of Ultra Studio, no model' }]
       .concat(us.filter(m => m.can.listen).map(m => ({ value: m.id, label: `Built-in + ${m.name} – from Ultra Studio (experimental)` })));
+    const find = [{ value: '', label: 'Words only – no model' }].concat(us.filter(m => m.can.find).map(m => ({ value: m.id, label: `Words, then ${m.name} – from Ultra Studio` })));
     // what is chosen now, as the list spells it (the setting may say “Qwen3.5:4b” where Ollama says “qwen3.5:4b”)
     const pickOf = (opts, v, d) => { const o = v ? opts.find(o => !o.disabled && sameId(o.value) === sameId(v)) : null; return o ? o.value : d; };
-    return { text: { value: pickOf(text, now.text, ''), options: text }, look: { value: pickOf(look, now.look, ''), options: look }, listen: { value: pickOf(listen, now.listen, 'builtin'), options: listen } };
+    return { text: { value: pickOf(text, now.text, ''), options: text }, look: { value: pickOf(look, now.look, ''), options: look }, listen: { value: pickOf(listen, now.listen, 'builtin'), options: listen }, find: { value: pickOf(find, now.find, ''), options: find } };
   }
 
   US.models = { sameId, inventory, inventoryFrom, jobs, setJob, pickers, BUILTIN, MANIFEST_URL, manifest, validManifest, list, get, totalBytes, fmtSize, dir, modelDir, fileOf, installed, remove, oldVersions, fetchFile, sha256File, download, runtime, recommended, known, tooOld, startArgs, start, use, ask, stop, helper, touch, checkUpdates, pendingUpdates, applyUpdates, updatesIn, autoUpdate, platformKey };
