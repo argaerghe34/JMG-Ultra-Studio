@@ -40,8 +40,8 @@
     properties: { description: { type: 'string' }, shot: { type: 'string', enum: SHOTS }, setting: { type: 'string' }, people: { type: 'string' }, action: { type: 'string' }, text: { type: 'string' }, tags: { type: 'array', items: { type: 'string' } } }
   };
   const SYSTEM = 'You describe footage for a documentary and charity-film editor, from a few small stills of ONE clip (in time order). Say only what the stills show – never guess names, places or events that aren’t visible. ' +
-    '"description": one or two plain sentences an editor could search for (what and who is in the shot, where, what happens across the stills). "shot": the kind of shot. "setting": where it is, in a few words (“a bakery kitchen”, “a beach at dusk”) or "". ' +
-    '"people": who is seen, in a few words (“two women in aprons”, “a child”, “no one”). "action": what happens, or "". "text": any writing clearly readable in the picture (signs, captions, a slate), else "". ' +
+    '"description": one or two plain sentences an editor could search for (what and who is in the shot, where, what happens across the stills). "shot": the kind of shot. "setting": where it is, in a few words, or "". ' +
+    '"people": who is seen, in a few words of your own, or “no one”. "action": what happens, or "". "text": any writing clearly readable in the picture (signs, captions, a slate), else "". ' +
     '"tags": 4–10 short lower-case search words (things, places, colours, weather, mood, time of day). British English.';
   /** The request for one clip: what it is in words, then its stills. */
   function request(item, stills) {

@@ -43,9 +43,10 @@
       "source": "https://huggingface.co/LiquidAI/LFM3-VL-2B-GGUF",
       "memory": "about 2.5 GB",
       "needs": 11960,
-      "stillsPerAsk": 4,
+      "stillsPerAsk": 1,
+      "framesPerCheck": 3,
       "assume": [
-        0.5,
+        0.7,
         6
       ],
       "best": [

@@ -105,7 +105,7 @@
     if (!M || !M.jobs) return { kind: 'none', id: '', label: '', why: 'no-models' };
     const look = M.jobs().look || '', own = /^own:/.test(look) ? look.slice(4) : '';
     const pick = /^us:/.test(look) && M.runtime.installed() ? M.get(look.slice(3)) : null;
-    if (pick && M.installed(pick.id)) return { kind: 'helper', id: pick.id + '@' + pick.version, label: pick.name, model: pick, perAsk: Math.max(1, Math.min(3, pick.stillsPerAsk || 1)) };
+    if (pick && M.installed(pick.id)) return { kind: 'helper', id: pick.id + '@' + pick.version, label: pick.name, model: pick, perAsk: Math.max(1, Math.min(3, pick.framesPerCheck || pick.stillsPerAsk || 1)) };
     if (own) return { kind: 'own', id: 'own:' + own, label: `${own} (your own model)`, own, perAsk: 2 };
     return { kind: 'none', id: '', label: '', why: 'model' };
   }

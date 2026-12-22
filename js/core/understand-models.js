@@ -27,6 +27,8 @@
        needs      the oldest helper it runs in (a llama.cpp build number)
        ask        sent with each request: { temperature }
        oneLine    ask it for its answer on one line (Gemma: twice as quick)
+       stillsPerAsk  stills in one request (LFM3-VL: one – with several it is no quicker and its wording gets poor, 22 Dec 2026)
+       framesPerCheck  frames of a select it judges at once, when that isn't the same
        serve      how the helper is started for it: { ctx, ubatch, repeatPenalty, topK, minP, imageMaxTokens }
        langs      the speech it understands; none = its makers don't say
        licenceNote  who may use it, when that isn't everyone: shown on its row and asked before Download
@@ -45,7 +47,7 @@
       }
     },
     models: [
-      { id: 'lfm3-vl-2b', name: 'LFM3-VL 2B', use: ['vision'], version: '1', licence: 'LFM Open License v1.0', source: 'https://huggingface.co/LiquidAI/LFM3-VL-2B-GGUF', memory: 'about 2.5 GB', needs: 11960, stillsPerAsk: 4, assume: [0.5, 6], best: ['vision'],
+      { id: 'lfm3-vl-2b', name: 'LFM3-VL 2B', use: ['vision'], version: '1', licence: 'LFM Open License v1.0', source: 'https://huggingface.co/LiquidAI/LFM3-VL-2B-GGUF', memory: 'about 2.5 GB', needs: 11960, stillsPerAsk: 1, framesPerCheck: 3, assume: [0.7, 6], best: ['vision'],
         licenceNote: 'Free to use, paid work included, for a person or an organisation with less than US$10 million of revenue a year. A larger one needs its own licence from Liquid AI.',
         ask: { temperature: 0.1 }, serve: { topK: 50, repeatPenalty: 1.1 },
         what: 'Quick and accurate: tells soft, dark and blown-out shots from good ones, and says what is in a picture. Looks only – it doesn’t listen.',
