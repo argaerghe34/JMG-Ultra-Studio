@@ -272,6 +272,18 @@
     helper.timer = setTimeout(() => { if (helper.holds.size) return touch(); if (Date.now() - helper.last >= IDLE_STOP - 500) stop(); }, IDLE_STOP);
     if (helper.timer && helper.timer.unref) helper.timer.unref();
   }
+  /**
+   * A panel that is cut off can't say goodbye (Resolve closes it that fast when it quits; so does a crash), and the
+   * helper would stay, with its memory. So a tiny system command watches both, and stops the helper within a few
+   * seconds of the panel going; it ends by itself when the helper does. Nothing is lost when it can't be started.
+   */
+  function watch(pid, panel = process.pid) {
+    if (!(pid > 0)) return null;
+    const [cmd, args] = process.platform === 'win32'
+      ? ['powershell.exe', ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-Command', `$h=Get-Process -Id ${pid}; $p=Get-Process -Id ${panel}; while (-not $p.HasExited -and -not $h.HasExited) { Start-Sleep -Seconds 2 }; if (-not $h.HasExited) { $h.Kill() }`]]
+      : ['/bin/sh', ['-c', `while kill -0 ${panel} && kill -0 ${pid}; do sleep 2; done; kill ${pid} && sleep 5 && kill -9 ${pid}`]];
+    try { const w = require('child_process').spawn(cmd, args, { detached: true, windowsHide: true, stdio: 'ignore' }); w.on('error', () => {}); w.unref(); return w; } catch (e) { return null; }
+  }
   const pause = ms => new Promise(r => setTimeout(r, ms));
   /** Until every one that was told to stop has really gone, so its memory and its files are free (killProc sees to it within five seconds). */
   async function allGone() { for (let i = 0; procs.size && i < 140; i++) await pause(50); }
@@ -333,6 +345,7 @@
       let err = '', gone = false;
       const exe = exePath(), p = spawn(exe, args, { cwd: path.dirname(exe), windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'] });
       helper.proc = p; procs.add(p);
+      watch(p.pid);
       if (p.stderr) p.stderr.on('data', b => { err = (err + b).slice(-3000); });
       p.on('error', e => { gone = true; if (!p.pid) procs.delete(p); err += String(e && e.message || e); });
       p.on('exit', () => { gone = true; procs.delete(p); if (helper.proc === p) { helper.proc = null; helper.url = ''; helper.model = ''; helper.holds.clear(); } });
@@ -533,5 +546,5 @@
     return { text: { value: pickOf(text, now.text, ''), options: text }, look: { value: pickOf(look, now.look, ''), options: look }, listen: { value: pickOf(listen, now.listen, 'builtin'), options: listen } };
   }
 
-  US.models = { sameId, inventory, inventoryFrom, jobs, setJob, pickers, BUILTIN, MANIFEST_URL, manifest, validManifest, list, get, totalBytes, fmtSize, dir, modelDir, fileOf, installed, remove, oldVersions, fetchFile, sha256File, download, runtime, start, use, stop, helper, touch, checkUpdates, pendingUpdates, applyUpdates, updatesIn, autoUpdate, platformKey };
+  US.models = { sameId, inventory, inventoryFrom, jobs, setJob, pickers, BUILTIN, MANIFEST_URL, manifest, validManifest, list, get, totalBytes, fmtSize, dir, modelDir, fileOf, installed, remove, oldVersions, fetchFile, sha256File, download, runtime, start, use, stop, helper, touch, watch, checkUpdates, pendingUpdates, applyUpdates, updatesIn, autoUpdate, platformKey };
 })();
