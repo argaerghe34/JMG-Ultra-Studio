@@ -116,13 +116,15 @@ function engine(R) {
   const pending = new Set();  // job ids added but not started
   const jobMarks = new Map(); // job id → {tlId, marks}: the timeline's own In/Out before the job (put back when it's over)
   const toWav = new Map();    // job id → the WAV it was asked for (Resolve renders PCM in a .mov; converted when done)
-  /* When a render ends, Resolve needs a moment to come back from rendering: its window changes over some 0.3 s later. Anything
-     done to the timeline or the Render Queue in that moment can make Resolve 21.2 close (seen twice on 23 Dec 2026, both
-     0.2 s after “Finished recording”, just as the In/Out were put back). So a job counts as over only a second after it
-     ended, and its tidying up also waits while another render is going. */
+  /* When a render ends, leave Resolve alone for a moment. Its own window goes on refreshing that job, and if the job has
+     been taken off the Render Queue by then, Resolve closes: its crash record says SmRecordManager::GetRecord,
+     “m_DbRecords.find(p_UniqueId) != m_DbRecords.end()” (21.2, twice on 23 Dec 2026, 0.2 s after a render, on the first
+     export after Resolve was opened). So: a job counts as over a second after it ended; nothing is tidied up while another
+     render is going; and a job leaves the queue, with its scratch timeline, only ten seconds after it was over. */
   const settleMs = () => (R.api && typeof R.api._settleMs === 'number' ? R.api._settleMs : 1000);   // (the tests' stand-in needs no moment)
   const endedAt = new Map();  // job id → when it was first seen ended
   const owed = new Map();     // job id → how it ended: tidied up once nothing renders any more
+  const old = new Map();      // job id → {at, job, tid, project}: to be taken off the queue, and its scratch timeline deleted, a little later
   const pr = () => R.project();
   const call = (o, fn, ...args) => { try { return o && typeof o[fn] === 'function' ? o[fn](...args) : undefined; } catch (e) { return undefined; } };
   /**
@@ -325,11 +327,23 @@ function engine(R) {
   function finish(id, state) {
     const jm = jobMarks.get(id);
     if (jm) { jobMarks.delete(id); const t = R.timelineById(jm.tlId); if (t) restoreMarks(t, jm.marks); }
-    const tid = scratch.get(id);
-    if (tid) { scratch.delete(id); dropScratch(R.timelineById(tid)); }
-    pending.delete(id);
-    if (state === 'complete' && !keep.has(id)) call(pr(), 'DeleteRenderJob', id);
-    keep.delete(id);
+    const tid = scratch.get(id), job = (state === 'complete' && !keep.has(id)) || state === 'drop';
+    scratch.delete(id); pending.delete(id); keep.delete(id);
+    if (tid || job) { old.set(id, { at: Date.now(), job, tid, project: projectId() }); sweep(); }
+  }
+  const projectId = () => String(call(pr(), 'GetUniqueId') || '');
+  let sweeper = null;
+  /** Take what has been over for long enough off the queue – never while Resolve renders. The rest later, by itself. */
+  function sweep() {
+    const wait = settleMs() * 10;
+    if (old.size && !call(pr(), 'IsRenderingInProgress')) for (const [id, x] of Array.from(old)) {
+      if (Date.now() - x.at < wait) continue;
+      old.delete(id);
+      if (x.project !== projectId()) continue;   // another project is open now: its own queue is none of our business
+      if (x.job) call(pr(), 'DeleteRenderJob', id);
+      if (x.tid) dropScratch(R.timelineById(x.tid));
+    }
+    if (old.size && !sweeper) { sweeper = setTimeout(() => { sweeper = null; try { sweep(); } catch (e) { /* the next one tries again */ } }, wait + 200); if (sweeper.unref) sweeper.unref(); }
   }
   /** → [{id, status: waiting|rendering|complete|failed|cancelled|missing, progress 0..1, error, file}] */
   function status(ids) {
@@ -376,8 +390,8 @@ function engine(R) {
     for (;;) {
       const [st] = status([id]);
       if (st.status === 'complete') return st;
-      if (/failed|cancelled|missing/.test(st.status)) { call(pr(), 'DeleteRenderJob', id); throw R.err('RENDER_FAILED', `Render ${st.status}: ${st.error}`); }
-      if (Date.now() - t0 > timeoutMs) { call(pr(), 'StopRendering'); call(pr(), 'DeleteRenderJob', id); finish(id, 'failed'); throw R.err('RENDER_FAILED', 'Render took longer than ' + Math.round(timeoutMs / 60000) + ' minutes', 'Resolve took too long to render the sound.', 'Try a shorter timeline or clip, or check Resolve isn’t waiting for you.'); }
+      if (/failed|cancelled|missing/.test(st.status)) { finish(id, 'drop'); throw R.err('RENDER_FAILED', `Render ${st.status}: ${st.error}`); }
+      if (Date.now() - t0 > timeoutMs) { call(pr(), 'StopRendering'); finish(id, 'drop'); throw R.err('RENDER_FAILED', 'Render took longer than ' + Math.round(timeoutMs / 60000) + ' minutes', 'Resolve took too long to render the sound.', 'Try a shorter timeline or clip, or check Resolve isn’t waiting for you.'); }
       await wait(250);
     }
   }
@@ -387,8 +401,8 @@ function engine(R) {
     let n = 0;
     for (const id of (ids || []).map(String)) {
       const st = norm(call(P, 'GetRenderJobStatus', id) || {});
-      if (st !== 'complete') { if (call(P, 'DeleteRenderJob', id)) n++; }
-      finish(id, st === 'complete' ? 'complete' : 'cancelled');
+      if (st !== 'complete' && st !== 'missing') n++;
+      finish(id, st === 'complete' ? 'complete' : 'drop');
     }
     return n;
   }

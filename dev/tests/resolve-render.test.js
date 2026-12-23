@@ -306,5 +306,6 @@ test('a render that has just ended is left alone for a moment, and while another
   assert.strictEqual(await look(), 'rendering', 'ended, but not said yet'); assert.deepStrictEqual(touched, []);
   let busy = true; P.IsRenderingInProgress = () => busy; await new Promise(r => setTimeout(r, 90));
   assert.strictEqual(await look(), 'complete'); assert.deepStrictEqual(touched, [], 'another render is going: tidied up later');
-  busy = false; await look(); assert.ok(touched.includes('DeleteRenderJob'), touched.join());
+  busy = false; await look(); assert.ok(!touched.includes('DeleteRenderJob'), 'Resolve may still be refreshing it: it stays in the queue a while');
+  await new Promise(r => setTimeout(r, 900)); assert.strictEqual(touched.filter(x => x === 'DeleteRenderJob').length, 1, 'then it goes, by itself');
 });
