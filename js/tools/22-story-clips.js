@@ -25,7 +25,7 @@
   ].join('\n');
   function listing(lines) { return lines.map(l => `${l.id}\t${l.speaker || 'Speaker'}\t${Math.round(l.start)}s+${(l.end - l.start).toFixed(1)}\t${String(l.text).replace(/\s+/g, ' ').trim()}`).join('\n'); }
   function request(lines, { count = 8, min = 20, max = 60, brief = '' } = {}) {
-    return { system: [{ text: SYSTEM, cache: true }], user: [{ text: 'LINES:\n' + listing(lines), cache: '1h' }, `Find up to ${count} clips of ${min}–${max} seconds.${String(brief).trim() ? ` What the editor wants: ${String(brief).trim()}` : ''}`], schema: SCHEMA, maxTokens: 8000, effort: 'medium', feature: 'Clip Finder' };
+    return { system: [{ text: SYSTEM, cache: '1h' }], user: [{ text: 'LINES:\n' + listing(lines), cache: '1h' }, `Find up to ${count} clips of ${min}–${max} seconds.${String(brief).trim() ? ` What the editor wants: ${String(brief).trim()}` : ''}`], schema: SCHEMA, maxTokens: 8000, effort: 'medium', feature: 'Clip Finder' };
   }
   const ends = t => /[.!?…]["”’')\]]*$/.test(String(t || '').trim());
   /**

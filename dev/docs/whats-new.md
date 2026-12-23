@@ -1,3 +1,9 @@
+## What's new in 1.3.51.1
+
+**Clips for social (Story’s clip finder) works with Claude again.** Claude turned down every request because of a mistake in how Ultra Studio asked it to remember the transcript. Gemini and the version without AI were not affected.
+
+**Ask finds a sequence it has just made.** Asked to read back a new copy by its name, it was told there was no such sequence and had to go looking for it.
+
 ## What's new in 1.3.51
 
 **Better looking and listening on your own computer.** The new models run here and nothing leaves. Each stays off until you download and choose it in *Settings › Vision & listening models*, where the size and licence are shown first.

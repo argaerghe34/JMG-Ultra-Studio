@@ -352,7 +352,13 @@
     const w = String(want || '').trim();
     if (!w) return null;
     if (!chat.project) { try { chat.project = E().projectModel(await US.host.call('editProject', {})); } catch (e) { chat.project = null; } }
-    const seqs = (chat.project && chat.project.sequences) || [];
+    let seqs = (chat.project && chat.project.sequences) || [];
+    // made since the project was read (a copy or a cut of this chat's own, or the editor's): looked up by name in a
+    // fresh reading, which doesn't replace the one kept (its s… ids are the ones the AI has seen)
+    const named = x => norm(x.name) === norm(w);
+    if (!seqs.some(x => x.id === w || x.seqId === w || named(x))) {
+      try { const now = E().projectModel(await US.host.call('editProject', {})).sequences.filter(named); if (now.length) seqs = now; } catch (e) { /* the reading there is */ }
+    }
     let hit = seqs.find(x => x.id === w) || seqs.find(x => x.seqId === w);
     if (!hit) { const exact = seqs.filter(x => norm(x.name) === norm(w)); if (exact.length === 1) hit = exact[0]; else if (exact.length > 1) return { ask: exact.map(x => `${x.name} (${x.id}, in ${x.bin || 'the project'})`) }; }
     if (!hit) { const part = seqs.filter(x => norm(x.name).includes(norm(w))); if (part.length === 1) hit = part[0]; else if (part.length > 1) return { ask: part.slice(0, 12).map(x => `${x.name} (${x.id})`) }; }

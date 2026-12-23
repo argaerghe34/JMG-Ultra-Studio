@@ -336,3 +336,26 @@ test('the AI layer: a request can name whose it is and which AI answers; the cho
   US.ai.setBudget(1, { id: 'chat-x' }); assert.strictEqual(US.ai.budgetLeft({ id: 'chat-x' }), 1); assert.strictEqual(US.ai.budgetLeft({ id: 'chat-y' }), null); US.ai.endBudget({ id: 'chat-x' });
   assert.strictEqual(US.ai.budgetLeft({ id: 'chat-x' }), null);
 });
+
+test('a sequence made since the project was read is found by its name; a wrong name is still said to be wrong', async () => {
+  const x = setup([
+    T('edit', { where: 'sequence', steps: [{ op: 'opacity', targets: { tracks: ['V1'] }, params: { value: 50 } }] }, 'On a copy.'),
+    T('timeline', { sequence: 'My cut – Ask' }, 'Reading the copy by its name.'),
+    T('timeline', { sequence: 'No such thing' }, 'A wrong name.'),
+    T('finish', { reply: 'Done.' })]);
+  // the project lists the copy once it is made
+  const call = US.host.call;
+  US.host.call = async (fn, a) => {
+    const r = await call(fn, a);
+    if (fn === 'cloneSequence') NAMES[r.id] = r.name;
+    if (fn === 'editProject') r.sequences = Object.keys(NAMES).filter(id => /^copy/.test(id)).map(id => ({ id, name: NAMES[id], bin: 'JMG Ultra Studio/Ask', duration: 14, video: 1, audio: 1 })).concat(r.sequences);
+    return r;
+  };
+  try {
+    const chat = C.newChat();
+    await C.send(chat, 'half opacity, then read it back', hooksFor([]), { mode: 'never' });
+    const res = i => chat.turns[i].user;
+    assert.ok(/^RESULT of timeline:\nSEQUENCE “My cut – Ask”/.test(res(1)), res(1).slice(0, 200));
+    assert.ok(/There is no sequence “No such thing”/.test(res(2)), res(2).slice(0, 200));
+  } finally { for (const k of Object.keys(NAMES)) if (/^copy/.test(k)) delete NAMES[k]; x.restore(); }
+});

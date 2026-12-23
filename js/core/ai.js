@@ -402,10 +402,20 @@
     // cache: true = 5 minutes (write costs 1.25× input); cache: '1h' = an hour (write 2×) for listings reused across an editing session
     return x.map(b => typeof b === 'string' ? { type: 'text', text: b } : isImage(b) ? { type: 'image', source: { type: 'base64', media_type: b.image.mime || 'image/jpeg', data: b.image.data } } : Object.assign({ type: 'text', text: b.text }, b.cache ? { cache_control: b.cache === '1h' ? { type: 'ephemeral', ttl: '1h' } : { type: 'ephemeral' } } : {}));
   }
+  /** Claude refuses a request in which a 5-minute cached block (cache: true) comes before a one-hour one ('1h'; the
+      system comes before the user's blocks): those earlier blocks are kept an hour too. -> {system, user} */
+  function cacheOrder({ system, user }) {
+    const list = x => (Array.isArray(x) ? x : x && typeof x === 'object' ? [x] : []), sys = list(system), usr = list(user);
+    const last = sys.concat(usr).map(b => !!b && b.cache === '1h').lastIndexOf(true);
+    if (last < 0) return { system, user };
+    const fix = from => (b, i) => (b && b.cache && b.cache !== '1h' && from + i < last ? Object.assign({}, b, { cache: '1h' }) : b);
+    return { system: sys.length ? sys.map(fix(0)) : system, user: usr.length ? usr.map(fix(sys.length)) : user };
+  }
   /** turns: earlier rounds of the same conversation after the first message, [{assistant, user}] (a follow-up keeps the
       cached first message, so the transcripts in it are read from the cache). */
   async function claude({ system, user, turns, schema, maxTokens = 16000, effort = 'low', feature, as, model: wanted, onUsage }) {
     const red = redacted({ system, user, turns }); ({ system, user, turns } = red);
+    ({ system, user } = cacheOrder({ system, user }));
     const key = US.secrets.get('anthropicKey');
     if (!key) throw new US.UserError('AI_KEY');
     const model = MODELS[wanted] ? wanted : claudeModel(), price = MODELS[model], est = estimate({ system, user, turns, maxTokens, effort, model });
