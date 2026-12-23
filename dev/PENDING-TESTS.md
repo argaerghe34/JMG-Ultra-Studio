@@ -6,7 +6,13 @@ GitHub page). The user asked for this on 23 Nov 2026. Follow the usual rules: on
 Premiere/Resolve isn't in use (ask first).
 
 ## 1.3.56 – mVFX: pictures, numbers, cut-out freeze frames, whole-film tools (pull request 63)
-- Premiere, Mac: `node dev/e2e/run.js 54` (54, 54b, 54c still pass; 54d-mvfx-pictures is new)
+- ✅ **Premiere 27.0.1, Mac – passed 23 Dec 2026, screen unlocked:** `node dev/e2e/run.js 54`, 4 of 4 (54, 54b, 54c, 54d).
+  The first run failed two, and found two faults no unit test could: photos could not be read at all in Premiere's panel
+  (Chromium 99 has no `imageOrientation: 'from-image'`), and a freeze jumped lighter than its shot (drawn frames read as
+  sRGB: 9.6 off, now 0.5). Both fixed. 54-mvfx itself looked for the Transform effect as "Geometry2"; 27.0.1 says "Geometry".
+  Looked at: the cut-out, the marked page, a count-up and a Hebrew name, as exported. The slow push survives a Restyle
+  (keys 100, 104). Making a new mVFX track on a sequence that's behind brings it to the front. In the panel, a chosen
+  photo is still in the preview after another tab.
 - Resolve, Mac: `node dev/e2e/run.js --resolve 54`
 - By hand, on a real interview cut with speakers named in Story: Name everyone… – each name lands while that person is on
   screen; a freeze on a real person (Cut out, Name behind) – look at the hair and shoulders; Page, marked with a real scan

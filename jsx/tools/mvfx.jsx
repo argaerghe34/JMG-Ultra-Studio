@@ -329,6 +329,9 @@
         var it = U.needItem(items[0].id);
         // numbered stills come in at Preferences › Media › Indeterminate Media Timebase: make them the sequence's rate
         try { if (a.fps) it.setOverrideFrameRate(Number(a.fps)); } catch (e) { log.push('frame rate: ' + e); }
+        // drawn from a frame of this sequence: its colours are the sequence's own. Read as web colour (sRGB) they would be
+        // converted once more, and a freeze would jump lighter than the shot it holds (seen in 27.0)
+        if (a.shot) try { var ws = seq.getSettings().workingColorSpace; if (ws && it.setOverrideColorSpace && it.isValidOverrideColorSpace(ws)) it.setOverrideColorSpace(ws); else log.push('colour space left as it was'); } catch (e0) { log.push('colour space: ' + e0); }
         if (a.name && !items[0].existing) { try { it.name = String(a.name); } catch (e1) { } }
         var t = freeOurTrack(seq, a.start, a.seconds, log).t;
         var ti = placeStill(seq, t, it, a.start, a.seconds, log);

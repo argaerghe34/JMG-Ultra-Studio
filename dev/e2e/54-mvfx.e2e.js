@@ -111,7 +111,7 @@ T.assert(mv.result.done === 3, 'push in on 3 clips: ' + mv.summary);
 info = await read();
 T.assert(info.video[0].clips.every(c => c.punch === 'keyframed' && c.scale != null), 'the Transform is keyframed, Motion is not: ' + JSON.stringify(info.video[0].clips.map(c => [c.punch, c.scale])));
 for (const which of ['Height', 'Width']) {
-  const keys = await US.host.rawEval(`(function(){ var ss=app.project.sequences; for (var i=0;i<ss.numSequences;i++) if (ss[i].sequenceID==${JSON.stringify(seq.id)}) { var c=ss[i].videoTracks[0].clips[0]; for (var k=0;k<c.components.numItems;k++) if (/Geometry2/i.test(String(c.components[k].matchName))) for (var p=0;p<c.components[k].properties.numItems;p++) { var pr=c.components[k].properties[p]; if (pr.displayName=='Scale ${which}') { var ks=pr.getKeys(), o=[]; for (var j=0;j<ks.length;j++) o.push([ks[j].seconds, pr.getValueAtKey(ks[j])]); return JSON.stringify(o); } } } })()`);
+  const keys = await US.host.rawEval(`(function(){ var ss=app.project.sequences; for (var i=0;i<ss.numSequences;i++) if (ss[i].sequenceID==${JSON.stringify(seq.id)}) { var c=ss[i].videoTracks[0].clips[0]; for (var k=0;k<c.components.numItems;k++) if (/ADBE Geometry/i.test(String(c.components[k].matchName))) for (var p=0;p<c.components[k].properties.numItems;p++) { var pr=c.components[k].properties[p]; if (pr.displayName=='Scale ${which}') { var ks=pr.getKeys(), o=[]; for (var j=0;j<ks.length;j++) o.push([ks[j].seconds, pr.getValueAtKey(ks[j])]); return JSON.stringify(o); } } } })()`);
   notes.push('Scale ' + which + ' keys: ' + keys);
   const kv = JSON.parse(keys || '[]');
   T.assert(kv.length === 2 && Math.abs(kv[0][1] - 100) < 0.1 && Math.abs(kv[1][1] - 112) < 0.1, 'two Scale ' + which + ' keys 100 → 112: ' + keys);

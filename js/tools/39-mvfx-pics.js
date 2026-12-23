@@ -62,7 +62,15 @@ function run(argv) {
   }
 
   /* ---------- reading a picture ---------- */
-  const bitmap = buf => createImageBitmap(new Blob([buf]), { imageOrientation: 'from-image' });
+  /**
+   * A file's bytes as a picture, the right way up. As an <img>: it turns a phone photo as its EXIF says, in every
+   * version – Premiere's panels run Chromium 99, where createImageBitmap has no { imageOrientation: 'from-image' }.
+   */
+  function bitmap(buf) {
+    const url = URL.createObjectURL(new Blob([buf])), i = new Image();
+    return new Promise((ok, no) => { i.onload = () => ok(i); i.onerror = () => no(new Error('not a picture this browser reads')); i.src = url; })
+      .then(() => ({ width: i.naturalWidth, height: i.naturalHeight, img: i, close() { URL.revokeObjectURL(url); } }), e => { URL.revokeObjectURL(url); throw e; });
+  }
   async function decode(file) {
     const buf = fs.readFileSync(file);
     try { return await bitmap(buf); } catch (e) {
@@ -88,7 +96,7 @@ function run(argv) {
   }
   /** A grey mask picture -> the same as see-through (white stays), and where its middle is across (0–1). */
   function alphaOf(bmp) {
-    const k = Math.min(1, MASK / Math.max(bmp.width, bmp.height)), c = canvas(bmp.width * k, bmp.height * k), x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(bmp, 0, 0, c.width, c.height);
+    const k = Math.min(1, MASK / Math.max(bmp.width, bmp.height)), c = canvas(bmp.width * k, bmp.height * k), x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(bmp.img, 0, 0, c.width, c.height); if (bmp.close) bmp.close();
     const d = x.getImageData(0, 0, c.width, c.height), a = d.data; let sum = 0, at = 0;
     for (let i = 0, px = 0; i < a.length; i += 4, px++) { const v = a[i]; a[i] = a[i + 1] = a[i + 2] = 255; a[i + 3] = v; if (v > 127) { sum++; at += px % c.width; } }
     x.putImageData(d, 0, 0);
@@ -120,7 +128,7 @@ function run(argv) {
     const run = e.busy.then(async () => {
       const cap = sizeFor(o);
       if (!e.asset || short(e.asset, cap)) {   // not loaded yet – or only small, for a table of photos, and now it fills the frame
-        const had = e.asset, b = await decode(file), s = Math.min(1, cap / Math.max(b.width, b.height)), c = canvas(b.width * s, b.height * s), x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(b, 0, 0, c.width, c.height); const long = Math.max(b.width, b.height); if (b.close) b.close();
+        const had = e.asset, b = await decode(file), s = Math.min(1, cap / Math.max(b.width, b.height)), c = canvas(b.width * s, b.height * s), x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(b.img, 0, 0, c.width, c.height); const long = Math.max(b.width, b.height); if (b.close) b.close();
         e.asset = { img: c, w: c.width, h: c.height, file, cap, long }; if (had && had.words) e.asset.words = had.words;   // where the words are is in fractions: still right
       }
       const a = e.asset, cut = o.cut && !a.subject && !a.nobody && canCut(), read = o.read && !a.words && canRead();

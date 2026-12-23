@@ -255,7 +255,7 @@
     job && job.set({ who: 'premiere', msg: 'Placing it' }); job && job.progress(0.85);
     const name = `${preset.label} · ${String(Object.values(v.text || {})[0] || '').replace(/\s+/g, ' ').slice(0, 40)}`.replace(/ · $/, '');
     let out;
-    try { out = await US.host.call('mvfxClip', { seqId: seq.id, first: r.first, frames: r.frames, fps, start, seconds: r.frames / fps, name, binPath: BIN, anim: preset.opaque && preset.group !== 'freeze' && !RES ? { type: 'fade', inSec: 0.5, outSec: 0.5, peak: 1 } : undefined }); }
+    try { out = await US.host.call('mvfxClip', { seqId: seq.id, first: r.first, frames: r.frames, fps, start, seconds: r.frames / fps, name, binPath: BIN, shot: fromTimeline(preset, v), anim: preset.opaque && preset.group !== 'freeze' && !RES ? { type: 'fade', inSec: 0.5, outSec: 0.5, peak: 1 } : undefined }); }
     catch (e) { if (putBack) await putBack(e); throw e; }
     const notes = [out.note].filter(Boolean);
     if (preset.pics && PX().files(preset, v).some(x => x.d.cut && (PX().get(x.file) || {}).nobody)) notes.push('nobody could be told apart from the background in that picture, so it moves as one');
@@ -513,6 +513,8 @@
       e.action = 'The old title was put back. ' + (e.action || '');
     } catch (x) { e.action = `The old title couldn’t be put back (${x.message || x}) – undo in the editor brings it back. ` + (e.action || ''); }
   }
+  /** Is every picture of this title a frame taken from the timeline (grabFrame)? Then the editor is told its colours are the sequence's. */
+  const fromTimeline = (preset, v) => { const f = preset.pics && preset.opaque ? PX().files(preset, v) : [], own = path.resolve(artDir(), 'frames'); return f.length > 0 && f.every(x => /^frame-/.test(path.basename(x.file)) && path.dirname(path.resolve(x.file)) === own); };   // only stills we took ourselves: “frames/frame-1.png” is a common name for other people's too
   /** The frame at `at`, saved as a picture in the pack's folder. -> its path */
   async function grabFrame(seq, at) {
     const dir = path.join(artDir(), 'frames'); fs.mkdirSync(dir, { recursive: true });
@@ -789,11 +791,18 @@
       }
       /* ---------- the preset's pictures ---------- */
       let looking = 0;   // goes up with each picture asked for: a slower earlier one doesn't redraw over a later one
+      let owed = null;   // the preset whose settings are to be drawn again once its picture is there
+      /** Draw the settings again without taking the box from someone typing in it. */
+      function keepTyping(draw) {
+        const all = () => Array.from(editor.querySelectorAll('input,textarea')), a = document.activeElement, i = all().indexOf(a), at = i >= 0 && a.selectionStart != null ? [a.selectionStart, a.selectionEnd] : null;
+        draw(); const b = i >= 0 && all()[i]; if (!b) return;
+        b.focus({ preventScroll: true }); if (at && b.setSelectionRange) try { b.setSelectionRange(at[0], at[1]); } catch (e) { /* not a box with a caret */ }
+      }
       /** Load what's chosen (cutting out or reading takes a second), then show it in place of the stand-in. */
       function showPictures(again) {
         if (!preset.pics || PX().loaded(preset, values)) return;
-        const n = ++looking, p = preset;
-        PX().ready(p, values).then(() => { if (n === looking && p === preset) { rev++; drawPreview(); again && drawEditor(); } }).catch(e => { if (n === looking) say((e.title || e.message || String(e)) + (e.action ? ' ' + e.action : ''), 'warn'); });
+        const n = ++looking, p = preset; if (again) owed = p;   // a redraw asked for stays owed, when typing asks again before the picture is there
+        PX().ready(p, values).then(() => { if (n === looking && p === preset) { rev++; drawPreview(); if (owed === p) { owed = null; keepTyping(drawEditor); } } }).catch(e => { if (n === looking) say((e.title || e.message || String(e)) + (e.action ? ' ' + e.action : ''), 'warn'); });
       }
       function picturesCard(change) {
         const rows = [], set = (id, x) => { values.pics = Object.assign({}, values.pics, { [id]: x }); values.boxes = []; values.points = []; change(); drawEditor(); };
