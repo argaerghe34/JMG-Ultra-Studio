@@ -300,12 +300,18 @@
       function entryEl(sec, e, { hits = null, expanded = false } = {}) {
         const id = `${sec}:${e.name || e.title}`, isOpen = expanded || open.has(id);
         const facts = hits && !isOpen ? hits : (e.facts || e.moments || []);
-        return h('div.wiki-entry' + (isOpen ? '.open' : ''),
-          h('button.wiki-entry-head', { onclick: () => { if (open.has(id)) open.delete(id); else open.add(id); draw(); } }, US.icon('chevron', 12), h('b', US.keep(e.name || e.title)), sec === 'date' && e.when ? h('span.pill', e.when) : null, h('span.wiki-sub', e.summary.length > 140 && !isOpen ? e.summary.slice(0, 140) + '…' : isOpen ? '' : e.summary)),
+        return h('div.wiki-entry' + (isOpen ? '.open' : ''), { dataset: { entry: id } },
+          h('button.wiki-entry-head', { onclick: () => { if (open.has(id)) open.delete(id); else open.add(id); openMoved(id, hits ? found : page); } }, US.icon('chevron', 12), h('b', US.keep(e.name || e.title)), sec === 'date' && e.when ? h('span.pill', e.when) : null, h('span.wiki-sub', e.summary.length > 140 && !isOpen ? e.summary.slice(0, 140) + '…' : isOpen ? '' : e.summary)),
           isOpen ? h('div.wiki-entry-body', h('div', e.summary), facts.length ? h('div.list', facts.map(factRow)) : null,
             sec === 'interviews' ? ui.button('Open in Story', { small: true, kind: 'ghost', onClick: () => S().open('transcripts') }) : null) : null);
       }
 
+      /** An entry opened or closed by the person: what is below it glides, its text comes in. */
+      function openMoved(id, box) {
+        US.motion.glide(() => Array.from(v.body.children).concat(US.$$('.wiki-entry', box)), draw, { t: 'settle', key: x => x.dataset.entry || x });
+        const b = US.$$('.wiki-entry', box).find(x => x.dataset.entry === id), t = b && b.querySelector('.wiki-entry-body');
+        if (t) US.motion.enter(t, { from: 'above', by: 6 });
+      }
       function drawStatus() {
         US.clear(status);
         const st = S().state(), w = st.wiki && st.wiki.data, sig = signature(allTranscripts());
@@ -359,7 +365,7 @@
         const w = S().state().wiki && S().state().wiki.data, c = counts(w);
         if (!w) return;
         const opts = ['overview', 'interviews', ...SECTIONS].map(k => ({ value: k, label: k === 'overview' ? 'Overview' : `${SECTION_NAMES[k]} ${c[k] || 0}` }));
-        nav.appendChild(h('div.wiki-nav', ui.segmented({ value: section, options: opts, onChange: x => { section = x; US.settings.set('wiki.section', x); drawPage(); } })));
+        nav.appendChild(h('div.wiki-nav', ui.segmented({ value: section, options: opts, onChange: x => { section = x; US.settings.set('wiki.section', x); drawPage(); US.motion.enter(page.children); } })));
       }
       function drawPage() {
         US.clear(page);

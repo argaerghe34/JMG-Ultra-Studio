@@ -17,7 +17,6 @@ const OLD = [
   'quickfx.css',
   'selects.css',
   'shell.css',
-  'story.css',
   'words.css',
 ];
 const done = css.filter(([f]) => !OLD.includes(f) && !OWN_TIMES.includes(f));

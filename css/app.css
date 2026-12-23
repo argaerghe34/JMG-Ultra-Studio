@@ -580,7 +580,9 @@ body.focus .main { grid-template-columns: minmax(0, 1fr); }
 .pv-tn { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .pv-listbtn { flex: none; max-width: 260px; } .pv-listbtn span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pv-now { color: var(--text-3); }
-.pv-list { gap: 2px; }
+.pv-list { gap: 2px; position: relative; }
+.thumb.pv-thumb { background: var(--accent-soft); box-shadow: none; border-radius: var(--radius-s); }   /* the chosen entry's mark, on its way */
+.pv-list.sliding .pv-item { position: relative; z-index: 1; } .pv-list.sliding .sl-theme.on { background: none; transition: none; }
 .pv-gh { display: flex; align-items: center; gap: 5px; width: 100%; background: none; border: 0; padding: 5px 4px 4px; cursor: pointer; color: var(--text-3); font-size: 10.5px; font-weight: 700; letter-spacing: .6px; text-transform: uppercase; text-align: left; border-radius: var(--radius-s); flex: none; }
 .pv-gh:hover { color: var(--text); background: var(--surface-2); }
 .pv-gh .icon { transition: transform var(--t-move) var(--e-out); transform: rotate(90deg); } .pv-gh.closed .icon { transform: none; }
@@ -596,10 +598,10 @@ body.focus .main { grid-template-columns: minmax(0, 1fr); }
 .pv-table { position: relative; }
 .pv-sizer { min-width: 100%; }
 .pv-row { display: grid; grid-template-columns: var(--pv-cols); gap: 10px; align-items: center; padding: 0 10px; height: 28px; box-sizing: border-box; border-bottom: 1px solid var(--surface-2); cursor: pointer; font-size: 12px; }
-.pv-rows { position: relative; }
+.pv-rows { position: relative; overflow: clip; }   /* a row on its way never makes the table longer */
 .pv-two .pv-rows > .pv-row { height: 42px; }   /* ROW_H2 in 22-story-lines.js */
 .pv-two .pv-rows .sl-text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; line-height: 16px; max-height: 32px; }
-.pv-rows > .pv-row { position: absolute; left: 0; right: 0; }
+.pv-rows > .pv-row { position: absolute; left: 0; right: 0; background: var(--bg); }   /* its own ground: rows passing each other stay readable */
 .pv-rows > .pv-row:hover { background: var(--surface); }
 .pv-rows > .pv-row.sel { background: var(--accent-soft); }
 .pv-rows > .pv-row.cur { box-shadow: inset 2px 0 0 var(--accent); }

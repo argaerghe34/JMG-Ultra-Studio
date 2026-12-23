@@ -2765,6 +2765,7 @@
     const w = m.offsetWidth, hgt = m.offsetHeight;
     m.style.left = Math.max(4, Math.min(window.innerWidth - w - 4, r.right - w)) + 'px';
     m.style.top = (r.bottom + hgt + 4 < window.innerHeight ? r.bottom + 2 : Math.max(4, r.top - hgt - 2)) + 'px';
+    US.motion.enter(m, { from: 'above', by: 4, t: 'quick' });
     const off = e => { if (!m.contains(e.target)) { m.remove(); document.removeEventListener('pointerdown', off, true); document.removeEventListener('keydown', esc, true); } };
     const esc = e => { if (e.key === 'Escape') { m.remove(); document.removeEventListener('pointerdown', off, true); document.removeEventListener('keydown', esc, true); } };
     setTimeout(() => { document.addEventListener('pointerdown', off, true); document.addEventListener('keydown', esc, true); }, 0);
@@ -2846,11 +2847,14 @@
       const stepNo = t => STEPS.findIndex(x => x[0] === t);
       let tab = US.settings.get('story.tab', 'transcripts');
       if (stepNo(tab) < 0) tab = 'transcripts';
-      const tabs = ui.segmented({ options: STEPS.map(([value, label, title], i) => ({ value, label: `${i + 1} ${label}`, title })), value: tab, onChange: t => show(t) });
+      const tabs = ui.segmented({ options: STEPS.map(([value, label, title], i) => ({ value, label: `${i + 1} ${label}`, title })), value: tab, onChange: t => goTo(t) });
       tabs.classList.add('story-tabs');
       const panes = Object.fromEntries(STEPS.map(x => [x[0], h('div.story-pane')]));
       v.body.append(tabs, ...Object.values(panes));
-      function show(t) { if (stepNo(t) < 0) t = t === 'wall' ? 'build' : 'transcripts'; tab = t; tabs.set(t); US.settings.set('story.tab', t); for (const [k, el] of Object.entries(panes)) el.classList.toggle('hidden', k !== t); render(); }
+      /** Another step, because the person asked for it: what it shows comes in briefly. render() alone never moves anything. */
+      function goTo(t) { const was = shownStep; show(t); if (tab !== was) US.motion.enter(Array.from(panes[tab].children).slice(0, 8), { max: 3 }); }
+      let shownStep = null;
+      function show(t) { if (stepNo(t) < 0) t = t === 'wall' ? 'build' : 'transcripts'; tab = t; tabs.set(t); US.settings.set('story.tab', t); for (const [k, el] of Object.entries(panes)) el.classList.toggle('hidden', k !== t); shownStep = t; render(); }
       /** ✓ on the steps that are done (transcripts read, themes found). */
       function markSteps() {
         const done = { transcripts: state.transcripts.length > 0, themes: state.themes.some(t => t.name !== 'Other') };
@@ -2862,15 +2866,15 @@
       function nextBar(t, { skip = false } = {}) {
         const i = stepNo(t), nx = STEPS[i + 1], sk = skip && STEPS[i + 2];
         if (!nx) return null;
-        return h('div.story-next', sk ? ui.button(`Skip to ${i + 3} ${sk[1]}`, { kind: 'ghost', onClick: () => { show(sk[0]); v.body.scrollTop = 0; } }) : null,
-          ui.button(`Next: ${i + 2} ${nx[1]} →`, { kind: 'primary', onClick: () => { show(nx[0]); v.body.scrollTop = 0; } }));
+        return h('div.story-next', sk ? ui.button(`Skip to ${i + 3} ${sk[1]}`, { kind: 'ghost', onClick: () => { goTo(sk[0]); v.body.scrollTop = 0; } }) : null,
+          ui.button(`Next: ${i + 2} ${nx[1]} →`, { kind: 'primary', onClick: () => { goTo(nx[0]); v.body.scrollTop = 0; } }));
       }
       /** What Themes, Find and Moments read, with a way to change it. */
       function scopeChip() {
         const sc = scopeOf(), seq = sc.kind === 'sequence';
         return h('div.story-scope-chip', h('span.grow', h('b', 'Working on: '), `${scopeLabel()} · ${US.plural(scopeLines().length, 'line')}${seq && sc.at ? ` (read ${new Date(sc.at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })})` : ''}`),
           seq ? ui.button('Read again', { small: true, kind: 'ghost', title: 'Read the sequence again (Search uses it as last read; Themes, Find more and Moments read it again themselves)', onClick: () => US.jobs.run({ title: 'Reading the sequence', tool: 'story' }, async job => { const ls = await refreshScope(job); return { summary: `${scopeLabel()}: ${US.plural(ls.length, 'line')}` }; }).then(() => render()) }) : null,
-          ui.button('Change', { small: true, kind: 'ghost', title: 'Choose what to work on: every interview, some of them, or the lines in a sequence', onClick: () => { pendingSection = 'scope'; show('transcripts'); } }));
+          ui.button('Change', { small: true, kind: 'ghost', title: 'Choose what to work on: every interview, some of them, or the lines in a sequence', onClick: () => { pendingSection = 'scope'; goTo('transcripts'); } }));
       }
 
       function render() {
@@ -2886,7 +2890,7 @@
         if (pendingSection) { const want = pendingSection; pendingSection = null; setTimeout(() => { const t = v.el.querySelector(`[data-section="${want}"]`); if (t) t.scrollIntoView({ block: 'start' }); }, 30); }
       }
       let pendingSection = null;
-      const needTranscripts = () => ui.empty({ icon: 'story', title: 'No transcripts yet', text: 'Start with step 1 – Premiere can make them for free.', action: ui.button('Go to 1 Interviews', { kind: 'primary', onClick: () => show('transcripts') }) });
+      const needTranscripts = () => ui.empty({ icon: 'story', title: 'No transcripts yet', text: 'Start with step 1 – Premiere can make them for free.', action: ui.button('Go to 1 Interviews', { kind: 'primary', onClick: () => goTo('transcripts') }) });
 
       /* ---------- Transcripts ---------- */
       function renderTranscripts() {
@@ -3360,7 +3364,9 @@
       function togglePick(id, on) {
         const p = picked(); if (on) p.add(id); else p.delete(id);
         state.picked = Array.from(p); save();
-        const bar = panes.search.querySelector('.story-picked'); if (bar) bar.replaceWith(pickedBar());
+        const bar = panes.search.querySelector('.story-picked'); if (!bar) return;
+        const first = bar.classList.contains('hidden'), now = pickedBar();
+        bar.replaceWith(now); if (first) US.motion.enter(now, { t: 'quick' });   // the first tick brings the bar; the next ones only change its number
       }
       function pickedBar() {
         const ids = (state.picked || []).filter(id => lineById.has(id)), n = ids.length;
@@ -3400,8 +3406,8 @@
         const textEl = h('div.story-text');
         const terms = hits.filter(x => x.how === 'word' || x.how === 'root' || x.how === 'phrase').map(x => x.term);
         textEl.innerHTML = highlight(l.text, terms);
-        const box = onCheck ? h('input', { type: 'checkbox', checked: !!checked, onchange: e => onCheck(e.target.checked) }) : null;
-        return h('div.story-row.story-drag' + (checked ? '.on' : ''), { draggable: t && t.path ? 'true' : 'false', title: t && t.path ? `Drag onto the timeline – video and audio, cut to the line${(state.picked || []).length > 1 && (state.picked || []).includes(l.id) ? ' (with the other ticked lines)' : ''}` : '',
+        const box = onCheck ? h('input', { type: 'checkbox', checked: !!checked, onchange: e => { onCheck(e.target.checked); e.target.parentNode.classList.toggle('on', e.target.checked); } }) : null;
+        return h('div.story-row.story-drag' + (checked ? '.on' : ''), { dataset: { line: l.id }, draggable: t && t.path ? 'true' : 'false', title: t && t.path ? `Drag onto the timeline – video and audio, cut to the line${(state.picked || []).length > 1 && (state.picked || []).includes(l.id) ? ' (with the other ticked lines)' : ''}` : '',
           ondragstart: e => dragLines(e, US.storyDrag.linesFor(l, state.picked || [], id => lineById.get(id)), { labelOf }), onclick: e => { if (box && e.target === textEl) { box.checked = !box.checked; onCheck(box.checked); e.currentTarget.classList.toggle('on', box.checked); } } },
           box, h('span.story-bar', { style: { background: speakerColor(l.speaker) } }),
           h('div.story-main', textEl, US.storyEnglish ? US.storyEnglish.lineEl(l) : null, US.storyDelivery ? US.storyDelivery.heardEl(l) : null, reasons && reasons.length ? h('div.story-why', 'Why: ' + reasons.join(' · ')) : null, h('div.story-meta', tag, `${[speakerName(l.speaker) !== speakerName('') ? speakerName(l.speaker) : '', t ? t.name : ''].filter(Boolean).join(' · ')} · ${US.fmtDur(l.start)} · ${(l.end - l.start).toFixed(1)} s`, q.score >= STRONG ? ui.pill('★ strong', 'var(--ok)') : null, hits.some(x => x.how === 'sounds like') ? ui.pill('sounds like', 'var(--info)') : null, hits.some(x => x.how === 'related') && !terms.length ? ui.pill('related', 'var(--text-2)') : null, US.storyDelivery ? US.storyDelivery.pill(l) : null)),
@@ -3466,7 +3472,7 @@
         const findThemes = async useAI => {
           state.ownThemes = splitThemes(ownIn.value); saveNow();
           if (state.themes.length && !(await ui.confirm({ title: 'Find themes again?', text: 'Found themes are replaced and your themes are looked for again. Lines you added to a theme by hand stay.', ok: 'Find themes' }))) return;
-          await US.actions.run('story.themes', { useAI }); render();
+          await US.actions.run('story.themes', { useAI }); themesMoved();
         };
         el.appendChild(ui.card(h('div.card-title', 'Find themes'),
           aiOn ? h('div.muted', `${US.ai.label()} reads the text of your lines once and finds your themes and its own in the same pass – nothing is read twice.`) : noAINote('Story finds your themes by their words and groups the rest by built-in topics (family, faith, community…). With AI they’re smarter and better named.'),
@@ -3492,10 +3498,10 @@
           const isOpen = openThemes.has(th.id);
           const strongN = lines.filter(isStrong).length;
           const lv = th.picky && th.picky.s != null ? (pickyLevel(th.picky.s) ? PICKY_TEXT[pickyLevel(th.picky.s)][0] : 'custom') : null;
-          const more = isOpen ? h('div.story-theme-lines', lines.slice(0, 80).map(l => lineRow(l, { labelOf: () => th.label, onRemove: () => { removeLineFromTheme(th, l.id); render(); } })),
+          const more = isOpen ? h('div.story-theme-lines', lines.slice(0, 80).map(l => lineRow(l, { labelOf: () => th.label, onRemove: e => themesMoved(() => { US.motion.leave(e.target.closest('.story-row')); removeLineFromTheme(th, l.id); render(); }, th.id) })),
             lines.length > 80 ? h('div.field-hint', `…and ${lines.length - 80} more`) : null,
             all.length > ids.length ? h('div.field-hint', `${US.plural(all.length - ids.length, 'more line')} at a less picky setting.`) : null) : null;
-          el.appendChild(h('div.card.story-theme', { style: { borderLeftColor: labelHex(th.label) } },
+          el.appendChild(h('div.card.story-theme', { dataset: { theme: th.id }, style: { borderLeftColor: labelHex(th.label) } },
             h('div.row',
               h('input', { type: 'checkbox', title: 'Tick to merge', checked: mergeSel.has(th.id), onchange: e => { e.target.checked ? mergeSel.add(th.id) : mergeSel.delete(th.id); } }),
               swatchButton(th.label, i => { setColour(th, i); saveNow(); render(); }, 'Theme colour'),
@@ -3506,16 +3512,16 @@
                 { label: 'Rename…', onClick: async () => { const n = await ui.promptText({ title: 'Rename theme', value: th.name }); if (n && n.trim()) { th.name = n.trim(); syncWallNames(); saveNow(); render(); } } },
                 { label: 'Colour…', onClick: async () => { const i = await pickColour(th.label); if (i != null) { setColour(th, i); saveNow(); render(); } } },
                 { label: 'How picky for this theme…', onClick: () => themePickyDialog(th) },
-                { label: 'Move up', onClick: () => { const i = state.themes.indexOf(th); if (i > 0) { moveIn(state.themes, i, i - 1); saveNow(); render(); } } },
-                { label: 'Move down', onClick: () => { const i = state.themes.indexOf(th); if (i < state.themes.length - 1) { moveIn(state.themes, i, i + 1); saveNow(); render(); } } },
+                { label: 'Move up', onClick: () => { const i = state.themes.indexOf(th); if (i > 0) { moveIn(state.themes, i, i - 1); saveNow(); themesMoved(); } } },
+                { label: 'Move down', onClick: () => { const i = state.themes.indexOf(th); if (i < state.themes.length - 1) { moveIn(state.themes, i, i + 1); saveNow(); themesMoved(); } } },
                 { label: 'Find more for this theme…', onClick: () => startFindMore({ topic: th.query || th.name, theme: th }) },
                 th.custom ? { label: 'Look again (new transcripts)', onClick: () => US.jobs.run({ title: `Looking again for “${th.name}”`, tool: 'story' }, async job => { const k = await refreshCustomTheme(job, th, { useAI: th.by === 'ai' }); render(); return { summary: k ? `${US.plural(k, 'new line')} added` : 'no new lines' }; }) } : null,
                 null,
-                { label: 'Delete theme', danger: true, onClick: async () => { if (await ui.confirm({ title: `Delete “${th.name}”?`, text: th.custom && !th.picked ? 'The lines stay in Find. It’s also taken off “Your themes”, so Find themes won’t look for it again.' : 'The lines stay in Find.', ok: 'Delete' })) { state.themes = state.themes.filter(x => x !== th); if (th.custom) state.ownThemes = ownThemeNames().filter(x => SAI().normName(x) !== SAI().normName(th.query || th.name)); saveNow(); render(); } } }].filter((x, i, arr) => x !== null || (i > 0 && arr[i - 1] !== null))))),
+                { label: 'Delete theme', danger: true, onClick: async () => { if (await ui.confirm({ title: `Delete “${th.name}”?`, text: th.custom && !th.picked ? 'The lines stay in Find. It’s also taken off “Your themes”, so Find themes won’t look for it again.' : 'The lines stay in Find.', ok: 'Delete' })) { state.themes = state.themes.filter(x => x !== th); if (th.custom) state.ownThemes = ownThemeNames().filter(x => SAI().normName(x) !== SAI().normName(th.query || th.name)); saveNow(); themesMoved(); } } }].filter((x, i, arr) => x !== null || (i > 0 && arr[i - 1] !== null))))),
             isOpen ? null : lines.slice(0, 2).map(l => h('div.story-quote.with-play', h('div.grow', `“${l.text}”`, h('span.story-meta', ' – ' + whoSaid(l))), playButton(l))),
             lines.length ? null : h('div.field-hint', all.length ? 'No lines at this setting – try a less picky one.' : 'No lines yet – press “Find more” to look for some.'),
             h('div.row',
-              lines.length > 2 || isOpen ? ui.button(isOpen ? 'Show less' : `Show all ${lines.length}`, { small: true, kind: 'ghost', onClick: () => { isOpen ? openThemes.delete(th.id) : openThemes.add(th.id); render(); } }) : null,
+              lines.length > 2 || isOpen ? ui.button(isOpen ? 'Show less' : `Show all ${lines.length}`, { small: true, kind: 'ghost', onClick: () => themesMoved(() => { isOpen ? openThemes.delete(th.id) : openThemes.add(th.id); render(); }, th.id) }) : null,
               ui.button('Find more', { small: true, kind: 'ghost', icon: 'target', title: 'Look for more lines on this theme that aren’t selected yet', onClick: () => startFindMore({ topic: th.query || th.name, theme: th }) }),
               proViewButton({ source: 'theme:' + th.id })),   // Pro View on this theme
             more));
@@ -3527,7 +3533,7 @@
           const text = oneIn.value.trim();
           if (!text) { oneIn.focus(); return; }
           const r = await US.actions.run('story.addTheme', { theme: text, useAI: !!(aiOn && useAI) });
-          if (r) { oneIn.value = ''; openThemes.add(r.theme.id); render(); }
+          if (r) { oneIn.value = ''; openThemes.add(r.theme.id); themesMoved(); }
         }
         el.appendChild(ui.section('Add one more theme', [
           h('div.field-hint', 'Story looks only at lines that could be about it – cheaper than finding all the themes again. It’s added to “Your themes” too.'),
@@ -3535,6 +3541,17 @@
           aiOn ? ui.toggle({ label: `Let ${US.ai.label()} choose the lines`, hint: 'Finds lines that say it in other words. Only the text of your lines is sent.', value: useAI, onChange: x => { useAI = x; US.settings.set('story.ownAI', x); render(); } }) : null,
           aiOn && useAI ? readsControl('ownTheme') : null], { open: false, hint: 'without reading everything again' }));
         el.appendChild(nextBar('themes', { skip: true }));
+      }
+      /** The person opened, moved, added or removed a theme (or took a line out of one: id): the step is drawn again and
+          what moved glides from where it was. Any other redraw stays still. */
+      function themesMoved(change = render, id = null) {
+        const els = () => {
+          const all = Array.from(panes.themes.children); let n = 0;
+          all.forEach(x => { if (!x.dataset.theme) x.dataset.part = 'part' + n++; });
+          const card = id && all.find(x => x.dataset.theme === id);
+          return card ? all.concat(US.$$('.story-row', card)) : all;
+        };
+        US.motion.glide(els, change, { t: 'settle', key: x => x.dataset.theme || x.dataset.line || x.dataset.part, enter: x => US.motion.enter(x, { from: 'above', by: 6 }) });
       }
       function themePickyDialog(th) {
         const body = h('div');
@@ -3566,7 +3583,7 @@
         if (keep.custom) keep.manual = Array.from(new Set((keep.manual || []).concat(sel.slice(1).flatMap(t => t.lineIds)))).filter(id => lineById.has(id));
         else Object.assign(keep, { custom: true, picked: true, query: keep.name });
         state.themes = state.themes.filter(t => t === keep || !mergeSel.has(t.id));
-        mergeSel = new Set(); saveNow(); render();
+        mergeSel = new Set(); saveNow(); themesMoved();
         ui.toast({ type: 'ok', title: `Merged into “${keep.name}”`, timeout: 2500 });
       }
 
@@ -3594,8 +3611,18 @@
         const top = area.getBoundingClientRect().top;
         area.style.height = Math.max(320, window.innerHeight - top - (fullScreen ? 8 : 16)) + 'px';
       }
+      /** The person moved something on the board (never during a drag): it's drawn again and the post-its glide from where they
+          were. cols: whole groups moved. drop: {key, from} – the card let go comes from under the pointer. */
+      function boardMoved({ cols = false, drop = null } = {}) {
+        const go = () => { saveNow(); render(); }, all = () => US.$$(cols ? '.wall-col' : '.wall-card, .bf-group', panes.wall);
+        if (!US.motion.on() || all().length > 300) return go();
+        US.motion.glide(() => all().filter(x => !drop || x.dataset.key !== drop.key), go, { t: 'settle', key: x => x.dataset.key, enter: x => US.motion.play(x, [{ opacity: 0 }, { opacity: 1 }], { key: 'enter' }) });
+        const el = drop && all().find(x => x.dataset.key === drop.key); if (!el) return;
+        const r = el.getBoundingClientRect(), own = window.getComputedStyle(el).transform;
+        US.motion.play(el, [{ transform: `translate(${drop.from.left - r.left}px,${drop.from.top - r.top}px) rotate(2deg)` }, { transform: own }], { t: 'settle', key: 'glide' });
+      }
       function arrangeMenu(anchor) {
-        const H = boardHelpers(), go = f => { f(); saveNow(); render(); };
+        const H = boardHelpers(), go = f => { f(); boardMoved(); };
         popMenu(anchor, [
           { label: 'Group by theme', onClick: () => go(() => B().groupBy(state.wall, 'theme', H)) },
           { label: 'Group by speaker', onClick: () => go(() => B().groupBy(state.wall, 'speaker', H)) },
@@ -3673,11 +3700,11 @@
             const sel = ui.select({ options: state.wall.columns.map(c => ({ value: c.id, label: c.name })), value: state.wall.columns[0] && state.wall.columns[0].id });
             if (!state.wall.columns.length) return;
             const ok = await ui.modal({ title: `Move ${US.plural(cards.length, 'card')} to…`, body: h('div', sel), buttons: [{ label: 'Cancel', value: false, kind: 'ghost' }, { label: 'Move', value: true, kind: 'primary' }] });
-            if (ok) { B().moveCards(state.wall, cards, state.wall.columns.find(c => c.id === sel.get())); selected.clear(); saveNow(); render(); }
+            if (ok) { B().moveCards(state.wall, cards, state.wall.columns.find(c => c.id === sel.get())); selected.clear(); boardMoved(); }
           } }),
           ui.button('Hide', { small: true, onClick: () => { cards.forEach(k => { k.hidden = true; }); selected.clear(); saveNow(); render(); } }),
           ui.button('Show', { small: true, kind: 'ghost', onClick: () => { cards.forEach(k => { k.hidden = false; }); saveNow(); render(); } }),
-          ui.button('Remove', { small: true, kind: 'ghost', onClick: () => { cards.forEach(k => B().detach(state.wall, k)); selected.clear(); saveNow(); render(); } }),
+          ui.button('Remove', { small: true, kind: 'ghost', onClick: () => { cards.forEach(k => B().detach(state.wall, k)); selected.clear(); boardMoved(); } }),
           ui.button('Clear', { small: true, kind: 'ghost', onClick: () => { selected.clear(); render(); } }));
       }
       /* columns mode */
@@ -3695,12 +3722,12 @@
           c.loose ? null : swatchButton(label, i => { setColour(c, i); saveNow(); render(); }, 'Group colour'),
           h('span.wall-name', { title: c.loose ? 'Cards parked on the free board – they aren’t built until they’re in a group' : 'Click to rename', onclick: () => { if (!c.loose) renameColumn(c); } }, c.name),
           h('span.wall-count', String(c.cards.filter(k => !k.hidden && !B().isIdea(k)).length)),
-          c.loose ? null : iconBtn('left', 'Move group left', () => { if (moveColumn(ci, 'left')) { saveNow(); render(); } }, ci === 0 ? '.dim' : ''),
-          c.loose ? null : iconBtn('right', 'Move group right', () => { if (moveColumn(ci, 'right')) { saveNow(); render(); } }, ci === cols.length - 1 ? '.dim' : ''),
+          c.loose ? null : iconBtn('left', 'Move group left', () => { if (moveColumn(ci, 'left')) boardMoved({ cols: true }); }, ci === 0 ? '.dim' : ''),
+          c.loose ? null : iconBtn('right', 'Move group right', () => { if (moveColumn(ci, 'right')) boardMoved({ cols: true }); }, ci === cols.length - 1 ? '.dim' : ''),
           c.loose ? null : iconBtn('more', 'More', e => groupMenu(e.currentTarget, c, ci)));
         const body = h('div.wall-cards', { dataset: { col: ci } }, cards.map(k => cardEl(k, c)));
         if (!cards.length) body.appendChild(h('div.wall-empty', 'Drop cards here'));
-        const col = h('div.wall-col', { dataset: { col: ci }, style: { borderTopColor: label != null ? labelHex(label) : 'var(--border)' } }, head, body);
+        const col = h('div.wall-col', { dataset: { col: ci, key: c.id }, style: { borderTopColor: label != null ? labelHex(label) : 'var(--border)' } }, head, body);
         if (!c.loose) head.querySelector('.wall-grip').addEventListener('pointerdown', e => startColumnDrag(e, ci, col));
         return col;
       }
@@ -3710,12 +3737,12 @@
           { label: 'Rename…', onClick: () => renameColumn(c) },
           { label: 'Colour…', onClick: async () => { const i = await pickColour(label); if (i != null) { setColour(c, i); saveNow(); render(); } } },
           { label: 'Find more for this group…', onClick: () => startFindMore({ topic: (c.themeId && (state.themes.find(t => t.id === c.themeId) || {}).query) || c.name, column: c }) },
-          { label: 'Strongest lines first', onClick: () => { const one = { columns: [c], loose: [] }; B().sortGroups(one, 'strength', H); saveNow(); render(); } },
+          { label: 'Strongest lines first', onClick: () => { const one = { columns: [c], loose: [] }; B().sortGroups(one, 'strength', H); boardMoved(); } },
           { label: 'Idea note in this group…', onClick: async () => { const text = await ui.promptText({ title: 'Idea note', multiline: true, placeholder: 'B-roll of the market' }); if (text && text.trim()) { B().addIdea(state.wall, text, { group: c }); saveNow(); render(); } } },
-          { label: 'Move to the start', onClick: () => { if (moveColumn(ci, 0)) { saveNow(); render(); } } },
-          { label: 'Move to the end', onClick: () => { if (moveColumn(ci, cols.length - 1)) { saveNow(); render(); } } },
+          { label: 'Move to the start', onClick: () => { if (moveColumn(ci, 0)) boardMoved({ cols: true }); } },
+          { label: 'Move to the end', onClick: () => { if (moveColumn(ci, cols.length - 1)) boardMoved({ cols: true }); } },
           null,
-          { label: 'Delete group', danger: true, onClick: async () => { if (!c.cards.length || await ui.confirm({ title: `Delete “${c.name}”?`, text: `Its ${US.plural(c.cards.length, 'card')} leave the board. The lines stay in Find and Themes.`, ok: 'Delete' })) { cols.splice(cols.indexOf(c), 1); saveNow(); render(); } } }]);
+          { label: 'Delete group', danger: true, onClick: async () => { if (!c.cards.length || await ui.confirm({ title: `Delete “${c.name}”?`, text: `Its ${US.plural(c.cards.length, 'card')} leave the board. The lines stay in Find and Themes.`, ok: 'Delete' })) { cols.splice(cols.indexOf(c), 1); boardMoved({ cols: true }); } } }]);
       }
       async function renameColumn(c) { const n = await ui.promptText({ title: 'Rename group', value: c.name }); if (n && n.trim()) { c.name = n.trim(); const th = c.themeId && state.themes.find(t => t.id === c.themeId); if (th) th.name = c.name; saveNow(); render(); } }
       /** A post-it: a line (with play, ▲ ▼ and ⋯) or an idea note. */
@@ -3739,8 +3766,8 @@
               isIdea ? null : playButton(l, (tr || l).start),
               isIdea || !(t && t.path) ? null : h('button.icon-btn.wall-drag', { draggable: 'true', title: 'Drag onto the timeline', onclick: e => e.stopPropagation(), ondragstart: e => dragLines(e, [cardLine()], { labelOf: () => label }) }, US.icon('grip', 14)),
               isIdea || !(t && t.path) ? null : iconBtn('playhead', 'Put it at the playhead', () => placeAtPlayhead([cardLine()], { labelOf: () => label })),
-              free || !c || c.loose ? null : iconBtn('up', 'Move up', () => { if (moveCard(c, k, 'up')) { saveNow(); render(); } }, i === 0 ? '.dim' : ''),
-              free || !c || c.loose ? null : iconBtn('down', 'Move down', () => { if (moveCard(c, k, 'down')) { saveNow(); render(); } }, i === c.cards.length - 1 ? '.dim' : ''),
+              free || !c || c.loose ? null : iconBtn('up', 'Move up', () => { if (moveCard(c, k, 'up')) boardMoved(); }, i === 0 ? '.dim' : ''),
+              free || !c || c.loose ? null : iconBtn('down', 'Move down', () => { if (moveCard(c, k, 'down')) boardMoved(); }, i === c.cards.length - 1 ? '.dim' : ''),
               iconBtn('more', 'More', e => cardMenu(e.currentTarget, k, c)))));
         el.title = isIdea ? 'Idea note – drag to move' : `${t ? t.name : ''} · ${US.fmtDur(l.start)}–${US.fmtDur(l.end)}\nDrag to move · Shift-click to select several`;
         el.addEventListener('pointerdown', e => { if (e.target.closest('button')) return; (free ? startFreeDrag : startCardDrag)(e, k, el); });
@@ -3749,24 +3776,24 @@
       function cardMenu(anchor, k, c) {
         const isIdea = B().isIdea(k), inGroup = c && !c.loose;
         popMenu(anchor, [
-          inGroup ? { label: 'Move to the top', onClick: () => { moveCard(c, k, 'top'); saveNow(); render(); } } : null,
-          inGroup ? { label: 'Move to the bottom', onClick: () => { moveCard(c, k, 'bottom'); saveNow(); render(); } } : null,
+          inGroup ? { label: 'Move to the top', onClick: () => { moveCard(c, k, 'top'); boardMoved(); } } : null,
+          inGroup ? { label: 'Move to the bottom', onClick: () => { moveCard(c, k, 'bottom'); boardMoved(); } } : null,
           { label: 'Move to a group…', onClick: () => moveToColumnDialog(k, c) },
           null,
           isIdea ? { label: 'Edit idea…', onClick: async () => { const n = await ui.promptText({ title: 'Idea note', value: k.idea, multiline: true }); if (n != null && n.trim()) { k.idea = n.trim(); saveNow(); render(); } } } : null,
-          !isIdea && inGroup ? { label: k.pinned ? 'Unpin' : 'Pin to the top', onClick: () => { k.pinned = !k.pinned; if (k.pinned) moveIn(c.cards, c.cards.indexOf(k), 0); saveNow(); render(); } } : null,
+          !isIdea && inGroup ? { label: k.pinned ? 'Unpin' : 'Pin to the top', onClick: () => { k.pinned = !k.pinned; if (k.pinned) moveIn(c.cards, c.cards.indexOf(k), 0); boardMoved(); } } : null,
           !isIdea ? { label: k.hidden ? 'Show (include in the sequence)' : 'Hide (leave out of the sequence)', onClick: () => { k.hidden = !k.hidden; saveNow(); render(); } } : null,
           !isIdea && k.trim ? { label: 'Use the whole line (untrim)', onClick: () => { delete k.trim; saveNow(); render(); } } : null,
           !isIdea ? { label: k.note ? 'Edit note…' : 'Add a note…', onClick: async () => { const n = await ui.promptText({ title: 'Note on this card', value: k.note || '', multiline: true, placeholder: 'e.g. use with the candle B-roll' }); if (n != null) { k.note = n.trim(); saveNow(); render(); } } } : null,
           null,
-          { label: 'Remove from the board', danger: true, onClick: () => { B().detach(state.wall, k); selected.delete(k); saveNow(); render(); } }].filter((x, i, arr) => x !== null || (i > 0 && arr[i - 1] !== null)));
+          { label: 'Remove from the board', danger: true, onClick: () => { B().detach(state.wall, k); selected.delete(k); boardMoved(); } }].filter((x, i, arr) => x !== null || (i > 0 && arr[i - 1] !== null)));
       }
       async function moveToColumnDialog(k, from) {
         const others = state.wall.columns.filter(c => c !== from);
         if (!others.length) { ui.toast({ type: 'info', title: 'There’s no other group.', text: 'Add a group first.' }); return; }
         const sel = ui.select({ options: others.map(c => ({ value: c.id, label: c.name })), value: others[0].id });
         const ok = await ui.modal({ title: 'Move card to…', body: h('div', sel), buttons: [{ label: 'Cancel', value: false, kind: 'ghost' }, { label: 'Move', value: true, kind: 'primary' }] });
-        if (ok) { B().moveCards(state.wall, selected.has(k) ? Array.from(selected) : [k], state.wall.columns.find(c => c.id === sel.get())); selected.clear(); saveNow(); render(); }
+        if (ok) { B().moveCards(state.wall, selected.has(k) ? Array.from(selected) : [k], state.wall.columns.find(c => c.id === sel.get())); selected.clear(); boardMoved(); }
       }
       /** click (no drag) on a card: select it; Shift/Cmd/Ctrl adds to the selection */
       function clickCard(e, k) {
@@ -3797,6 +3824,7 @@
         const up = ev => {
           document.removeEventListener('pointermove', move); document.removeEventListener('pointerup', up);
           if (!ghost) { clickCard(ev, k); return; }
+          const from = ghost.getBoundingClientRect();
           ghost.remove(); mark && mark.remove(); el.classList.remove('dragging');
           if (!target || target.col < 0) return;
           const to = state.wall.columns[target.col];
@@ -3804,7 +3832,7 @@
           let idx = target.beforeKey ? to.cards.findIndex(x => B().keyOf(x) === target.beforeKey) : to.cards.length;
           if (idx < 0) idx = to.cards.length;
           B().moveCards(state.wall, moving, to, idx);
-          saveNow(); render();
+          boardMoved({ drop: { key: B().keyOf(k), from } });
         };
         document.addEventListener('pointermove', move); document.addEventListener('pointerup', up);
       }
@@ -3837,7 +3865,7 @@
         const up = () => {
           document.removeEventListener('pointermove', move); document.removeEventListener('pointerup', up);
           moveColumn(ci, to > ci ? to - 1 : to);
-          saveNow(); render();
+          boardMoved({ cols: true });
         };
         document.addEventListener('pointermove', move); document.addEventListener('pointerup', up);
       }
@@ -3852,7 +3880,7 @@
         scroller.appendChild(canvas);
         for (const g of wall.columns) {
           const s = B().groupSize(g), label = columnLabel(g);
-          const frame = h('div.bf-group', { style: { left: g.pos.x + 'px', top: g.pos.y + 'px', width: s.w + 'px', height: s.h + 'px', borderColor: labelHex(label), background: pastel(labelHex(label)).replace('rgb', 'rgba').replace(')', ',0.10)') } },
+          const frame = h('div.bf-group', { dataset: { key: g.id }, style: { left: g.pos.x + 'px', top: g.pos.y + 'px', width: s.w + 'px', height: s.h + 'px', borderColor: labelHex(label), background: pastel(labelHex(label)).replace('rgb', 'rgba').replace(')', ',0.10)') } },
             h('div.bf-head', { title: 'Drag to move this group' }, swatchButton(label, i => { setColour(g, i); saveNow(); render(); }, 'Group colour'), h('span.wall-name', g.name), h('span.wall-count', String(g.cards.filter(k => !k.hidden && !B().isIdea(k)).length)), iconBtn('more', 'More', e => groupMenu(e.currentTarget, g, wall.columns.indexOf(g)))));
           frame.querySelector('.bf-head').addEventListener('pointerdown', e => { if (e.target.closest('button')) return; startGroupMove(e, g, frame, scroller); });
           canvas.appendChild(frame);
@@ -3893,7 +3921,7 @@
           if (!moved) return;
           const snap = v => Math.max(0, Math.round(v / 12) * 12);
           g.pos = { x: snap(x0 + ev.clientX - sx), y: snap(y0 + ev.clientY - sy) };
-          saveNow(); render();
+          boardMoved();
         };
         document.addEventListener('pointermove', move); document.addEventListener('pointerup', up);
       }
@@ -3920,7 +3948,7 @@
           const cards = moving();
           if (hit) B().moveCards(state.wall, cards, hit.group, hit.index);
           else cards.forEach((c, i) => B().makeLoose(state.wall, c, x + i * 14, y + i * 14));
-          saveNow(); render();
+          boardMoved();
         };
         document.addEventListener('pointermove', move); document.addEventListener('pointerup', up);
       }

@@ -43,14 +43,14 @@
       const save = () => US.settings.set('broll', S);
       const seqLine = h('div.field-hint');
       const trackSel = ui.select({ options: [{ value: '0', label: 'V1' }], value: String(S.track || 0), onChange: x => { S.track = +x; save(); found = null; drawSpots(); } });
-      const mode = ui.segmented({ options: [{ value: 'jump', label: 'Jump cuts' }, { value: 'cuts', label: 'Cuts between people too' }, { value: 'every', label: 'Long stretches' }], value: S.mode || 'jump', onChange: x => { S.mode = x; save(); everyF.classList.toggle('hidden', x !== 'every'); found = null; drawSpots(); } });
+      const mode = ui.segmented({ options: [{ value: 'jump', label: 'Jump cuts' }, { value: 'cuts', label: 'Cuts between people too' }, { value: 'every', label: 'Long stretches' }], value: S.mode || 'jump', onChange: x => { S.mode = x; save(); US.motion.fold(everyF, () => everyF.classList.toggle('hidden', x !== 'every'), everyF); found = null; drawSpots(); } });
       const every = ui.slider({ label: 'A cutaway every', min: 5, max: 30, step: 1, value: S.every || 10, fmt: x => x + ' s', onChange: x => { S.every = x; save(); found = null; drawSpots(); } });
       const everyF = h('div', every); everyF.classList.toggle('hidden', (S.mode || 'jump') !== 'every');
       const len = ui.slider({ label: 'Cutaway length', min: 1.5, max: 8, step: 0.5, value: S.len || 3, fmt: x => x.toFixed(1) + ' s', onChange: x => { S.len = x; save(); found = null; drawSpots(); } });
       const lead = ui.slider({ label: 'Starts before the cut', min: 0, max: 2, step: 0.25, value: S.lead != null ? S.lead : 1, fmt: x => x.toFixed(2).replace(/0$/, '') + ' s', onChange: x => { S.lead = x; save(); found = null; drawSpots(); } });
       const source = ui.sourcePicker({ modes: ['bin', 'selection'], kinds: ['video'], label: 'B-roll clips' });
       const footage = ui.select({ options: Object.entries((V() && V().FOOTAGE) || { travel: { label: 'Travel & B-roll' } }).map(([k, f]) => ({ value: k, label: f.label })), value: S.footage || 'any', onChange: x => { S.footage = x; save(); } });
-      const useSel = ui.toggle({ label: 'Pick the best moments with Selects', value: S.useSelects !== false, hint: 'Analyses the B-roll (about 16× real time; remembered afterwards).', onChange: x => { S.useSelects = x; save(); footageF.classList.toggle('hidden', !x); } });
+      const useSel = ui.toggle({ label: 'Pick the best moments with Selects', value: S.useSelects !== false, hint: 'Analyses the B-roll (about 16× real time; remembered afterwards).', onChange: x => { S.useSelects = x; save(); US.motion.fold(footageF, () => footageF.classList.toggle('hidden', !x), footageF); } });
       const footageF = ui.field('Kind of footage', footage); footageF.classList.toggle('hidden', S.useSelects === false);
       const keepSound = ui.toggle({ label: 'Keep the B-roll’s own sound', value: !!S.keepSound, hint: 'Off: picture only, so the interview carries on underneath.', onChange: x => { S.keepSound = x; save(); } });
       const opts = () => ({ track: +trackSel.get(), mode: mode.get(), every: every.get(), len: len.get(), lead: lead.get(), intro: 4, source, useSelects: useSel.get(), footage: footage.get(), keepSound: keepSound.get() });
