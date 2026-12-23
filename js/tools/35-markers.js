@@ -594,7 +594,7 @@
       // the buttons' keys, while this tab is showing and nothing is being typed
       document.addEventListener('keydown', e => {
         if (!showing || e.metaKey || e.ctrlKey || e.altKey || !v.el.isConnected || v.el.classList.contains('hidden')) return;
-        if (/^(INPUT|TEXTAREA|SELECT)$/.test((e.target && e.target.tagName) || '') || (e.target && e.target.isContentEditable)) return;
+        const at = e.target || {}; if ((/^(INPUT|TEXTAREA|SELECT)$/.test(at.tagName || '') && at.type !== 'checkbox') || at.isContentEditable) return;   // a box just ticked keeps the focus, and takes no letters
         if (view === 'notes') { if (pane.notes && pane.notes.key(String(e.key).toLowerCase())) e.preventDefault(); return; }
         if (!MAIN.includes(view) || editing) return;   // the pad’s keys work beside the List and Add & export too
         const b = pad.find(x => x.key && x.key.toLowerCase() === String(e.key).toLowerCase());

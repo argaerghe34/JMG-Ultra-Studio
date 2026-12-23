@@ -131,6 +131,9 @@ test('“Both”: a note keeps the timeline’s marker as its own and the clip�
   N.relink(xs, [at('clip:a:9', 10), at('t9', 12)]); assert.deepStrictEqual([n.guid, n.start, n.twin], ['t9', 12, 'clip:a:1'], 'a new id on the timeline: not mistaken for the clip’s');
   N.relink(xs, []); assert.ok(n.gone && n.twin, 'the clips weren’t read: the copy may still be there');
   N.relink(xs, [at('clip:a:1', 11)]); assert.deepStrictEqual([n.guid, n.start, n.gone, 'twin' in n], ['clip:a:1', 11, undefined, false], 'off the timeline: the clip’s marker is the note’s now');
+  N.relink(xs, [at('clip:a:1', 11), at('t9', 12)]); assert.deepStrictEqual([n.guid, n.start, n.twin, 'both' in n], ['t9', 12, 'clip:a:1', false], 'Undo brought the timeline’s back');
+  const alone = { id: 'n2', start: 10, end: null, name: 'Dark', text: 'Dark', who: '', guid: 'clip:a:1' }; N.relink([{ round: r, note: alone }], [at('clip:a:1', 10), at('t9', 10)]); assert.deepStrictEqual([alone.guid, alone.twin], ['clip:a:1', undefined], 'put on the clip only: never paired with a stranger');
+  assert.deepStrictEqual(['clip:a:1', 'clip:a:frame:750', 'g1', ''].map(N.clipOf), ['a', 'a', '', '']);
 });
 test('a new cut: markers follow their shot; moved, trimmed, repeated, removed and already there', () => {
   const c = (itemId, start, end, i, x = {}) => Object.assign({ itemId, name: itemId, start, end, in: i, out: i + (end - start) * (x.speed || 1) }, x);

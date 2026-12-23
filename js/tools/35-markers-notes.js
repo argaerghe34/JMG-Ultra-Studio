@@ -350,13 +350,14 @@
 
   /* ---------- rounds of feedback, kept with the project ----------
      store key “feedback”: [{id, name, from, date, added, subject, summary, source, seqId, seqName, notes: [{id, start, end,
-     name, text, raw, lines, who, kind, how, why, context, color, seqId, guid, twin, status: 'todo'|'done'|'skipped',
+     name, text, raw, lines, who, kind, how, why, context, color, seqId, guid, twin, both, status: 'todo'|'done'|'skipped',
      doneAt, reply}]}]. guid is the note's marker; twin, only when new markers go on “Both”, its copy on the clip
-     (“clip:<item id>:<guid>”). The marker's comment says whose note it is and which round, so it can be read – and found again when the
+     (“clip:<item id>:<guid>”), and both says the clip's copy stands in for a timeline marker that was deleted. The marker's comment says whose note it is and which round, so it can be read – and found again when the
      editor gives a changed marker a new id – without this panel. */
   const pstore = () => US.projectStore((US.ctx && US.ctx.project && US.ctx.project.path) || 'none');
-  const rounds = () => pstore().get('feedback', []) || [];
-  const save = list => { pstore().set('feedback', list); };
+  // st: the project's store, for work that began before another project was opened
+  const rounds = (st = pstore()) => st.get('feedback', []) || [];
+  const save = (list, st = pstore()) => { st.set('feedback', list); };
   const nextName = (list = rounds()) => { const n = Math.max(0, ...list.map(r => +(/^Round (\d+)$/.exec(r.name) || [0, 0])[1])); return `Round ${n + 1}`; };
   /** “Sarah · Round 2 · 23 Dec 2026” */
   const label = (r, n = {}) => [n.who || r.from, r.name, niceDate(r.date)].filter(Boolean).join(' · ');
@@ -371,6 +372,8 @@
   }
   const markerOf = (r, n) => ({ start: n.start, end: n.end, name: n.name, comment: commentOf(r, n), color: n.color != null ? n.color : 1 });
   const onClip = g => /^clip:/.test(String(g || ''));
+  /** "clip:<item id>:<marker id>" -> the item's id, or ''. An item's id has no colon; a marker's can (Resolve: "frame:750"). */
+  const clipOf = g => (/^clip:([^:]+):./.exec(String(g || '')) || [])[1] || '';
   /** The ids that came back for ONE note's marker -> {guid, twin}: the timeline's is the note's own, the clip's copy its twin (with “Both” the editor answers with both; where there's no clip, with one). */
   function placed(guids) {
     const g = (guids || []).filter(Boolean), own = g.find(x => !onClip(x)) || g[0] || '', twin = g.find(x => x !== own && onClip(x));
@@ -390,7 +393,7 @@
   /**
    * Notes matched to the markers there now: by id, else by what the marker says (a marker changed in Resolve has a new
    * id). Moves the note with its marker. A note with a copy on its clip follows the timeline's marker; when that one has
-   * been deleted and the clips' markers are in the list, the copy takes its place. -> true when something changed;
+   * been deleted and the clips' markers are in the list, the copy takes its place – until that one is back (Undo). -> true when something changed;
    * note.gone: its marker isn't there any more.
    */
   function relink(xs, markers) {
@@ -399,11 +402,16 @@
     for (const { round, note: n } of xs) {
       if (n.start == null) continue;
       let m = n.guid && by.get(n.guid);
+      if (n.both && onClip(n.guid)) {   // only for a note that had both: one placed on the clip alone is never paired with a stranger
+        const want = commentOf(round, n), same = c => markers.filter(x => onClip(x.guid) === c && !taken.has(x.guid) && x.name === n.name && String(x.comment || '').trim() === want).sort((a, b) => Math.abs(a.start - n.start) - Math.abs(b.start - n.start))[0];
+        const back = same(false), copy = back && (m || same(true));
+        if (back) { taken.add(back.guid); n.guid = back.guid; delete n.both; if (copy) { taken.add(copy.guid); n.twin = copy.guid; } m = back; changed = true; }
+      }
       if (!m) {
         const want = commentOf(round, n);
         m = markers.filter(x => !taken.has(x.guid) && x.name === n.name && String(x.comment || '').trim() === want).sort((a, b) => onClip(a.guid) - onClip(b.guid) || Math.abs(a.start - n.start) - Math.abs(b.start - n.start))[0];
         if (!m && n.twin) m = by.get(n.twin);
-        if (m) { taken.add(m.guid); n.guid = m.guid; if (n.twin && onClip(m.guid)) delete n.twin; changed = true; }
+        if (m) { taken.add(m.guid); n.guid = m.guid; if (n.twin && onClip(m.guid)) { delete n.twin; n.both = true; } changed = true; }
       }
       const gone = !m; if (!!n.gone !== gone) { if (gone) n.gone = true; else delete n.gone; changed = true; }
       if (m) { const e = m.end > m.start + 1e-6 ? m.end : null; if (Math.abs(m.start - n.start) > 1e-4 || Math.abs((e || 0) - (n.end || 0)) > 1e-4) { n.start = m.start; n.end = e; changed = true; } }
@@ -509,5 +517,5 @@
   const on = id => { const f = FEATURES.find(x => x.id === id), v = (US.settings.get('markers.features', {}) || {})[id]; return v == null ? !!(f && f.on) : !!v; };
   const setOn = (id, v) => US.settings.set('markers.features', Object.assign({}, US.settings.get('markers.features', {}), { [id]: !!v }));
 
-  US.markerNotes = { findTimes, records, read, asMarkers, canMark, plainMarker, placed, twinIn, dateOf, niceDate, today, HOW, KINDS, SYSTEM, SCHEMA, aiRequest, fromAI, rounds, save, nextName, label, commentOf, colourFor, markerOf, notesOn, tally, relink, nearby, closedGuids, around, reply, notesCSV, carry, FEATURES, on, setOn };
+  US.markerNotes = { findTimes, records, read, asMarkers, canMark, plainMarker, onClip, clipOf, placed, twinIn, store: pstore, dateOf, niceDate, today, HOW, KINDS, SYSTEM, SCHEMA, aiRequest, fromAI, rounds, save, nextName, label, commentOf, colourFor, markerOf, notesOn, tally, relink, nearby, closedGuids, around, reply, notesCSV, carry, FEATURES, on, setOn };
 })();

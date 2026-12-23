@@ -90,6 +90,8 @@ module.exports = (R) => {
     };
     return look(snap.video, true) || look(snap.audio, false);
   }
+  /** "clip:<item id>:<marker id>": an item's id has no colon, a marker's can ("frame:750", or another program's customData). */
+  const CLIP_MARKER = /^clip:([^:]+):([\s\S]+)$/;
   const tlMarkerFrame = (tl, fps) => s => Math.round(s * fps);
   function clipMarkerFrame(item) { const o = clipOrigin(item); return { fps: o.fps, toFrame: s => Math.round(s * o.fps) - o.start, toSec: f => (f + o.start) / o.fps }; }
   function ensureTracks(tl, v, a) {
@@ -269,7 +271,7 @@ module.exports = (R) => {
     updateMarkers(a) {
       const out = { done: 0, guids: {} };
       const ownerOf = g => {
-        const m = /^clip:(.+):([^:]+)$/.exec(g);
+        const m = CLIP_MARKER.exec(g);
         if (m || !a.seqId) { const it = R.needItem(m ? m[1] : a.id), c = clipMarkerFrame(it); return { owner: it, guid: m ? m[2] : g, prefix: m ? 'clip:' + m[1] + ':' : '', toFrame: c.toFrame, toSec: c.toSec, fps: c.fps }; }
         const tl = R.needSeq(a.seqId), fps = R.fps(tl);
         return { owner: tl, guid: g, prefix: '', toFrame: tlMarkerFrame(tl, fps), toSec: f => f / fps, fps };
@@ -290,7 +292,7 @@ module.exports = (R) => {
       const plain = [], byItem = new Map();
       let n = 0;
       for (const g of a.guids || []) {
-        const m = /^clip:(.+):([^:]+)$/.exec(g);
+        const m = CLIP_MARKER.exec(g);
         if (m) (byItem.get(m[1]) || byItem.set(m[1], []).get(m[1])).push(m[2]); else plain.push(g);
       }
       for (const [id, gs] of byItem) { const it = R.itemById(id); if (it) n += R.removeMarkers(it, gs); }
