@@ -25,6 +25,12 @@ const { w, US, $$, tick, boot, errors } = require('./panel-dom');
     out.estimate = { footage: /12 clips, /.test(text), local: /Cost: nothing/.test(text), cloud: /prices read on 19 Nov 2026/.test(text), assumed: /an estimate/.test(text) };
     out.downloads = $$('button', el).map(b => b.textContent.trim()).filter(t => /^Download \(/.test(t));
     out.deleteButtons = $$('button', el).filter(b => b.textContent.trim() === 'Delete').length;
+    const card = el.querySelector('[data-set="card"]'), all = $$('button', card).find(b => /^Download/.test(b.textContent.trim()));
+    out.set = { button: all && all.textContent.trim(), rows: $$('.list-title', card).map(x => x.textContent), sizes: $$('.und-model', card).every(x => /\d (MB|GB)$/.test(x.textContent)), first: el.querySelector('.und-block') === card, open: $$('.section:not(.closed)', el).length };
+    { let started = false; const dl = US.models.downloadSet; US.models.downloadSet = async () => { started = true; return { summary: '' }; };
+      all.click(); await tick(); await tick(); const m = w.document.querySelector('.modal');
+      out.licence = m ? { title: m.querySelector('.modal-title').textContent, text: m.textContent, started } : null;
+      if (m) $$('button', m).find(b => /Cancel|Not now|No/.test(b.textContent)).click(); await tick(); await tick(); if (started) out.licence.started = true; US.models.downloadSet = dl; }
     out.kept = /Kept in: /.test(text);
     out.autoUpdate = /Update models automatically/.test(text);
     out.status = (el.querySelector('.und-chip') || {}).dataset ? el.querySelector('.und-chip').dataset.state : '';

@@ -37,7 +37,7 @@ const { w, US, $$, tick, boot, loadStory, errors } = require('./panel-dom');
 
     // Settings › Listen to delivery
     US.tools.open('settings'); await tick();
-    const inSettings = w.document.querySelector('.settings-extra > [data-section="delivery"]');
+    const inSettings = w.document.querySelector('.settings-extra > [data-section="understand"] [data-section="delivery"]');
     const sec = US.settingsSections.list().find(s => s.id === 'delivery'), el = sec.create(); w.document.body.appendChild(el); await tick();
     const text = el.textContent;
     out.settings = { inSettings: inSettings ? { title: (inSettings.querySelector('.section-head') || {}).textContent || '', closed: !!inSettings.querySelector('.section.closed') } : null,

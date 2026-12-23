@@ -94,21 +94,22 @@
 
   /* ---------- who looks ---------- */
   /**
-   * The AI that looks at stills, from Settings › AI › Footage: 'cloud' (the cheapest good one the editor has a key for,
-   * or the one they chose) or 'local' (the vision model on this computer). A project kept on this computer is always local.
+   * The AI that looks at stills (Settings › Vision & listening models › Questions about a clip): 'local' (the vision
+   * model on this computer) or 'cloud' (the cheapest good one the editor has a key for, or the one they chose). With
+   * nothing chosen: this computer when it has a model, else the cloud. A project kept on this computer is always local.
    * -> {where: 'cloud'|'local'|'none', use (for US.ai.json), label, why (when 'none')}
    */
   function looker() {
     const ai = US.ai;
     if (!ai) return { where: 'none', why: 'AI isn’t available.' };
-    const want = ai.projectOffline && ai.projectOffline() ? 'local' : US.settings.get('footage.with', 'cloud');
+    const want = ai.projectOffline && ai.projectOffline() ? 'local' : US.settings.get('footage.with', '');
     // one choice for looking on this computer (Settings › Vision & listening models): Ultra Studio's own model in its
     // helper, or the editor's own in Ollama / LM Studio
     const mine = US.models && US.models.jobs ? US.models.jobs().look : '';
     const own = /^us:/.test(mine) && US.models.runtime.installed() ? US.models.get(mine.slice(3)) : null;
     const ours = own ? { where: 'local', helper: own.id, use: { provider: 'local', model: own.id }, label: `${own.name} (on this computer)` } : null;
-    if (want === 'local' && ours) return ours;
-    if (want === 'local') {
+    if (want !== 'cloud' && ours) return ours;
+    if (want === 'local' || (want !== 'cloud' && visionModel())) {
       const m = visionModel();
       return m ? { where: 'local', use: { provider: 'local', model: m }, label: `${m} (on this computer)` } : { where: 'none', needsModel: true, why: 'No model for looking at footage is chosen on this computer yet.' };
     }
@@ -122,8 +123,8 @@
   }
   /** Can stills be looked at right now? Throws a plain message saying what to switch on when not. */
   function mustBeAllowed(L = looker()) {
-    if (L.where === 'none') throw new US.UserError('AI_KEY', { title: L.why || 'Nothing is set up to look at footage.', action: 'Settings › AI › Footage: choose Claude or Gemini, or download a model for this computer.' });
-    if (L.where === 'cloud' && !US.ai.stillsOn()) throw new US.UserError('AI_FAILED', { title: 'Stills from this project aren’t allowed to leave this computer.', action: 'Settings › AI › Footage: switch on “Small stills may be sent” for this project – or choose a model on this computer, and nothing leaves.' });
+    if (L.where === 'none') throw new US.UserError('AI_KEY', { title: L.why || 'Nothing is set up to look at footage.', action: 'Settings › Vision & listening models › Questions about a clip: choose Claude or Gemini, or download a model for this computer.' });
+    if (L.where === 'cloud' && !US.ai.stillsOn()) throw new US.UserError('AI_FAILED', { title: 'Stills from this project aren’t allowed to leave this computer.', action: 'Settings › Vision & listening models › Questions about a clip: switch on “Small stills may be sent” for this project – or choose a model on this computer, and nothing leaves.' });
     return L;
   }
 
@@ -144,7 +145,7 @@
   async function download(id, job) {
     const st = await US.ai.localStatus();
     if (!st.ok) throw new US.UserError('AI_FAILED', { title: 'Ollama isn’t running on this computer.', action: 'Models on this computer run in Ollama, a free app: get it from ollama.com, open it once, then press Download again.' });
-    if (st.kind !== 'ollama') throw new US.UserError('AI_FAILED', { title: 'This needs Ollama.', action: 'LM Studio downloads models in its own window – get the model there, then choose it in Settings › AI › Footage. With Ollama (ollama.com), Ultra Studio downloads it for you.' });
+    if (st.kind !== 'ollama') throw new US.UserError('AI_FAILED', { title: 'This needs Ollama.', action: 'LM Studio downloads models in its own window – get the model there, then choose it in Settings › Vision & listening models › Questions about a clip. With Ollama (ollama.com), Ultra Studio downloads it for you.' });
     const m = ollamaModels().find(x => x.id === id) || { id, name: id, size: '' };
     job && job.set({ who: 'computer', msg: `Downloading ${m.name}${m.size ? ` (${m.size})` : ''}` });
     const p = US.ai.pullLocal(id, x => { if (job) { if (job.cancelled) p.cancel(); else if (x.total) job.progress(x.done / x.total, `Downloading ${m.name} · ${(x.done / 1e9).toFixed(1)} of ${(x.total / 1e9).toFixed(1)} GB`); else job.busy(`${m.name}: ${x.status || 'getting ready'}`); } });
@@ -163,7 +164,7 @@
     const mine = L.where === 'none' && US.models && US.models.runtime.supported() ? US.models.recommended('vision') : null;
     if (mine) {
       const M = US.models, size = M.fmtSize(M.totalBytes(mine) + (M.runtime.installed() && !M.tooOld(mine) ? 0 : M.runtime.bytes()));
-      if (!ask || !US.ui || !US.ui.modal) throw new US.UserError('AI_FAILED', { title: 'No model for looking at footage is on this computer yet.', action: `Settings › Vision & listening models: press Download next to ${mine.name} – or choose Claude or Gemini to look at footage.` });
+      if (!ask || !US.ui || !US.ui.modal) throw new US.UserError('AI_FAILED', { title: 'No model for looking at footage is on this computer yet.', action: `Settings › Vision & listening models: press Download – or choose Claude or Gemini to look at footage.` });
       const yes = await US.ui.modal({ title: `Download ${mine.name}?`, body: US.h('div', US.h('p', `It looks at stills of your footage and describes them, on this computer: nothing leaves it. ${mine.what}`), US.h('p', `It is a ${size} download from its makers’ page and needs ${mine.memory} of memory while it works. It stays until you delete it (Settings › Vision & listening models).`), mine.licenceNote ? US.h('p.field-hint', mine.licenceNote) : null, US.h('p.field-hint', 'Nothing is downloaded unless you say so here.')),
         buttons: [{ label: 'Not now', value: false, kind: 'ghost' }, { label: `Download (${size})`, value: true, kind: 'primary' }] });
       if (!yes) throw new US.UserError('CANCELLED', { title: 'Nothing was downloaded or looked at.' });
@@ -175,13 +176,13 @@
     const id = L.where === 'local' ? L.use.model : (ollamaModels().find(m => m.best) || ollamaModels()[0] || {}).id;
     if (L.where === 'local' && st.running && st.installed.some(x => sameModel(x, id))) return true;
     const m = ollamaModels().find(x => x.id === id) || { id, name: id, size: 'a few GB', what: 'Looks at stills of your footage and describes them, on this computer.' };
-    if (!ask || !US.ui || !US.ui.modal) throw new US.UserError('AI_FAILED', { title: `The model for looking at footage on this computer (${m.name}) isn’t downloaded.`, action: 'Settings › AI › Models on this computer: press Download – or choose Claude or Gemini to look at footage.' });
+    if (!ask || !US.ui || !US.ui.modal) throw new US.UserError('AI_FAILED', { title: `The model for looking at footage on this computer (${m.name}) isn’t downloaded.`, action: 'Settings › Vision & listening models: press Download – or choose Claude or Gemini to look at footage.' });
     if (!st.running) {
-      const go = await US.ui.modal({ title: 'Looking at footage on this computer needs Ollama', body: US.h('div', US.h('p', 'Ollama is a free app that runs AI models on your own computer, so nothing leaves it. It isn’t running here (or isn’t installed).'), US.h('p.field-hint', 'Get it from ollama.com, open it once, then try again. Or let Claude or Gemini look at your footage instead (Settings › AI › Footage).')),
+      const go = await US.ui.modal({ title: 'Looking at footage on this computer needs Ollama', body: US.h('div', US.h('p', 'Ollama is a free app that runs AI models on your own computer, so nothing leaves it. It isn’t running here (or isn’t installed).'), US.h('p.field-hint', 'Get it from ollama.com, open it once, then try again. Or let Claude or Gemini look at your footage instead (Settings › Vision & listening models › Questions about a clip).')),
         buttons: [{ label: 'Not now', value: '', kind: 'ghost' }, { label: 'Open Settings', value: 'settings' }, { label: 'Open ollama.com', value: 'site', kind: 'primary' }] });
       if (go === 'site') US.host.openUrl && US.host.openUrl('https://ollama.com/download');
       if (go === 'settings') US.tools.open('settings', { section: 'footage' });
-      throw new US.UserError('CANCELLED', { title: 'Nothing was looked at.', action: 'Start Ollama, or choose Claude or Gemini in Settings › AI › Footage.' });
+      throw new US.UserError('CANCELLED', { title: 'Nothing was looked at.', action: 'Start Ollama, or choose Claude or Gemini in Settings › Vision & listening models › Questions about a clip.' });
     }
     const yes = await US.ui.modal({ title: `Download ${m.name}?`, body: US.h('div', US.h('p', `${m.what} It isn’t on this computer yet.`), US.h('p', `It is a ${m.size} download${m.needs ? ` and wants ${m.needs}` : ''}. It stays on this computer until you remove it (Settings › AI › Models on this computer).`), US.h('p.field-hint', 'Nothing is downloaded unless you say so here.')),
       buttons: [{ label: 'Not now', value: false, kind: 'ghost' }, { label: `Download (${m.size})`, value: true, kind: 'primary' }] });
@@ -368,7 +369,7 @@
   /* ---------- actions (Ask's built-in commands, Overnight prep, recipes) ---------- */
   US.actions.register({
     id: 'footage.describe', tool: 'assistant', title: 'Describe the footage', changes: false,
-    describe: 'Looks at a few small stills of each clip not yet described and writes what is in it (kind of shot, setting, people, action, writing in the picture, tags), so clips can be found by what they show. Kept per file: each clip is done once. Stills go to the AI chosen in Settings › AI › Footage – Claude or Gemini (only when that is switched on for the project) or a model on this computer.',
+    describe: 'Looks at a few small stills of each clip not yet described and writes what is in it (kind of shot, setting, people, action, writing in the picture, tags), so clips can be found by what they show. Kept per file: each clip is done once. Stills go to the AI chosen in Settings › Vision & listening models › Questions about a clip – Claude or Gemini (only when that is switched on for the project) or a model on this computer.',
     params: { bin: { type: 'string', default: '', desc: 'A bin’s name or path; empty for the whole project' }, again: { type: 'boolean', default: false, desc: 'Describe clips again that are already described' } },
     examples: ['describe my footage', 'look at the footage in the Drone bin'],
     match: t => (/\b(describe|look at|look through|analyse|analyze|index|catalogue|log)\b.*\b(footage|clips|shots|b-?roll|rushes)\b/i.test(t) && !/\binterview|\bselects?\b|\bbest\b/i.test(t) ? { bin: (/\b(?:in|from) (?:the |my )?(.+?) bin\b/i.exec(t) || [])[1] || '', _score: 2.2 } : null),

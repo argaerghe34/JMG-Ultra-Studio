@@ -305,7 +305,7 @@ test('what’s in the picture: the chat reads the kept descriptions (free), says
     allowed = false;
     await C.send(chat, 'look again', hooksFor(log), { mode: 'never' });
     const last = x.ai[x.ai.length - 1].turns;
-    assert.ok(/Not possible yet: Stills from this project aren’t allowed to leave this computer\. Tell the editor: Settings › AI › Footage/.test(last[last.length - 1].user), last[last.length - 1].user);
+    assert.ok(/Not possible yet: Stills from this project aren’t allowed to leave this computer\. Tell the editor: Settings › Vision & listening models › Questions about a clip/.test(last[last.length - 1].user), last[last.length - 1].user);
     assert.strictEqual(sentStills.length, 1, 'nothing more was sent');
   } finally { US.secrets.set('anthropicKey', ''); US.ai = aiWas; US.host.call = hostWas; Object.assign(F, { lookOf: was.lookOf, listClips: was.list, grab: was.grab, looker: was.looker }); x.restore(); }
 });

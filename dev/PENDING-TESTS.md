@@ -186,6 +186,17 @@ running; a small watcher now stops it (gone 2 s after, checked in Resolve again)
   `llama-server.exe` must go when the editor is quit in the middle of an answer); Download a model from nothing (the helper is now unpacked in
   `helper-<version>.new\out` and tried with `--version` before it is used).
 
+## Not in a version yet – one button for the models, and free footage search in Ask (23 Dec 2026)
+Checked with unit and jsdom tests and in the browser preview (Premiere look, panel width). The download addresses and sizes
+were checked without downloading. Not yet run in Premiere or Resolve, nor on Windows. Still to run:
+- `node dev/e2e/run.js 14-footage 58-understand 71-local-models` in Premiere, and 71 in Resolve.
+- **By hand, either editor:** Settings › Vision & listening models: press the one Download button in an empty models folder;
+  Stop during the second model, press it again (it carries on; the first is ticked). Then all four are ticked and in use.
+  Change “Seeing” under Choose the models yourself: the row says “now: …”, and Use the recommended models puts it back.
+- **By hand, Ask with a Claude key:** “find shots of …” answers with pictures and “no AI credits were used”; Cost doesn't
+  move; “Ask … instead” does send it; then “put the second one on the timeline” knows which one is meant.
+- **Windows:** the same button (two helper programs are unpacked).
+
 ## Not in a version yet – finding shots by meaning (js/core/find.js)
 Tested on the Mac on 22 Dec 2026 with the real model and helper b12359 outside the editors, and with unit and jsdom tests.
 Still to do, in the test project, with EmbeddingGemma 2 downloaded and chosen (Settings › Vision & listening models › Finding shots):

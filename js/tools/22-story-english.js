@@ -325,7 +325,7 @@
     if (!p.length) return { summary: keys ? 'Already translated – nothing to do' : 'No interviews need translating', lines: 0, interviews: 0, missing: '' };
     // text only – but a project set to “nothing leaves this computer” has only the model on this computer, or nothing
     if (!US.ai || !US.ai.available()) throw new US.UserError('AI_KEY', US.ai && US.ai.projectOffline && US.ai.projectOffline()
-      ? { title: 'This project is set to “nothing leaves this computer”, and there’s no model on this computer to translate with.', action: 'Choose a model for reading and writing in Settings › Vision & listening models › Models on this computer – or change the project’s setting in Settings › AI.' }
+      ? { title: 'This project is set to “nothing leaves this computer”, and there’s no model on this computer to translate with.', action: 'Choose a model for reading and writing in Settings › AI › On this computer – or change the project’s setting in Settings › AI.' }
       : { title: 'Translating needs AI.', action: 'Add a Claude or Gemini key in Settings › AI, or choose a model on this computer.' });
     if (p.length > 1 && US.ai.approveTotal) await US.ai.approveTotal(SAI().cost(p.map(x => x.req)).usd, `English translation (${p.length} requests)`);
     const D = load(), missing = [], done = new Set();

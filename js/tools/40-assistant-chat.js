@@ -306,7 +306,7 @@
   /** What's kept with the project: the conversation and what was shown, without the heavy or live parts. */
   function toStored(c) {
     return { id: c.id, title: c.title, at: c.at, updated: c.updated, model: c.model, context: clip(c.context, 20000), first: clip(c.first, 4000), turns: compact(c.turns || [], { keep: 3, room: 400 }).slice(-40).map(t => ({ assistant: clip(t.assistant, 3000), user: clip(t.user, 3000) })),
-      last: c.last || '', pendingResult: clip(c.pendingResult || '', 2000), work: c.work, versions: (c.versions || []).slice(-20), spent: c.spent || 0, steps: c.steps || 0, requests: c.requests || 0, origin: c.origin || null, persona: c.persona || '', unattendedMs: c.unattendedMs || 0, seen: c.seen || null,
+      last: c.last || '', pendingResult: clip(c.pendingResult || '', 2000), work: c.work, versions: (c.versions || []).slice(-20), spent: c.spent || 0, steps: c.steps || 0, requests: c.requests || 0, origin: c.origin || null, persona: c.persona || '', aside: clip(c.aside || '', 3000), unattendedMs: c.unattendedMs || 0, seen: c.seen || null,
       followups: (c.followups || []).slice(-20).map(f => ({ id: f.id, at: f.at, made: f.made, text: clip(f.text, 600), state: f.state === 'running' ? 'pending' : f.state, tries: 0 })),
       journal: (c.journal || []).slice(-150).map(j => Object.assign({}, j, j.undo ? { undo: j.undo.slice(0, 60) } : {}, j.list ? { list: j.list.slice(0, 200) } : {}, j.guids ? { guids: j.guids.slice(0, 500) } : {})),
       items: (c.items || []).filter(x => x.k !== 'card' || x.keep).slice(-120).map(x => { const y = Object.assign({}, x); delete y.el; delete y.live; delete y.on; if (y.trace) y.trace = y.trace.slice(-60).map(t => ({ at: t.at, kind: t.kind, text: clip(t.text, 200), detail: clip(t.detail, 300) })); return y; }) };
@@ -836,17 +836,19 @@
     const system = [{ text: rules({ actions: actionsHere(), ops: { timeline: ed.opsFor('timeline'), items: ed.opsFor('items') }, tools, persona: P }), cache: '1h' }];
     const schema = Object.assign({}, STEP_SCHEMA, { properties: Object.assign({}, STEP_SCHEMA.properties, { tool: { type: 'string', enum: Object.keys(tools) } }) });
     const now = () => { const c = US.ctx || {}; return `Now: open sequence ${c.sequence ? `“${c.sequence.name}”` : 'none'}${chat.work ? `; your working sequence “${chat.work.name}”` : ''}; ${c.selection || 0} clips selected in the Project panel.`; };
+    // what the chat showed without the AI since it last spoke to it (a search on this computer): “the second one” means something
+    const aside = chat.aside ? `${chat.aside}\n\n` : ''; chat.aside = '';
     if (!chat.context) {
       const c = US.ctx || {}, story = US.story ? storySummary() : null;
       chat.context = brief({ editor: RES() ? 'DaVinci Resolve' : 'Premiere Pro', project: c.project && c.project.name, sequence: c.sequence ? { name: c.sequence.name, duration: c.sequence.duration } : null, selection: c.selection, story, mode: o.mode });
-      chat.first = lone ? `YOUR OWN FOLLOW-UP (you set it; the editor may not be at the computer): “${text}”` : `The editor says: “${text}”`;
+      chat.first = aside + (lone ? `YOUR OWN FOLLOW-UP (you set it; the editor may not be at the computer): “${text}”` : `The editor says: “${text}”`);
       // seeing and hearing (js/core/understand.js): a short digest of what's in the project's footage, when known. Without
       // `sequence`: that would ask the editor which clips the sequence uses, outside the chat's turn with the editor
       if (US.understand && typeof US.understand.context === 'function') { try { const seen = await US.understand.context({ maxChars: 6000 }); if (seen) chat.context += '\n\n' + seen; } catch (e) { /* the chat works without it */ } }
       // Listen to delivery (js/core/delivery.js): one line saying the interviews have been listened to, so “best-delivered” means something
       if (US.delivery && typeof US.delivery.digestLine === 'function') { try { const d = US.delivery.digestLine(); if (d) chat.context += '\n\n' + d; } catch (e) { /* the chat works without it */ } }
     } else {
-      chat.turns.push({ assistant: chat.last || '{}', user: (lone ? `${chat.pendingResult || ''}\n\n${now()}\nIt is now the time you set yourself. YOUR OWN FOLLOW-UP: “${text}”\nThe editor may not be at the computer. Carry on with the plan; a step that needs their say will wait for them. Finish with what you found or did.` : `${chat.pendingResult || ''}\n\n${now()}\nThe editor says: “${text}”\nSay what you understand by it and your plan, then carry on.`).trim() });
+      chat.turns.push({ assistant: chat.last || '{}', user: (lone ? `${chat.pendingResult || ''}\n\n${now()}\nIt is now the time you set yourself. YOUR OWN FOLLOW-UP: “${text}”\nThe editor may not be at the computer. Carry on with the plan; a step that needs their say will wait for them. Finish with what you found or did.` : `${chat.pendingResult || ''}\n\n${now()}\n${aside}The editor says: “${text}”\nSay what you understand by it and your plan, then carry on.`).trim() });
       chat.pendingResult = '';
     }
     const startSteps = chat.steps, startSpent = chat.spent, usd = x => (US.ai.fmtUSD ? US.ai.fmtUSD(x) : '$' + x.toFixed(2));

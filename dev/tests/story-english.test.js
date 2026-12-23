@@ -196,7 +196,7 @@ test('nothing is sent for a project kept on this computer without a model here; 
     try {
       US.ai.setProjectOffline(true);
       assert.strictEqual(US.ai.available(), false);
-      await assert.rejects(() => E.translate(job, { keys: ['ruth'] }), e => e.code === 'AI_KEY' && /nothing leaves this computer/.test(e.title) && /model on this computer/.test(e.title) && /Models on this computer/.test(e.action));
+      await assert.rejects(() => E.translate(job, { keys: ['ruth'] }), e => e.code === 'AI_KEY' && /nothing leaves this computer/.test(e.title) && /model on this computer/.test(e.title) && /Settings › AI › On this computer/.test(e.action));
       // a key doesn't change that: a project kept here is only ever translated by a model on this computer
       US.secrets.set('anthropicKey', 'sk-test');
       assert.strictEqual(US.ai.available(), false);

@@ -1,6 +1,6 @@
 {
-  "version": 2,
-  "date": "2026-12-22",
+  "version": 3,
+  "date": "2026-12-23",
   "runtime": {
     "id": "llama-server",
     "name": "The helper that runs models (llama.cpp)",
@@ -203,10 +203,7 @@
         3,
         15
       ],
-      "best": [
-        "listening"
-      ],
-      "what": "The recommended one: sees shots well (reads writing in the picture too) and can also listen, 30 seconds at a time. Listening with it is experimental – Google describes it for speech; how well it names laughter, applause or music is not proven.",
+      "what": "An optional extra for spoken words: dictation in Ask, and putting right words an interview’s transcript got wrong. Weaker than the recommended models at looking, and at telling sounds apart.",
       "files": [
         {
           "role": "model",
@@ -238,11 +235,15 @@
       "memory": "about 6.5 GB (a computer with 16 GB or more)",
       "stillsPerAsk": 4,
       "chunkSec": 30,
+      "retired": {
+        "since": "2026-12",
+        "use": "lfm3-vl-2b"
+      },
       "assume": [
         5,
         25
       ],
-      "what": "The strongest here: more careful descriptions, slower. Listening is experimental, as with E2B.",
+      "what": "Large and slow. Looks, and listens to speech.",
       "files": [
         {
           "role": "model",

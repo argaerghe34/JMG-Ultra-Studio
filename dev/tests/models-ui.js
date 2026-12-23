@@ -40,15 +40,16 @@ srv.listen(0, '127.0.0.1', async () => {
     const und = set.querySelector('.settings-extra [data-section="understand"]'), ft = set.querySelector('[data-section="footage"]'), ai = set.querySelector('[data-section="ai"]');
     out.mac = { here: US.macSenses.supported(), shown: /Use this Mac’s own hearing and face finding/.test(und.textContent) && /nothing leaves this computer/.test(und.textContent), on: US.macSenses.on() };
     out.jobs = $$('.und-job-name', und).map(x => x.firstChild.textContent);
-    out.explains = { why: /that is why you may have more than one model/.test(und.textContent), ways: /Downloaded by Ultra Studio/.test(und.textContent) && /Your own, from Ollama or LM Studio/.test(und.textContent), two: /Only the one chosen in that job’s picker is used\. Nothing runs twice/.test(und.textContent), app: /Ollama is running on this computer/.test(und.textContent) };
+    out.explains = { what: /so you can search it in plain words/.test(und.textContent), optional: /You don’t need anything here/.test(und.textContent), writing: /The model that writes \(Story, Ask, Producer\) is a different choice: AI \(optional\)/.test(und.textContent), app: /Ollama is running/.test(und.textContent) };
     out.buttons = { here: $$('.und-here button', und).map(b => b.textContent.trim()), more: $$('.und-more button', und).map(b => b.textContent.trim()) };
-    out.footage = { link: $$('button', ft).some(b => /Choose the model that looks: Models on this computer/.test(b.textContent)), downloads: $$('button', ft).filter(b => /^Download|^Remove|Use this one/.test(b.textContent.trim())).length, permission: /small stills may be sent to Claude or Gemini/.test(ft.textContent), who: /Who looks at the stills/.test(ft.textContent) };
-    out.aiCard = { label: /Model for reading and writing/.test(ai.textContent), points: /chosen in Settings › Vision & listening models › Models on this computer/.test(ai.textContent), offline: /nothing leaves this computer/.test(ai.textContent), address: /Address/.test(ai.textContent), find: $$('button', ai).some(b => b.textContent.trim() === 'Find models') };
+    const may = () => /small stills may be sent to Claude or Gemini/.test(set.querySelector('[data-section="footage"]').textContent), permission = [may()];
+    $$('[data-section="footage"] .seg', set).find(b => /Claude or Gemini/.test(b.textContent)).click(); await tick(); permission.push(may()); $$('[data-section="footage"] .seg', set).find(b => /This computer/.test(b.textContent)).click(); await tick();
+    out.footage = { downloads: $$('button', ft).filter(b => /^Download|^Remove|Use this one/.test(b.textContent.trim())).length, who: /Who looks/.test(ft.textContent), now: /Now: qwen3\.5:4b \(on this computer\)\. Free, and nothing leaves this computer\./.test(ft.textContent), permission };
+    out.aiCard = { label: /Model for reading and writing/.test(ai.textContent), points: /separate, and chosen for you: Vision & listening models, below/.test(ai.textContent), offline: /nothing leaves this computer/.test(ai.textContent), address: /Address/.test(ai.textContent), find: $$('button', ai).some(b => b.textContent.trim() === 'Find models') };
     // choosing in one place shows in the other: the AI card's picker and the section's are the same setting
     const aiSel = $$('select', ai).find(s => Array.from(s.options).some(o => /llama3/.test(o.textContent)));
     aiSel.value = 'llama3.2:latest'; aiSel.dispatchEvent(new w.Event('change')); await tick(); await new Promise(r => setTimeout(r, 200));
-    const undText = set.querySelector('.settings-extra [data-section="understand"] [data-job="text"] select');
-    out.oneSetting = { setting: US.settings.get('ai.localModel'), sectionShows: undText.options[undText.selectedIndex].textContent };
+    out.oneSetting = { setting: US.settings.get('ai.localModel'), listed: $$('.und-here .list-title', set).map(x => x.textContent).find(x => /llama3/.test(x)) };
   } catch (e) { out.errors.push(String(e && e.stack || e)); }
   console.log(JSON.stringify(out));
   process.exit(0);

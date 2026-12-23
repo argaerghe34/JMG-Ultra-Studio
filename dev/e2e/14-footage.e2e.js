@@ -66,10 +66,9 @@ try {
 }
 const encodersAfter = require('child_process').execSync(process.platform === 'win32' ? 'tasklist' : 'ps -axo comm').toString().split('\n').filter(l => /Media Encoder/i.test(l)).length;
 T.assert(encodersAfter <= encodersBefore, 'Media Encoder wasn’t started');
-// 4. Settings has the Footage section: the permission, and where the models are chosen
+// 4. Settings has who answers questions about a clip (in Vision & listening models since 23 Dec 2026)
 US.tools.open('settings', { section: 'footage' });
 await T.sleep(400);
 const sec = document.querySelector('[data-section="footage"]');
-// (since “Models on this computer, made clear” the models are listed once, in their own section: Footage keeps the permission and points there)
-T.assert(sec && /Who looks at the stills/.test(sec.textContent) && /Models on this computer/.test(sec.textContent), 'Settings › AI › Footage has the permission and points to the models: ' + (sec ? sec.textContent.slice(-160) : 'no section'));
+T.assert(sec && /Who looks/.test(sec.textContent) && !sec.querySelector('.section.closed') && sec.closest('[data-section="understand"]'), 'Settings › Vision & listening models › Questions about a clip opens and says who looks: ' + (sec ? sec.textContent.slice(-160) : 'no section'));
 return { stills: g.stills.length, how: g.how, bytes: jpg.length, size: `${g.stills[0].w}×${g.stills[0].h}`, ffmpeg: !!F.ffmpeg() };

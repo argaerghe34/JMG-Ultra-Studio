@@ -37,6 +37,41 @@
     return { steps: top.length === 1 ? [{ action: top[0].action, params: top[0].params }] : [], alternatives: top.length > 1 ? top : found.slice(1, 4) };
   }
 
+  /* ---------- finding shots without the AI ----------
+     “Find shots of a red bus”, “show me the drone clips”: the project's own footage is searched on this computer, which
+     costs nothing. Only a plain request to find something: one that also wants something done with it, asks about what
+     people say, or points at something said before goes to the AI, which can do that. */
+  const SHOTS_ASK = /^(?:(?:please|can you|could you|i want to|i need to|i’d like to|i'd like to)\s+)*(?:find|show|search for|look for|get|where are|which are|are there|do i have|do we have|have i got|have we got|i need|i want|any)\s+(?:me\s+)?(?:(?:all|any|some|the|my|our|every|other|a few|of)\s+)*/i;
+  const NOT_SHOTS = /\b(?:and|then|put|make|add|place|cut|build|use|insert|copy|move|delete|remove|rename|label|mark|markers?|bins?|folders?|sequences?|timelines?|tracks?|selected|export|download|online|stock|b[- ]?roll|cutaways?|pexels|pixabay|youtube|internet|transcripts?|interviews?|lines?|quotes?|sound ?bites?|says?|saying|said|tells?|talks?|talking|speaks?|speaking|mentions?|mentioning|explains?|about|unused|used|offline|missing|duplicates?|longest|shortest|best|worst|good|bad|blurry|soft|shaky|usable|unusable|funny|poignant|bloopers?|outtakes?|highlights?|selects?|social|vertical|off[- ]camera)\b/i;
+  function shotSearch(text) {
+    const t = String(text || '').trim().replace(/[?.!\s]+$/, ''), start = SHOTS_ASK.exec(t);
+    if (!start || t.length > 120 || /[\n;:]/.test(t)) return '';
+    const rest = t.slice(start[0].length);
+    const m = /^(?:shots?|clips?|footage|videos?|moments?|places?)\s+(?:of|with|where|showing|which show|that show|that have|containing|featuring|in which|when|from)\s+(.+)$/i.exec(rest) || /^(.{2,60}?)\s+(?:shots?|clips?|footage)$/i.exec(rest);
+    const q = m ? m[1].replace(/^(?:there(?:’s|'s| is| are)|you can see|we see|i can see)\s+/i, '').trim() : '';
+    if (!q || NOT_SHOTS.test(rest) || /^(?:it|this|that|these|those|them|him|her|same|more|else|new|like (?:this|that|it))\b/i.test(q)) return '';
+    return q;
+  }
+  /**
+   * The project's footage, searched on this computer: names, what has been seen and heard, then (with the model for it)
+   * what looks or sounds like the words. -> {rows: [{id, path, name, start, end, dur, kind, say}], ready: clips that can
+   * be found by what's in them, of: clips, state: as US.understand.search's .meaning} or null when the clips can't be listed
+   */
+  async function findShots(query, { limit = 12, job = null } = {}) {
+    const O = US.ownShots, U = US.understand; if (!O || !U) return null;
+    let list; try { list = await O.clips(); } catch (e) { return null; }
+    if (!list.length) return null;
+    const by = new Map(list.map(c => [c.path, c])), paths = list.map(c => c.path);
+    const found = await U.search(query, { paths, limit, job, waitMs: 60000 });
+    const words = String(query).toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(w => w.length > 2 && !SMALL.has(w));
+    const named = words.length ? list.filter(c => words.every(w => String(c.name).toLowerCase().includes(w))) : [];
+    const row = (c, x) => ({ id: c.id, path: c.path, name: c.name, start: x.start, end: x.end, dur: x.dur || c.duration || 0, kind: x.kind, say: x.say });
+    const rows = found.map(x => row(by.get(x.path), Object.assign({}, x, { say: x.meaning ? '' : x.text })));
+    for (const c of named) if (!rows.some(r => r.path === c.path)) rows.push(row(c, { start: 0, end: c.duration || 0, kind: 'name', say: 'by its name' }));
+    const ready = paths.filter(p => U.peek(p) || (US.find && US.find.on() && US.find.knows(p))).length;
+    return { rows: rows.slice(0, limit), ready, of: list.length, state: found.meaning || '' };
+  }
+
   /** Rough closeness of a request to each action's examples, for "did you mean". */
   const SMALL = new Set('the a an and or of to in on for with from into my me it this that these those all any some please can could you would like want make do get put'.split(' '));
   function suggest(text, n = 4) {
@@ -116,7 +151,7 @@
     return { tool: (US.tools.get(a.tool) || {}).name || '', title: a.title, detail: ps.join(' · '), changes: !!a.changes };
   }
 
-  US.assistant = { matchOffline, premiereWords, suggest, planWithAI, validatePlan, planSchema, catalogue, describeStep };
+  US.assistant = { shotSearch, findShots, matchOffline, premiereWords, suggest, planWithAI, validatePlan, planSchema, catalogue, describeStep };
 
   /* ---------- the chat screen: one chat box for everything, several chats at once ----------
      Shared by Ask and Producer (a persona on the same engine, US.chatPersonas): the chats bar and options pinned at the
@@ -546,6 +581,7 @@
       else if (it.k === 'understood') bubble(c, 'bot chat-understood', h('div.field-label', 'What I understand'), h('div', it.text));
       else if (it.k === 'plan') bubble(c, 'bot chat-plan', h('div.field-label', 'Plan'), h('ol.agent-plan-list', it.plan.map(p => h('li', p))));
       else if (it.k === 'say') bubble(c, 'bot agent-say', it.text);
+      else if (it.k === 'shots') bubble(c, 'bot wide', shotsCard(c, it));
       else if (it.k === 'step') { it.el = bubble(c, 'bot agent-tool', h('span.agent-step', US.say(it.text)), it.result ? h('span.agent-res', ' → ' + it.result) : null); }
       else if (it.k === 'result') { const el = it.on && it.on.el; if (el) el.appendChild(h('span.agent-res', ' → ' + it.text)); }
       else if (it.k === 'warn') bubble(c, 'bot agent-warn', it.text);
@@ -598,6 +634,9 @@
       // a built-in command, word for word: free and instant, with or without AI (in a new chat; a conversation goes to the AI)
       const off = matchOffline(text), fresh = !c.context;
       const own = s => s.action !== 'story.ask' && s.action !== 'edit.ask';
+      // a plain search of the footage: on this computer, with no AI credits (the AI is one press away)
+      // – also when a built-in command would take it by one word in it: “find shots of people laughing” isn’t Story’s funny moments
+      { const q = off.steps.length && !/\b(?:shots?|clips?|footage|videos?)\b/i.test(text) ? '' : shotSearch(text); if (q && await searchHere(c, text, q)) return; }
       // with AI, a request the chat can now do itself (find and download B-roll, download links) isn't answered by just opening that tab
       const opensOnly = st => st.action === 'brollfinder.find' || st.action === 'youtube.open';
       if (off.steps.length === 1 && own(off.steps[0]) && (!aiOn() || (fresh && quick(text) && !opensOnly(off.steps[0])))) { note(c, text); showPlan(c, { reply: 'Here’s what I’ll do:', steps: off.steps }); return; }
@@ -611,6 +650,30 @@
         return;
       }
       return converse(c, text);
+    }
+    /** “Find shots of…”, answered on this computer. -> false when there is nothing to search yet, so the AI can try as before */
+    async function searchHere(c, text, q) {
+      c.status = 'working'; drawTabs();
+      let r = null;
+      try {
+        await US.jobs.run({ title: `Looking for “${q}”`, tool: TOOL }, async job => { job.set({ who: 'computer', msg: 'Searching your footage on this computer' }); r = await findShots(q, { job }); return { summary: r ? `${US.plural(r.rows.length, 'moment')} found` : 'No footage to search' }; });
+      } catch (e) { if (e && e.code === 'CANCELLED') { c.status = 'idle'; drawTabs(); return true; } r = null; }
+      c.status = 'idle'; drawTabs();
+      if (!r || (!r.ready && !r.rows.length && aiOn())) return false;
+      note(c, text);
+      const it = { k: 'shots', q, text, rows: r.rows, ready: r.ready, of: r.of, state: r.state, at: Date.now() };
+      c.items.push(it); render(c, it); keep();
+      c.aside = `(Before this, the editor asked “${text}”. It was answered on their computer without you: ${r.rows.length ? r.rows.map((x, i) => `${i + 1}. ${x.name}${x.end > x.start ? ` ${US.fmtDur(x.start)}–${US.fmtDur(x.end)}` : ''}`).join('; ') : 'nothing was found'}.)`;
+      return true;
+    }
+    /** What a search on this computer found, with each shot ready to play or open. */
+    function shotsCard(c, it) {
+      const cloud = aiOn() && US.ai.provider() !== 'local', left = it.of - it.ready;
+      return [h('div', it.rows.length ? `${US.plural(it.rows.length, 'moment')} found for “${it.q}”.` : `Nothing in your footage looks or sounds like “${it.q}”.`),
+        it.rows.length ? h('div.list.sel-like', it.rows.map(x => US.ownShots.row(x, { place: x.kind !== 'sounds' && x.kind !== 'name', say: x.say }))) : null,
+        h('div.field-hint', `Searched on this computer, so no AI credits were used.${left > 0 ? ` ${it.ready ? `${left} of ${US.plural(it.of, 'clip')} haven’t` : 'None of your clips has'} been looked at yet${it.ready ? ', so shots in them may be missing' : ''}.` : ''}`),
+        h('div.row', aiOn() ? ui.button(`Ask ${US.ai.label()} instead`, { small: true, kind: 'ghost', title: cloud ? 'Sends your request and what is known about the footage to the AI: this uses AI credits' : 'Runs on this computer', onClick: () => { if (c.status === 'idle') converse(c, it.text); } }) : null,
+          left > 0 ? ui.button('Look at the rest', { small: true, kind: 'ghost', title: 'Settings › Vision & listening models', onClick: () => US.tools.open('settings', { section: 'understand' }) }) : null)];
     }
     /** A request typed in a chat that the AI doesn't handle (a built-in command): shown, and kept with the chat. */
     function note(c, text) { if (c.title === 'New chat') c.title = C.titleOf(text); const it = { k: 'me', text, at: Date.now() }; c.items.push(it); render(c, it); drawTabs(); keep(); }

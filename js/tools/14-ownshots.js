@@ -155,16 +155,16 @@
     if (!r.placed) throw new US.UserError('HOST_SCRIPT', { title: 'The shot couldn’t be placed.', action: 'Open it instead, and drag it in.' });
     US.ui.toast({ type: 'ok', title: `On V${r.track + 1} at ${US.fmtDur(s.playhead)}`, text: 'Picture only, above everything else: nothing under it changed.', timeout: 4000 });
   }
-  /** One found moment: a small picture, name and time, and what can be done with it. pick: {on, set(bool)} gives it a tick box. */
-  function row(hit, { place = false, pick = null } = {}) {
+  /** One found moment: a small picture, name and time, and what can be done with it. pick: {on, set(bool)} gives it a tick box; say: why it was found, when that isn't its looks or sound. */
+  function row(hit, { place = false, pick = null, say = '' } = {}) {
     const h = US.h, ui = US.ui, pic = h('div', { style: { width: '80px', height: '45px', flex: 'none', borderRadius: '4px', overflow: 'hidden' } });
-    if (US.footage && US.footage.grab && hit.kind === 'looks') still(hit).then(s => { if (s) pic.appendChild(h('img', { src: 'data:image/jpeg;base64,' + s, alt: '', style: { width: '100%', height: '100%', objectFit: 'cover' } })); });
+    if (US.footage && US.footage.grab && hit.kind !== 'sounds') still(hit).then(s => { if (s) pic.appendChild(h('img', { src: 'data:image/jpeg;base64,' + s, alt: '', style: { width: '100%', height: '100%', objectFit: 'cover' } })); });
     const icon = (name, title, fn) => h('button.icon-btn', { title, onclick: act(fn) }, US.icon(name, 14)), resolve = US.app.is('resolve');
     return h('div.list-row', { dataset: { own: hit.name } },
       pick ? h('input', { type: 'checkbox', checked: !!pick.on, title: 'Use this shot', onchange: e => pick.set(e.target.checked) }) : null, pic,
-      h('div.list-main', h('div.list-title', US.keep(hit.name)), h('div.list-sub', `${US.fmtDur(hit.start, true)}–${US.fmtDur(hit.end, true)} · ${hit.kind === 'sounds' ? 'sounds' : 'looks'} like it`)),
+      h('div.list-main', h('div.list-title', US.keep(hit.name)), h('div.list-sub', `${hit.end > hit.start ? `${US.fmtDur(hit.start, true)}–${US.fmtDur(hit.end, true)} · ` : ''}${say || `${hit.kind === 'sounds' ? 'sounds' : 'looks'} like it`}`)),
       icon('play', resolve ? 'Play its sound here, and select it in the Media Pool' : 'Play it in the Source Monitor', () => play(hit)),
-      icon('source', resolve ? 'Select it in the Media Pool with this moment’s In and Out marked' : 'Open it in the Source Monitor with this moment’s In and Out set', () => open(hit)),
+      !(hit.end > hit.start) ? null : icon('source', resolve ? 'Select it in the Media Pool with this moment’s In and Out marked' : 'Open it in the Source Monitor with this moment’s In and Out set', () => open(hit)),
       place ? icon('playhead', 'Put it at the playhead, on an empty track above everything (picture only)', () => placeAbove(hit)) : null);
   }
 

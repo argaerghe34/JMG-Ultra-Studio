@@ -233,7 +233,7 @@
           h('div.field-hint', 'Measuring how lines are said needs no model. ' + (D().quickModel() ? (D().quickModel().deaf ? `${D().quickModel().label} isn’t used for guesses: it heard something in silence.` : `${D().quickModel().label} makes the guesses.`) : 'No model is chosen for the guesses (Quick checks, in Settings › Vision & listening models).') + ' The model below looks for the words the transcript got wrong.'),
           ui.field('On this computer', locals.some(m => m.installed)
             ? ui.select({ options: locals.filter(m => m.installed).map(m => ({ value: m.id, label: m.name })), value: s.localModel, onChange: x => { D().setModel('local', x); draw(); } })
-            : h('div.row', h('span.field-hint.grow', locals.length ? `No listening model is on this computer yet. ${locals.map(m => m.name).join(' and ')} can listen.` : 'No listening model is available for this computer.'), ui.button('Open Vision & listening models', { small: true, onClick: () => US.tools.open('settings', { section: 'understand' }) })),
+            : h('div.row', h('span.field-hint.grow', locals.length ? `No listening model is on this computer yet. ${locals.map(m => m.name).join(' and ')} can listen: download it under “Choose the models yourself”.` : 'No listening model is available for this computer.'), ui.button('Open Vision & listening models', { small: true, onClick: () => US.tools.open('settings', { section: 'understand' }) })),
             (() => { const pl = D().plan(), h = pl.deaf || (pl.kind === 'helper' ? D().hearing()[pl.id] : null); return (h ? (h.ok ? 'Hearing check passed: given a silent clip and a tone with made-up lines, it scored none of them. ' : `${D().DEAF}: it isn’t used. `) : 'The first time a model listens it gets a hearing check (a few seconds): a silent clip and a tone with made-up lines – a model that scores them is reading the transcript, and isn’t used. ') + 'A model here first writes down what it hears without seeing the transcript; a correction it didn’t hear is dropped. What it says about how a line is said isn’t used. Download or delete models in Settings › Vision & listening models – nothing is downloaded from this screen.'; })()),
           ui.field('In the cloud', clouds.length ? ui.select({ options: clouds.map(m => ({ value: m.id, label: `${m.name} – $${m.in.toFixed(2)} in / $${m.out.toFixed(2)} out per million tokens` })), value: s.cloudModel, onChange: x => { D().setModel('cloud', x); draw(); } }) : h('span.field-hint', 'No cloud listening models are known.'),
             `${hasKey ? 'Uses your Gemini key.' : 'Needs a Gemini key in Settings › AI.'} Claude can’t hear, so it isn’t offered. The dearer models hear nuance better; prices read on ${US.ai.MEDIA_PRICES.date}.`)),
@@ -253,7 +253,7 @@
 
   US.storyDelivery = { scoresText, card, pill, heardEl, short, marks, titleOf, WHY_UNHEARD, scoreColor, chip, confirmCloud, listenNow, addToOvernight, numbers, estimateText, offers, addTerm, create, HONEST };
   // one place for the models that listen for Story: Listen to delivery, and Story › English translation › By listening
-  US.settingsSections.register({ id: 'delivery', title: 'Listening models for Story', order: 36, create });
+  US.settingsSections.register({ id: 'delivery', title: 'Listening models for Story', order: 36, within: 'understand', create });
 
   /* Ask, recipes and the offline parser: “listen to the delivery of my interviews” */
   US.actions.register({

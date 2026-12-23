@@ -777,7 +777,7 @@
     const B = backlog(P);
     base.waiting = B.todo.length; base.done = Q.items.length - B.todo.length; base.minutesLeft = Math.round(B.visionSecs / 60);
     const range = B.visionRange ? `${US.fmtDur(B.visionRange[0])}–${US.fmtDur(B.visionRange[1])}` : '';
-    const NEED = 'Listening is built in. To see what’s in the shots, download a vision model – or choose Cloud – in Settings › Vision & listening models.';
+    const NEED = 'Listening is built in. To see what’s in the shots, download the recommended models (one button) in Settings › Vision & listening models.';
     if (!B.todo.length && P.vision.kind === 'none') return Object.assign(base, { state: 'needs-model', text: `Listened to all ${US.plural(Q.items.length, 'clip')} · nothing here can look at footage yet`, note: NEED, offers: ['settings'] });
     if (!B.todo.length) return Object.assign(base, { state: 'up-to-date', text: `All ${US.plural(Q.items.length, 'clip')} looked at and listened to`, note: US.find ? US.find.note(Q.items) : '' });
     if (Q.running) return Object.assign(base, { state: 'working', text: `Understanding the footage · ${base.done} of ${Q.items.length} clips`, note: Q.last ? `Now: ${Q.last}` : '' });
@@ -1056,7 +1056,7 @@
   const TSCHEMA = { type: 'object', additionalProperties: false, required: ['text'], properties: { text: { type: 'string' } } };
   async function transcribe({ path: file = '', samples = null, sampleRate = 16000, job = null } = {}) {
     const m = listenModelHere();
-    if (!m) throw new US.UserError('NOTHING_FOUND', { title: 'Dictation needs a listening model on this computer.', action: 'Settings › Vision & listening models: download Gemma 4 E2B (it listens as well as looks). Your speech is never sent anywhere.' });
+    if (!m) throw new US.UserError('NOTHING_FOUND', { title: 'Dictation needs a listening model on this computer.', action: 'Settings › Vision & listening models › Choose the models yourself: download Gemma 4 E2B. Your speech is never sent anywhere.' });
     let data = samples, sr = sampleRate;
     if (!data && file) { const a = await US.audio.readWav(file, { targetRate: 16000 }); data = a.data; sr = a.sr || 16000; }
     if (!data || !data.length) throw new US.UserError('NOTHING_FOUND', { title: 'Nothing was heard.' });

@@ -99,7 +99,7 @@ function nullTexts(root) {
     sections: $$('.section > .section-head', set).map(x => x.firstElementChild.nextSibling.textContent),
     sentRows: $$('[data-section="sent"] .sent-req, [data-section="sent"] .sent-head', set).length,
     sentClosed: !!set.querySelector('[data-section="sent"] .section.closed'),
-    text: ['Check for updates and install', 'Another version', 'Claude API key', 'Google Gemini API key', 'Gemini model', 'Claude model', 'Read the interviews once', 'On this computer (offline)', 'Footage – what the AI may see', 'By API key', 'Monthly limit', 'Without AI – what still works', 'Keep a copy of everything sent to AI', 'Show the text and cost before sending', 'Refresh', 'Clear this project’s log', 'Open the folder', 'Classic rail', 'Notifications', 'Markers go on', 'Open data folder', 'About'].filter(t => !set.textContent.includes(t)),
+    text: ['Check for updates and install', 'Another version', 'Claude API key', 'Google Gemini API key', 'Gemini model', 'Claude model', 'Read the interviews once', 'On this computer (offline)', 'Questions about a clip', 'By API key', 'Monthly limit', 'Without AI – what still works', 'Keep a copy of everything sent to AI', 'Show the text and cost before sending', 'Refresh', 'Clear this project’s log', 'Open the folder', 'Classic rail', 'Notifications', 'Markers go on', 'Open data folder', 'About'].filter(t => !set.textContent.includes(t)),
     extra: $$('.settings-extra > [data-section]', set).map(x => x.dataset.section),
     extraClosed: $$('.settings-extra .section', set).every(x => x.classList.contains('closed')),
     extraBody: !!set.querySelector('[data-section="test-late"] .test-late'),

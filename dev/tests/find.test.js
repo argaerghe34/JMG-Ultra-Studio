@@ -216,16 +216,16 @@ test('the quiet queue builds it last, a big job waits for Overnight prep, and Ru
   } finally { os.loadavg = os0; U.routes.sound = keepSound; W.undo(); }
 });
 
-test('the model in Settings: its own picker, “Words only” or the model; how the helper starts for it; deleting it goes back to words', () => {
+test('the model in Settings: its own picker, Off (words only) or the model; how the helper starts for it; deleting it goes back to words', () => {
   const W = world({ chosen: false });
   try {
     const inv = M.inventoryFrom({ chosen: M.jobs() }), P1 = M.pickers(inv);
-    assert.deepStrictEqual([P1.find.value, P1.find.options.map(o => o.label)], ['', ['Words only – no model', 'Words, then Finder – from Ultra Studio']]);
+    assert.deepStrictEqual([P1.find.value, P1.find.options.map(o => o.label)], ['', ['Off – search by words only', 'Finder']]);
     assert.ok(!P1.look.options.concat(P1.listen.options).some(o => /Finder/.test(o.label)) && P1.text.options.some(o => o.disabled && /Finder .*finds shots only/.test(o.label)), 'never offered for looking or listening');
     M.setJob('find', 'finder'); assert.deepStrictEqual([M.jobs().find, M.pickers(inv).find.value, F.on()], ['finder', 'finder', true]);
     const a = M.startArgs(M.get('finder'), 5); assert.ok(a.includes('--embeddings') && a[a.indexOf('--ubatch-size') + 1] === '4096' && a[a.indexOf('--host') + 1] === '127.0.0.1');
     M.remove('finder'); assert.deepStrictEqual([M.jobs().find, US.settings.get('understand.findModel')], ['', '']);
-    const real = M.BUILTIN.models.find(m => m.id === 'embeddinggemma-2'); assert.ok(real.serve.embeddings && real.use.join() === 'find' && M.BUILTIN.version === 2);
+    const real = M.BUILTIN.models.find(m => m.id === 'embeddinggemma-2'); assert.ok(real.serve.embeddings && real.use.join() === 'find' && M.BUILTIN.version === 3);
     assert.ok(!M.startArgs(M.BUILTIN.models[0], 5).includes('--embeddings'));
     assert.ok(/'find'/.test(fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8')), 'index.html loads js/core/find.js');
   } finally { W.undo(); }

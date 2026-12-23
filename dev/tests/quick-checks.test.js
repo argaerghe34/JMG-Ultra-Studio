@@ -41,7 +41,7 @@ const YN = n => Object.fromEntries(Array.from({ length: n }, (_, i) => ['q' + i,
 
 test('the decision model’s entry: quick checks only, runs in today’s helper, one batch big enough and one question at a time; the list’s version is as it was', () => {
   const m = M.BUILTIN.models.find(x => x.id === D1), vl = M.BUILTIN.models.find(x => x.id === 'lfm3-vl-2b');
-  assert.deepStrictEqual([m.use, M.BUILTIN.version, m.licence, m.licenceNote], [['decide'], 2, vl.licence, vl.licenceNote]);
+  assert.deepStrictEqual([m.use, M.BUILTIN.version, m.licence, m.licenceNote], [['decide'], 3, vl.licence, vl.licenceNote]);
   assert.ok(m.needs <= 12359);
   assert.ok(m.files.every(f => f.url.includes('/7caa4b216831f7bc2db635f1a8e996c4b0e2d2d7/')), 'pinned to one commit');
   const a = M.startArgs(m, 1234, 8), v = k => a[a.indexOf(k) + 1];
@@ -126,12 +126,11 @@ test('the pickers: quick checks has its own – Off, or the model; it is never o
   const T = withModel(yes(1));
   try {
     const P = M.pickers(M.inventoryFrom({ chosen: M.jobs() }));
-    assert.deepStrictEqual([P.decide.value, P.decide.options.map(o => o.label)], [D1, ['Off', 'd1-Omni 2B – from Ultra Studio']]);
+    assert.deepStrictEqual([P.decide.value, P.decide.options.map(o => o.label)], [D1, ['Off', 'd1-Omni 2B (recommended)']]);
     assert.ok(!P.look.options.some(o => /d1/.test(o.label)) && !P.listen.options.some(o => /d1/.test(o.label)));
     assert.ok(P.text.options.some(o => o.disabled && /quick checks only/.test(o.label)));
     M.remove(D1);
     assert.deepStrictEqual([US.settings.get('understand.decideModel'), M.jobs().decide], ['', '']);
-    assert.ok(/download a model/.test(M.pickers(M.inventoryFrom({ chosen: M.jobs() })).decide.options[0].label));
   } finally { T.undo(); }
 });
 

@@ -90,33 +90,9 @@
       }
 
       /* on this computer: a local model, and the per-project "nothing leaves" switch */
-      /* Footage: may stills leave, who looks, and the optional models for this computer (never downloaded by default) */
-      function footageField() {
-        const F = US.footage; if (!F) return null;
-        const box = h('div'), proj = US.ctx && US.ctx.project ? US.ctx.project.name : '';
-        const set = (k, x) => { US.settings.set(k, x); draw(); };
-        async function draw() {
-          US.clear(box);
-          const L = F.looker(), off = US.ai.projectOffline(), cloud = US.ai.choices().filter(c => c.provider === 'claude' || c.provider === 'gemini');
-          const withSeg = ui.segmented({ options: [{ value: 'cloud', label: 'Claude or Gemini', title: 'Best descriptions. Small stills leave this computer – only for projects you switch it on for.' }, { value: 'local', label: 'A model on this computer', title: 'Nothing leaves this computer. Needs a model that can look – Settings › Vision & listening models.' }], value: off ? 'local' : US.settings.get('footage.with', 'cloud'), onChange: x => set('footage.with', x) });
-          US.append(box, [
-            h('div.field-hint', 'Ultra Studio can look at your footage so Ask can find shots by what’s in them (“the drone shots over water”) and answer questions about a clip. It looks at a few small stills of each clip – 512 pixels wide, one for a short clip, up to four for a long one – and keeps a description in words. Never video, never sound. Each clip is described once.'),
-            ui.field('Who looks at the stills', withSeg, off ? `“${proj}” is set to “nothing leaves this computer”, so only a model on this computer can look.` : L.where === 'none' ? L.why : `Now: ${L.label}.`),
-            !off && proj ? ui.toggle({ label: `“${proj}”: small stills may be sent to Claude or Gemini`, hint: 'Off until you switch it on, project by project. Ask still shows a card before it sends stills for a question. What was sent to AI lists every still that went (which clip and time) – the pictures themselves aren’t kept there.', value: US.ai.stillsOn(), onChange: x => { US.ai.setStills(x); draw(); } }) : null,
-            !off && cloud.length ? ui.field('With', ui.select({ options: [{ value: '', label: 'The cheapest that does it well (automatic)' }].concat(cloud.map(c => ({ value: c.id, label: c.label }))), value: US.settings.get('footage.model', ''), onChange: x => set('footage.model', x) }),
-              L.where === 'cloud' && L.provider === 'claude' ? `About ${US.ai.fmtUSD(F.costFor(100, 2, L.model))} for 100 clips with ${L.label} (stills in, a few lines out).` : L.where === 'cloud' ? 'Within Google’s free allowance for most projects.' : '') : null,
-            ui.field('Stills from a long clip', ui.select({ options: [1, 2, 3, 4].map(n => ({ value: String(n), label: n === 1 ? 'One' : `Up to ${n}` })), value: String(US.settings.get('footage.stills', 4)), onChange: x => set('footage.stills', +x) }), 'More stills describe a long clip better and cost a little more.'),
-            h('div.row', h('span.field-hint.grow', 'The model that looks on this computer – Ultra Studio’s own, or yours from Ollama or LM Studio – is chosen in one place, with every other model on this computer.'),
-              ui.button('Choose the model that looks: Models on this computer', { small: true, onClick: () => US.tools.open('settings', { section: 'understand' }) }))]);
-        }
-        draw();
-        const wrap = h('div', ui.section('Footage – what the AI may see', [box], { open: false }));
-        wrap.dataset.section = 'footage';
-        return wrap;
-      }
       function localField() {
         const url = ui.input({ value: US.settings.get('ai.localUrl', US.ai.LOCAL_URL), placeholder: US.ai.LOCAL_URL, onInput: x => US.settings.set('ai.localUrl', x.trim()) });
-        // the same picker as “Reading and writing” in Vision & listening models (one setting, each model listed once);
+        // the picker of the models' own part of the app (each model listed once);
         // without that part of the app, the plain list as before
         const UI = US.understandUI && US.understandUI.jobPicker && US.models ? US.understandUI : null;
         const modelSel = UI ? UI.jobPicker('text', { onChange: () => status() }) : ui.select({ options: [{ value: US.settings.get('ai.localModel', ''), label: US.settings.get('ai.localModel', '') || 'Press Find models…' }], value: US.settings.get('ai.localModel', ''), onChange: x => { US.settings.set('ai.localModel', x); status(); } });
@@ -133,7 +109,7 @@
         return ui.section('On this computer (offline)', [
           h('div.field-hint', 'A model running on this computer – Ollama (ollama.com) or LM Studio – so not even text leaves. Small models are fast but clearly weaker at story work: themes, narratives and edits come out simpler. Try an 8B model or larger.'),
           ui.field('Address', url, 'Ollama: http://localhost:11434 · LM Studio: http://localhost:1234 – it must be this computer.'),
-          ui.field('Model for reading and writing', h('div.row', h('div.grow', modelSel), find, test), 'This is the model for story work and Ask. The models that look at footage and listen are chosen in Settings › Vision & listening models › Models on this computer – every model on this computer is listed there once, with what it’s used for.'),
+          ui.field('Model for reading and writing', h('div.row', h('div.grow', modelSel), find, test), 'For story work and Ask. The models that look at your footage and listen to it are separate, and chosen for you: Vision & listening models, below.'),
           offline
         ], { open: US.settings.get('aiProvider', 'auto') === 'local' || US.ai.projectOffline() });
       }
@@ -209,7 +185,7 @@
       const hasKey = !!(US.secrets.get('anthropicKey') || US.secrets.get('geminiKey'));
       const sec = (id, title, kids, opts) => h('div', { dataset: { section: id } }, ui.section(title, kids, Object.assign({ open: false }, opts)));
       const aiCard = ui.card(h('div.card-title', 'AI (optional)'),
-        h('div.muted', 'Story (themes, moments, best lines, the wiki, translation), Ask, Producer, Name the speakers, Episode text and Overnight prep use AI when it’s set up; each says so, and shows the cost first when it’s more than your limit below. Text (your request, or transcript lines) is sent, straight to the provider you choose. Your footage stays on this computer unless you allow it for a project: a few small stills (Footage, below), or stills and sound to a cloud model (Vision & listening models), or the sound of your interviews for Story’s Listen to delivery (its own choice, below). A project set to “nothing leaves this computer” sends nothing.'),
+        h('div.muted', 'Story (themes, moments, best lines, the wiki, translation), Ask, Producer, Name the speakers, Episode text and Overnight prep use AI when it’s set up; each says so, and shows the cost first when it’s more than your limit below. Text (your request, or transcript lines) is sent, straight to the provider you choose. Your footage stays on this computer unless you allow it for a project: a few small stills, or stills and sound (Vision & listening models, below), or the sound of your interviews (Listening models for Story, in the same place). A project set to “nothing leaves this computer” sends nothing.'),
         provider, aiStatus,
         sec('ai-keys', 'API keys', [
           keyField('anthropicKey', 'Claude API key', 'From console.anthropic.com › API keys. Pay-as-you-go; typical requests cost a fraction of a penny.', 'claude'),
@@ -221,7 +197,6 @@
           ui.toggle({ label: 'Read the interviews once and share them (Claude)', hint: 'Every Story AI feature and Ask start from the same copy of your transcripts, which Claude keeps for an hour – after the first request each reads them at a twentieth of the price. Off: each feature sends its own selection of lines (the “How much the AI reads” sliders).', value: US.settings.get('ai.shareTranscripts', true) !== false, onChange: x => US.settings.set('ai.shareTranscripts', x) })
         ], { hint: 'Claude, Gemini, shared transcripts' }),
         localField(),
-        footageField(),
         sec('ai-cost', 'Cost', [
           spendBox, keysBox,
           h('div.grid2', ui.field('Ask before a request costing', askSel), ui.field('Monthly limit (US$)', capInput, 'Ultra Studio stops before going over it. Also set a limit at console.anthropic.com.')),
@@ -233,10 +208,14 @@
       const extraBox = h('div.settings-extra');
       function drawExtra() {
         US.clear(extraBox);
-        for (const x of US.settingsSections.list()) {
+        const all = US.settingsSections.list(), inner = new Map();
+        for (const x of all) {
           let el;
           try { el = x.create(); } catch (e) { US.log('error', `Settings › ${x.title} couldn’t be shown`, e.stack, 'settings'); el = ui.note('This part of Settings couldn’t be shown. The activity log (☰) has the details.', 'warn'); }
-          extraBox.appendChild(h('div', { dataset: { section: x.id } }, ui.card(ui.section(x.title, [el], { open: false }))));
+          const sec = ui.section(x.title, [el], { open: false }), box = h('div', { dataset: { section: x.id } });
+          // one that belongs with another (within: its id) is a dropdown at the end of that one, not a card of its own
+          const host = x.within && inner.get(x.within);
+          if (host) { box.appendChild(sec); host.appendChild(box); } else { box.appendChild(ui.card(sec)); extraBox.appendChild(box); inner.set(x.id, sec.querySelector('.section-body')); }
         }
       }
       drawExtra();
@@ -501,7 +480,7 @@
       return { el: v.el, onShow(opt) {
         status();
         const want = opt && opt.section;
-        if (want) setTimeout(() => { const t = v.el.querySelector(`[data-section="${want}"]`); if (!t) return; const sec = t.querySelector('.section'); if (sec && want !== 'ai') sec.classList.remove('closed'); t.scrollIntoView({ block: 'start' }); }, 30);
+        if (want) setTimeout(() => { const t = v.el.querySelector(`[data-section="${want}"]`); if (!t) return; const sec = t.querySelector('.section'); if (sec && want !== 'ai') sec.classList.remove('closed'); for (let up = t.parentElement && t.parentElement.closest('.section'); up; up = up.parentElement && up.parentElement.closest('.section')) up.classList.remove('closed'); t.scrollIntoView({ block: 'start' }); }, 30);
       } };
     }
   });

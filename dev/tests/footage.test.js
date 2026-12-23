@@ -31,7 +31,7 @@ test('stills leave this computer only when switched on for the project – never
   US.secrets.set('anthropicKey', 'sk-test'); US.settings.set('aiProvider', 'claude');
   try {
     assert.strictEqual(US.ai.stillsOn(), false, 'off until switched on');
-    await assert.rejects(() => US.ai.json({ system: 's', user: ['Clip:', STILL], feature: 'Describe footage' }), e => /aren’t allowed to leave this computer/.test(e.title) && /Settings › AI › Footage/.test(e.action));
+    await assert.rejects(() => US.ai.json({ system: 's', user: ['Clip:', STILL], feature: 'Describe footage' }), e => /aren’t allowed to leave this computer/.test(e.title) && /Questions about a clip/.test(e.action));
     assert.strictEqual(seen.length, 0, 'nothing was sent anywhere');
     // a model on this computer: allowed, and it gets the picture as a data URL, with the model named for footage
     const r = await US.ai.json({ system: 's', user: ['Clip:', STILL], schema: { type: 'object' }, feature: 'Describe footage', use: { provider: 'local', model: 'qwen3.5:4b' } });
@@ -165,7 +165,7 @@ test('models for this computer: nothing downloads by itself – asked first with
     assert.deepStrictEqual(asked, ['Download Qwen 3.5 (4B)?']);
     assert.ok(!seen.some(x => x[1] === '/api/pull'), 'not without a yes');
     // unattended (Overnight prep): never asks, says what to do
-    await assert.rejects(() => F.ready(job, { ask: false }), e => /isn’t downloaded/.test(e.title) && /Models on this computer: press Download/.test(e.action));
+    await assert.rejects(() => F.ready(job, { ask: false }), e => /isn’t downloaded/.test(e.title) && /Vision & listening models: press Download/.test(e.action));
     // yes → downloaded, with progress, and chosen for footage
     const progress = [];
     US.ui.modal = async () => true;

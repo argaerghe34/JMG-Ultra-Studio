@@ -599,6 +599,13 @@ body.pv-dragging, body.pv-dragging * { cursor: grabbing !important; user-select:
 .und-job + .und-job { border-top: 1px solid var(--border); }
 .und-job-name { font-weight: 600; }
 .und-job-name .field-hint { font-weight: 400; }
+.und-tick { flex: none; width: 18px; height: 18px; border-radius: 50%; border: 1px solid var(--border-2); display: flex; align-items: center; justify-content: center; font-size: 11px; align-self: flex-start; }
+.und-tick.on { background: var(--ok); border-color: var(--ok); color: #10130f; font-weight: 700; }
+.und-set .list-sub, .und-more .list-sub, .und-here .list-sub { white-space: normal; }
+.und-more .list-row { flex-wrap: wrap; }
+.und-more .list-main { flex: 1 0 100%; }
+.und-set .list-sub.und-model { color: var(--text-3); font-size: 11px; }
+.und-block + .und-drops { gap: 10px; border-top: 0; padding-top: 0; }
 .und-chip { display: flex; flex-direction: column; gap: 6px; }
 .und-chip .pill { white-space: normal; }
 .und-route { background: var(--surface-2); border: 1px solid var(--border); border-radius: 8px; padding: 9px 11px; }
@@ -637,3 +644,4 @@ body.pv-dragging, body.pv-dragging * { cursor: grabbing !important; user-select:
 .best-tick { flex: 0 0 18px; height: 18px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 11px; background: var(--surface-3); color: var(--text-2); }
 .best-tick.on { background: #3ecf8e; color: #0b1a12; }
 .best-uses[data-listening="yes"] { box-shadow: inset 3px 0 0 #3ecf8e; }
+[data-own] .list-sub { white-space: normal; }
