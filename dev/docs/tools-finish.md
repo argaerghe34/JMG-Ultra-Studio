@@ -75,8 +75,28 @@ Every marker on the **open sequence** – or on the **clips selected** in the Pr
 - **Find them**: search names and comments, and click the colour chips to show only some colours. Click a marker's time to move the playhead there (a clip's: to show it in the Source Monitor).
 - **Change them**: type a new name or comment, or pick a colour, right in the list. Tick several (or **Tick all shown**) to **recolour**, **Rename…** with a pattern (*Shot {n}*, *{name} – fixed*, *{tc}*), **Move…** earlier or later by some seconds, **Copy as text**, **Move onto the clips** / **Move onto the timeline**, or **Delete**.
 - **Add markers** in the colour chosen: **At the playhead**, **Every … seconds**, **At every cut** or **At every clip** on a track (named after the clip), or **Copy the clips' markers onto the timeline** – a snapshot of the clips' markers as timeline markers that stay put if the clips move.
-- **From notes or a review export**: paste a client's notes – one per line with a time, like *01:23 Fix the colour*, *02:10–02:25 Too long*, *[red] 03:05 Wrong name* – or load a CSV export from a review tool (a *Timecode* column, plus comment, name, colour and who wrote it). Times written from 01:00:00:00 are counted from the sequence's start.
+- **From notes or a review export**: paste a client's notes – one per line with a time, like *01:23 Fix the colour*, *02:10–02:25 Too long*, *[red] 03:05 Wrong name* – or load an export from a review tool (a *Timecode* column, plus comment, name, colour and who wrote it). Times written from 01:00:00:00 are counted from the sequence's start.
 - **Export**: the markers shown **Copy as a list**, **Copy as YouTube chapters** (first at 0:00, at least 10 s apart) or **Save as spreadsheet**. **Remove duplicates** (same time, same name, in the same place) or **Remove the ones shown**.
+- **Sort, next and previous**: the small row above the list. **Find and replace…** is in the bar for ticked markers.
+- **Up to date by itself**: when you come back to the panel it takes a quick look and reads the list again only if the timeline's markers have changed. After changing markers on clips, press **Read again**.
+- **The gear** at the top chooses what this tab shows: Client notes, the AI button, Carry to a new cut, Sort and next, Keep up to date, Search every sequence and Pictures (the last two are off to start with). The marker pad, the list and Add markers are always there.
+
+**Client notes** (beside Markers, at the top) turns feedback into a checklist:
+
+- **Paste the whole message** – an email, a WhatsApp chat, a list – or **Load a file…** (a spreadsheet, Frame.io's JSON or CSV, a Resolve marker EDL). Times are read as people write them: *1:18*, *5.44*, *9m30s*, *3 min 20 sec*, *around 2:03ish*, *between 1:00 and 1:20*. Clock times (*by 5:00 pm*) and lengths (*trim 30 seconds*) are left alone. In a reply, the older message under it is left out.
+- **Check them first.** Every note is listed with its time, its words and whose it is; change anything, untick what you don't want. Lines without a time are there too, unticked – tick one to keep it as a note about the whole film, or give it a time. **Times are off by** moves them all, for a client's copy that starts earlier or later.
+- **Work out the unclear ones with AI** splits a message that asks for several things and finds places described in words (*when she talks about her mum*) from what's said in the cut (Story's transcripts) and the clip names. It runs only when you press it and sends text only: the message, clip and marker names, and the cut's transcript. Each place says how it was found; **A guess – please check** means that. The client's own words stay under each note.
+- **Rounds**: each message is kept as a round – *Round 2*, who it's from and when it came – and every note says whose it is. **Rounds of feedback** at the bottom renames or removes one and shows the whole message. The marker's comment says the same (*— Sarah · Round 2 · 15 Dec 2026*), and each person has their own colour.
+- **Work through them**: **Done, next** ticks a note and moves the playhead to the next; **Skip** leaves one. Keys: **D** done, **N** next, **P** previous. Click a note to see the lines around it in the message, what the AI thought worth knowing, and to write what you did. **Also here** shows when another person, or another round, has a note within three seconds.
+- **Copy the reply for the client** lists what's done, what wasn't changed (with your replies) and what's left. **Save as spreadsheet** saves the same.
+- The notes and messages are kept with the project (*<project> – Project.json* in its *JMG Ultra Studio* folder), so whoever gets that folder can read them.
+
+**More** has what the gear switches on:
+
+- **Carry markers to a new cut**: choose the older and the newer cut and press **Find where they go**. Each marker follows the shot, or the words, it sits on – *Found*, *Please check* (trimmed out, used twice, or picture and sound moved apart), *Not in this cut* or *Already there*. Nothing is added until you press the button; the old cut keeps its markers, and its client notes move to the new cut with their ticks.
+- **Search every sequence**: words in the markers on every timeline in the project (not those on clips).
+- **Pictures of markers**: a picture for the ticked markers, the client notes still to do, one colour, or all – and, if you like, a page with each picture, time and note. In *Documents › JMG Ultra Studio*.
+
 - In Resolve, changing a marker takes it off and adds it again with the change – the same marker, shown the same way.
 - Ask: *add a red marker here called fix the sound*, *add a marker every 30 seconds*, *put a marker at every cut*, *copy the markers as YouTube chapters*, *remove duplicate markers*.
 

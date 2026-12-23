@@ -4,7 +4,7 @@
 const assert = require('assert'), fs = require('fs'), path = require('path'), vm = require('vm');
 const { load, test, ROOT } = require('./harness');
 const { ES5_ONLY } = require('./premiere-fake');
-const US = load(['time', 'ui', 'app', 'js/tools/11-audio-kit.js', 'js/tools/35-markers.js']);
+const US = load(['time', 'ui', 'app', 'js/tools/11-audio-kit.js', 'js/tools/35-markers-notes.js', 'js/tools/35-markers.js']);
 const T = US.time;
 
 test('US.time: timecode counts frames – 23.976 and 29.97 an hour in, drop-frame both ways, and Markers uses the same rule', () => {
