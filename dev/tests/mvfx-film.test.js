@@ -40,6 +40,8 @@ test('already titled: exactly those words – not a name inside another, a marke
   const m = n => F.planMarkers([{ name: n, start: 20 }], i, 4, t.read)[0].have; assert.ok(m('Chapter two / The flood') && !m('Chapter'));
   assert.strictEqual(plan([{ name: 'Joanna Adler (not sure)', keys: ['ruth|A'] }], [say('ruth', 9, 15)], i, { read: t.read })[0].have, true);
   const layer = info([track(2, [clip('', 3, 8, { name: 'Professor Sir Bartholomew Featherstoneha' })], 'mVFX 2')]); assert.ok(F.titled(F.wordsIn(layer, () => null), ['Professor Sir Bartholomew Featherstonehaugh-Cholmondeley']), 'a text layer is named after its first 40 letters');
+  const lines = info([track(2, [clip('', 20, 24, { name: 'CHAPTER TWO' }), clip('', 40, 44, { name: 'Chapter three' })], 'mVFX 1'), track(3, [clip('', 20.01, 24, { name: 'The flood' })], 'mVFX 2')]);   // Words as text layers: a clip a line
+  assert.deepStrictEqual(F.planMarkers([{ name: 'Chapter two / The flood', start: 20 }, { name: 'Chapter three / The flood', start: 40 }], lines, 4, () => null).map(x => x.have), [true, false]);
   const twice = F.planMarkers([{ name: 'Break', start: 20 }, { name: 'Break', start: 60 }], info([titlesOf(['d', { big: 'Break' }, 20]).track]), 4, titlesOf(['d', { big: 'Break' }, 20]).read); assert.deepStrictEqual(twice.map(x => x.have), [true, false]);
 });
 test('markers: named ones only, in order, a long marker sets its card’s length; a slash splits a card’s lines', () => {
@@ -56,7 +58,7 @@ test('a whole-film job stays on the sequence it started on; stopped halfway it s
     const into = { added: [], failed: [] }, job = { set() {}, progress() {}, check() { if (n === 2) throw Object.assign(new Error('stop'), { code: 'CANCELLED' }); } };
     await assert.rejects(F.addAll([1, 2, 3].map(at => ({ preset: {}, values: {}, at })), job, { seqId: 's1', into }), e => e.code === 'CANCELLED');
     assert.strictEqual(into.titles, 2); assert.strictEqual(into.added.length, 4, 'both layers of both titles');
-    assert.strictEqual(await F.takeOff('s1', into.added), 4);
+    assert.deepStrictEqual(await F.takeOff('s1', into.added), { done: 4, skipped: [] });
     assert.ok(calls.every(c => c[1] === 's1'), 'never the sequence opened meanwhile: ' + JSON.stringify(calls));
     await assert.rejects(F.addAll([], null, {}), /needs the sequence/);
   } finally { [US.mvfx, US.host.call, US.refreshContext, US.ctx] = was; }
@@ -75,4 +77,11 @@ test('styles: the first font this computer has, one of ours when it has none; te
   assert.strictEqual(P.styleValues(P.STYLES[0], ours).fonts.serif, 'EB Garamond');
   const v = P.installedFonts({ fonts: { serif: 'EB Garamond', sans: 'Inter', mono: 'Menlo' } }, f => f === 'Baskerville' || f === 'Arial' || f === 'EB Garamond');
   assert.deepStrictEqual(v.fonts, { serif: 'Baskerville', sans: 'Arial', mono: 'Menlo' });
+});
+
+test('what Ask hears after naming people: only those really added, and everyone left out with the reason', () => {
+  const p = (name, o) => Object.assign({ name, have: false, sure: true, fits: true }, o), a = p('Ann'), b = p('Ben'), l = [a, b, p('Cat', { have: true }), p('Dan', { sure: false }), p('Eve', { fits: false })];
+  const t = F.saidNames({ list: l, unnamed: 2 }, [a, b], { titles: 1, failed: [{ i: 1, at: 3, why: 'Track locked.' }] });
+  assert.strictEqual(t, '1 name added: Ann · didn’t go on: Ben (Track locked.) · already had a title: Cat · left out because the AI wasn’t sure of the name: Dan · no room before the next cut, so add by hand: Eve · 2 voices with no name in Story');
+  assert.strictEqual(F.saidNames({ list: [l[4]], unnamed: 0 }, [], null), 'No names were added · no room before the next cut, so add by hand: Eve');
 });

@@ -260,8 +260,10 @@
     const notes = [out.note].filter(Boolean);
     if (preset.pics && PX().files(preset, v).some(x => x.d.cut && (PX().get(x.file) || {}).nobody)) notes.push('nobody could be told apart from the background in that picture, so it moves as one');
     if (v.push && !RES && !preset.opaque) {
-      const len = out.end - out.start, mv = await US.host.call('mvfxMove', { seqId: seq.id, targets: [{ kind: 'video', track: out.track, start: out.start, end: out.end }], keys: [{ at: 0, scale: 100, x: 0, y: 0 }, { at: Math.max(0.1, len - 1 / fps), scale: 104, x: 0, y: 0 }], ease: false });
-      if (!mv.done) notes.push('the slow push wasn’t added');
+      const len = out.end - out.start;
+      let mv = null;   // the title is on by now: a push that can’t be added is said, not a failure
+      try { mv = await US.host.call('mvfxMove', { seqId: seq.id, targets: [{ kind: 'video', track: out.track, start: out.start, end: out.end }], keys: [{ at: 0, scale: 100, x: 0, y: 0 }, { at: Math.max(0.1, len - 1 / fps), scale: 104, x: 0, y: 0 }], ease: false }); } catch (e) { US.log && US.log('info', 'mVFX: the slow push wasn’t added', String((e && (e.detail || e.message)) || e), 'mvfx'); }
+      if (!mv || !mv.done) notes.push('the slow push wasn’t added');
     }
     return Object.assign(out, { dir: r.dir, frames: r.frames, drawn: r.drawn, note: notes.join(' · ') });
   }
@@ -838,7 +840,7 @@
       const FM = () => US.mvfxFilm;
       let lastAdded = [], lastSeq = '';   // what the last list put on, and the sequence it went on
       const filmBox = h('div');
-      const takeOffBtn = () => (lastAdded.length ? ui.button('Take off what was just added', { small: true, kind: 'ghost', onClick: () => US.jobs.run({ title: 'mVFX: take titles off', tool: 'mvfx' }, async () => { const n = await FM().takeOff(lastSeq, lastAdded); lastAdded = []; US.clear(filmBox); say(n ? 'Taken off again.' : 'They weren’t there any more, so nothing was taken off.', n ? 'ok' : 'warn'); return { summary: `${US.plural(n, 'clip')} taken off` }; }).catch(() => null) }) : null);
+      const takeOffBtn = () => (lastAdded.length ? ui.button('Take off what was just added', { small: true, kind: 'ghost', onClick: () => US.jobs.run({ title: 'mVFX: take titles off', tool: 'mvfx' }, async () => { const r = await FM().takeOff(lastSeq, lastAdded), n = r.done, moved = r.skipped.filter(x => !/not on the timeline/.test(x.why)).length; lastAdded = []; US.clear(filmBox); say((n ? 'Taken off again.' : moved ? 'Nothing was taken off.' : 'They weren’t there any more, so nothing was taken off.') + (moved ? ` ${US.plural(moved, 'place')} had something else in it now, so that was left alone.` : ''), n && !moved ? 'ok' : 'warn'); return { summary: `${US.plural(n, 'clip')} taken off` }; }).catch(() => null) }) : null);
       const tell = r => `${US.plural(r.titles, 'title')} added${r.failed.length ? ` · ${r.failed.length} didn’t go on: ${r.failed[0].why}` : ''}`;
       /** A list to look through before anything is added: a tick, a time, what it says. */
       function checklist(rows, addLabel, make, seq) {
@@ -897,7 +899,7 @@
         US.clear(editor);
         const ready = readyFor(preset), people = storyPeople();
         redrawMark = null;
-        const change = () => { rev++; remember(preset, values); drawPreview(); if (redrawMark) redrawMark(); };
+        const change = () => { rev++; remember(preset, values); showPictures(false); drawPreview(); if (redrawMark) redrawMark(); };
         const nudge = () => { rev++; drawPreview(); };
         const fields = (preset.fields || []).map(f => {
           const input = f.multiline ? h('textarea.input', { rows: 4, value: values.text[f.id] || '', oninput: e => { values.text[f.id] = e.target.value; change(); } }) : ui.input({ value: values.text[f.id] || '', placeholder: f.value, onInput: x => { values.text[f.id] = x; change(); } });
@@ -961,7 +963,7 @@
       put(v.body, film, groupSeg, grid, editor, install, bar);
       drawGrid(); drawEditor();
       fontsReady().then(() => { fonts = null; rev++; if (!shown) return; drawEditor(); });
-      return { el: v.el, onShow() { shown = true; t0 = performance.now(); drawPreview(); wake(); }, onHide() { shown = false; once = null; if (PX() && PX().trim && !US.jobs.current) PX().trim(12e6); if (raf) cancelAnimationFrame(raf); raf = null; } };
+      return { el: v.el, onShow() { shown = true; t0 = performance.now(); showPictures(false); drawPreview(); wake(); }, onHide() { shown = false; once = null; if (PX() && PX().trim && !US.jobs.current) PX().trim(12e6); if (raf) cancelAnimationFrame(raf); raf = null; } };
     }
   });
 
@@ -994,9 +996,9 @@
     run: async (p, job, on) => {
       const F2 = US.mvfxFilm, pr = (p.look && presetNamed(p.look)) || P().byId(get('film.name', 'nm-rule')) || P().byId('nm-rule'), roles = new Map(String(p.roles || '').split(/[;\n]/).map(x => x.split('=')).filter(x => x.length === 2).map(([n, r]) => [n.trim().toLowerCase(), r.trim()]));
       const found = await F2.findPeople(job, { seqId: on && on.seqId }), list = found.list.filter(x => !x.have && x.sure && x.fits);
-      if (!list.length) return { summary: 'Everyone Story knows by name already has a title here.' };
+      if (!list.length) return { summary: F2.saidNames(found, [], null) };
       const r = await F2.addAll(list.map(x => { const v = valuesFor(pr); v.text = { name: x.name, role: roles.get(x.name.toLowerCase()) || x.role || '' }; v.duration = x.seconds; return { preset: pr, values: v, at: x.start }; }), job, { seqId: found.seq.id });
-      return { summary: `${US.plural(r.titles, 'name')} added: ${list.map(x => x.name).join(', ')}${r.failed.length ? ` · ${r.failed.length} didn’t go on` : ''}` };
+      return { summary: F2.saidNames(found, list, r) };
     }
   });
   US.actions && US.actions.register && US.actions.register({

@@ -36,7 +36,10 @@
     for (const t of (info.video || []).filter(ours)) for (const c of t.clips || []) {
       const made = c.path ? read(path.dirname(String(c.path))) : null;
       if (made && made.values && made.values.text) out.push({ words: Object.values(made.values.text).map(flat).filter(Boolean), start: c.start });
-      else if (c.name) out.push({ words: [flat(c.name)], start: c.start, cut: true });
+      else if (c.name) {   // a title made of text layers: one clip a line, all starting together – its lines belong together
+        const with_ = out.find(x => x.cut && Math.abs(x.start - c.start) < 0.03);
+        if (with_) with_.words.push(flat(c.name)); else out.push({ words: [flat(c.name)], start: c.start, cut: true });
+      }
     }
     return out;
   }
@@ -136,13 +139,19 @@
       job && job.check && job.check();
       const it = items[i]; if (job) job.set({ who: 'computer', msg: `Title ${i + 1} of ${items.length}` });
       try { const r = await X().apply(it.preset, it.values, { at: it.at, seqId: o.seqId }, null); out.titles++; out.added.push(...X().layersOf(r.result)); }
-      catch (e) { if (e && e.code === 'CANCELLED') throw e; out.failed.push({ at: it.at, why: e.title || e.message || String(e) }); }
+      catch (e) { if (e && e.code === 'CANCELLED') throw e; out.failed.push({ at: it.at, i, why: e.title || e.message || String(e) }); }
       job && job.progress((i + 1) / items.length);
     }
     return out;
   }
-  /** Take what addAll put on off the same sequence again. -> how many clips went */
-  async function takeOff(seqId, targets) { return (await X().removeOurs(seqId, targets)).done || 0; }
+  /** Take what addAll put on off the same sequence again. -> {done: clips that went, skipped: [{start, why}] (moved since, or something else there)} */
+  async function takeOff(seqId, targets) { const r = await X().removeOurs(seqId, targets); return { done: r.done || 0, skipped: r.skipped || [] }; }
+  /** What Ask is told after naming people: who was named, whose title didn't go on, and who was left out and why. r: addAll's result for `list`, or null when nobody was tried. */
+  function saidNames(found, list, r) {
+    const bad = new Set(((r && r.failed) || []).map(f => f.i)), names = l => l.map(x => x.name).join(', '), left = found.list.filter(x => !list.includes(x)), has = left.filter(x => x.have), unsure = left.filter(x => !x.have && !x.sure), tight = left.filter(x => !x.have && x.sure && !x.fits), on = list.filter((x, i) => !bad.has(i)), off = list.filter((x, i) => bad.has(i));
+    return [on.length ? `${US.plural(on.length, 'name')} added: ${names(on)}` : 'No names were added', off.length ? `didn’t go on: ${names(off)} (${r.failed[0].why})` : '', has.length ? `already had a title: ${names(has)}` : '', unsure.length ? `left out because the AI wasn’t sure of the name: ${names(unsure)}` : '',
+      tight.length ? `no room before the next cut, so add by hand: ${names(tight)}` : '', found.unnamed ? `${US.plural(found.unnamed, 'voice')} with no name in Story` : ''].filter(Boolean).join(' · ');
+  }
   /** Is a clip's Scale keyframed (the slow push)? It then reads as no one value. */
   const pushedIn = (read, t) => { const tr = read && (read.video || []).find(x => x.index === t.track), c = tr && (tr.clips || []).find(x => Math.abs(x.start - t.start) < 0.03); return !!c && c.scale == null; };
   /** Every animated title in the open sequence in the style given. -> {done, kept (already that way), failed} */
@@ -159,5 +168,5 @@
     }
     return out;
   }
-  US.mvfxFilm = { onScreen, wordsIn, titled, planNames, planMarkers, partsOf, titlesIn, restyled, readTitle, openSeq, findPeople, addAll, takeOff, restyleAll, rolesNow, rememberRole };
+  US.mvfxFilm = { onScreen, wordsIn, titled, planNames, planMarkers, partsOf, titlesIn, restyled, readTitle, openSeq, findPeople, addAll, takeOff, saidNames, restyleAll, rolesNow, rememberRole };
 })();

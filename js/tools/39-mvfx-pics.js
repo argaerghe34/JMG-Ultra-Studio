@@ -106,6 +106,8 @@ function run(argv) {
     for (const [k, e] of Array.from(kept)) { if (n <= room) break; if (!e.asset || e.now) continue; n -= pixels(e.asset); kept.delete(k); }
     return n;
   }
+  /** The longest side a preset wants of a picture, and whether one in memory is smaller than that (and than it could be). */
+  const sizeFor = d => (d && d.multi ? MANY : LONG), short = (a, cap) => a.cap < cap && a.long > a.cap;
   /**
    * Load a picture. o: {cut, read} – what the preset needs of it (skipped where this computer can't).
    * -> the asset: {img, w, h, file, subject?, behind?, centre?, words?, nobody? (looked, and there was nobody to cut out)}
@@ -116,7 +118,11 @@ function run(argv) {
     let e = kept.get(k); if (!e) { e = { asset: null, busy: Promise.resolve(), now: 0 }; kept.set(k, e); }
     e.now++;
     const run = e.busy.then(async () => {
-      if (!e.asset) { const b = await decode(file), s = Math.min(1, (o.multi ? MANY : LONG) / Math.max(b.width, b.height)), c = canvas(b.width * s, b.height * s), x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(b, 0, 0, c.width, c.height); if (b.close) b.close(); e.asset = { img: c, w: c.width, h: c.height, file }; }
+      const cap = sizeFor(o);
+      if (!e.asset || short(e.asset, cap)) {   // not loaded yet – or only small, for a table of photos, and now it fills the frame
+        const had = e.asset, b = await decode(file), s = Math.min(1, cap / Math.max(b.width, b.height)), c = canvas(b.width * s, b.height * s), x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(b, 0, 0, c.width, c.height); const long = Math.max(b.width, b.height); if (b.close) b.close();
+        e.asset = { img: c, w: c.width, h: c.height, file, cap, long }; if (had && had.words) e.asset.words = had.words;   // where the words are is in fractions: still right
+      }
       const a = e.asset, cut = o.cut && !a.subject && !a.nobody && canCut(), read = o.read && !a.words && canRead();
       if (cut || read) {
         const r = await look(await jpegOf(a.img), (cut ? 'c' : '') + (read ? 'r' : ''));
@@ -141,7 +147,7 @@ function run(argv) {
   /** The same, held by whoever is drawing them: file -> asset, so a picture let go meanwhile is still there. */
   const held = async (preset, v) => { const list = files(preset, v), got = await Promise.all(list.map(x => load(x.file, x.d))); return new Map(list.map((x, i) => [x.file, got[i]])); };
   /** Is everything it uses loaded already (so it can be drawn now)? */
-  const loaded = (preset, v) => files(preset, v).every(x => { const a = get(x.file); return a && (!x.d.cut || a.subject || a.nobody || !canCut()) && (!x.d.read || a.words || !canRead()); });
+  const loaded = (preset, v) => files(preset, v).every(x => { const a = get(x.file); return a && !short(a, sizeFor(x.d)) && (!x.d.cut || a.subject || a.nobody || !canCut()) && (!x.d.read || a.words || !canRead()); });
   /** The picture that has to be chosen before this preset can be added, or null. */
   const missing = (preset, v) => (preset.pics || []).find(d => { if (d.optional || d.frame) return false; const f = (v.pics || {})[d.id]; return Array.isArray(f) ? !f.length : !f; }) || null;
   /** id -> the asset to draw: the chosen picture once it's loaded, else the drawn stand-in – but with `hold` (held above, for a clip that goes in the film) a chosen picture or nothing, never a stand-in for it. */
@@ -156,5 +162,5 @@ function run(argv) {
   /** What identifies the pictures of a title (for its folder's name): the files and when they were changed. */
   const sign = (preset, v) => files(preset, v).map(x => keyOf(x.file) || x.file);
 
-  US.mvfxPics = { load, get, trim, held, ready, loaded, missing, resolver, sign, files, canCut, canRead, EXT: isMac() ? ['jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp', 'heic', 'heif', 'tif', 'tiff', 'psd'] : ['jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp'], _look: look, _alphaOf: alphaOf };
+  US.mvfxPics = { load, get, trim, held, ready, loaded, missing, resolver, sign, files, canCut, canRead, EXT: isMac() ? ['jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp', 'heic', 'heif', 'tif', 'tiff', 'psd'] : ['jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp'], _look: look, _alphaOf: alphaOf, _short: short, _sizeFor: sizeFor };
 })();

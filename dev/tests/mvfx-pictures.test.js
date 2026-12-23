@@ -40,6 +40,8 @@ test('pictures in memory: a title being drawn holds its own; a chosen picture th
   const p = P.byId('pc-slow'), v = { pics: { a: '/x/a.jpg' } }, mine = { w: 1, h: 1 };
   assert.strictEqual(PX.resolver(p, v, new Map([['/x/a.jpg', mine]]))('a'), mine); assert.throws(() => PX.resolver(p, v, new Map())('a'), e => /wasn’t ready/.test(e.title));
   assert.strictEqual(typeof PX.trim(0), 'number');
+  const small = { cap: PX._sizeFor({ multi: 12 }), long: 6000 }, full = PX._sizeFor({});
+  assert.ok(PX._short(small, full), 'a 6000-pixel photo loaded small for a table is loaded again to fill the frame'); assert.ok(!PX._short({ cap: small.cap, long: 1800 }, full), 'one that was small to begin with isn’t'); assert.ok(!PX._short({ cap: full, long: 6000 }, small.cap));
 });
 if (process.platform === 'darwin' && PX.canCut()) test('macOS answers: a blank picture has nobody in it and no words (Apple’s Vision, on this computer)', async () => {
   const was = US.fsx.tempDir; US.fsx.tempDir = () => os.tmpdir();
