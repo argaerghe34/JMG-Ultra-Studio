@@ -42,7 +42,7 @@ test('unticking is quiet, and stops a tick still going', () => {
 });
 test('a round finished: the bar shines and its name shows, then all is as it was', () => {
   const p = page(), card = p.$('.card'); p.D.round(card, 'Round 2 – all done');
-  assert.ok(p.$('.note-bar > .md-shine') && p.$('.md-round').textContent === 'Round 2 – all done' && p.$('.md-round').getAttribute('aria-hidden') === 'true');
+  assert.ok(p.$('.note-bar > .md-shine') && p.$('.md-round').textContent === 'Round 2 – all done' && p.$('.md-round-words').lastChild.textContent === ' – all done' && p.$('.md-round').getAttribute('aria-hidden') === 'true');
   p.tick(p.$('.note-row')); p.ended(p.$('.md-wash'), 'md-wash'); assert.ok(p.$('.md-round'), 'a row’s end isn’t the card’s');
   p.ended(p.$('.md-round'), 'md-round'); assert.strictEqual(p.deco(), 0); assert.ok(!card.classList.contains('md-card'));
 });

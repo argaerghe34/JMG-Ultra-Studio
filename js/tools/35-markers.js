@@ -357,7 +357,7 @@
         const name = h('input.input.marker-name', { value: m.name || '', placeholder: 'Name', onchange: e => ch({ name: e.target.value }) });
         const comment = h('input.input.marker-comment', { value: m.comment || '', placeholder: 'Comment', onchange: e => ch({ comment: e.target.value }) });
         return h('div.marker-row' + (ticked.has(m.guid) ? '.on' : '') + (at === m.guid ? '.now' : ''),
-          h('input', { type: 'checkbox', checked: ticked.has(m.guid), onchange: e => { if (e.target.checked) ticked.add(m.guid); else ticked.delete(m.guid); drawBulk(); } }),
+          h('input', { type: 'checkbox', checked: ticked.has(m.guid), onchange: e => { if (e.target.checked) ticked.add(m.guid); else ticked.delete(m.guid); drawBulk(); US.markerDone.small(e.target); } }),
           swatch(m.color, c => ch({ color: c })),
           h('button.btn.small.ghost.marker-tc', { title: src.kind === 'sequence' ? 'Move the playhead here' : 'Show in the Source Monitor', onclick: () => { at = m.guid; jump(m); } }, tc(m.start, src.fps, src.zero, src.drop) + (m.end > m.start + 1e-6 ? ` · ${US.fmtDur(m.end - m.start, true)}` : '')),
           h('div.grow.marker-texts', m.clip ? h('div.field-hint', m.clip) : null,
@@ -409,7 +409,7 @@
         const list = shown();
         const counts = COLOURS.map(c => src.markers.filter(m => m.color === c.i).length);
         const chips = h('div.row.marker-chips', COLOURS.filter(c => counts[c.i]).map(c => h('button.marker-chip' + (!colours || colours.has(c.i) ? '.on' : ''), { style: { borderColor: c.hex }, title: c.name, onclick: () => { colours = colours || new Set(COLOURS.map(x => x.i)); if (colours.has(c.i)) colours.delete(c.i); else colours.add(c.i); if (colours.size === 8) colours = null; draw(); } }, h('i', { style: { background: c.hex } }), String(counts[c.i]))));
-        const all = h('label.row', h('input', { type: 'checkbox', checked: list.length > 0 && list.every(m => ticked.has(m.guid)), onchange: e => { for (const m of list) { if (e.target.checked) ticked.add(m.guid); else ticked.delete(m.guid); } draw(); } }), h('span.field-hint', `Tick all ${list.length} shown`));
+        const all = h('label.row.marker-all', h('input', { type: 'checkbox', checked: list.length > 0 && list.every(m => ticked.has(m.guid)), onchange: e => { for (const m of list) { if (e.target.checked) ticked.add(m.guid); else ticked.delete(m.guid); } draw(); US.markerDone.small(listBox.querySelector('.marker-all input')); } }), h('span.field-hint', `Tick all ${list.length} shown`));
         US.append(listBox, [chips, list.length ? all : null,
           list.length ? h('div.marker-list', list.slice(0, 500).map(row)) : ui.empty(src.markers.length ? { title: 'No markers match.', text: 'Change the search or the colours above.' } : { title: 'No markers yet', text: 'Make one with the Pad, or add many at once.', action: ui.button('Add markers', { small: true, icon: 'plus', onClick: () => show('add') }) }),
           list.length > 500 ? h('div.field-hint', `Showing the first 500 of ${list.length}.`) : null]);

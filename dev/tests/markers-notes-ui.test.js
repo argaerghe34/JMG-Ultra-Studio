@@ -9,3 +9,7 @@ test('Markers: notes as just markers, on clips with no sequence open, colours, â
   const r = cp.spawnSync(process.execPath, [path.join(__dirname, 'markers-paste-ui.js')], { encoding: 'utf8', timeout: 60000 });
   assert.strictEqual(r.status, 0, (r.stdout || '') + (r.stderr || ''));
 });
+test('Markers: ticking client notes off â€“ in place, never under the pointer, a round celebrated once (jsdom)', () => {
+  const r = cp.spawnSync(process.execPath, [path.join(__dirname, 'markers-ticks-ui.js')], { encoding: 'utf8', timeout: 60000 });
+  assert.strictEqual(r.status, 0, (r.stdout || '') + (r.stderr || ''));
+});

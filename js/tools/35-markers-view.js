@@ -44,37 +44,54 @@
     const list = () => N.rounds();
     const keepNotes = l => { N.save(l); if (onCount) onCount(); };
     const personOf = x => x.note.who || x.round.from || '';
-    const shown = () => xs.filter(x => (F.status === 'all' || x.note.status === F.status || (keyOf(x) === cur && F.status === 'todo' && x._stay)) && (!F.round || x.round.id === F.round) && (!F.who || personOf(x) === F.who));
+    const chosen = () => xs.filter(x => (!F.round || x.round.id === F.round) && (!F.who || personOf(x) === F.who));
+    const fits = x => F.status === 'all' || x.note.status === F.status;
+    const stay = new Set();   // notes just ticked (or unticked): their rows stay where they are until the list is let go (hold, below)
+    const shown = () => chosen().filter(x => fits(x) || stay.has(keyOf(x)));
+    const curNote = () => xs.find(x => keyOf(x) === cur);
+    /* What changes or reads markers goes one at a time: a marker can get a new id with every change, and two at once – two
+       quick ticks, or a tick while the markers are read – could each be left holding the other's old one. */
+    let marks = Promise.resolve();
+    const inTurn = fn => { const p = marks.then(fn); marks = p.catch(() => {}); return p; };
 
     async function read() {
       const token = ++tokens, s = curSeq(); err = null;
-      if (!s) { seq = null; xs = []; err = noSeq(); draw(); return; }
-      const l = list(), mine = N.notesOn(s.id, l);
-      try {
-        // only notes on the clips themselves need the clips read
-        const full = mine.some(x => /^clip:/.test(String(x.note.guid || ''))), now = full ? await K().readSequence(s.id, { clipMarkers: true }) : await light(s.id);
+      if (!s) { seq = null; xs = []; stay.clear(); err = noSeq(); draw(); return; }
+      const same = !!seq && seq.id === s.id;
+      await inTurn(async () => {
         if (token !== tokens) return;
-        seq = now; xs = mine;
-        let moved = N.relink(xs, now.markers);
-        const lost = xs.filter(x => x.note.gone && x.note.twin && !looked.has(s.id + keyOf(x)));
-        if (lost.length && !full) {   // off the timeline: is its copy still on the clip?
-          const all = await K().readSequence(s.id, { clipMarkers: true }); if (token !== tokens) return;
-          lost.forEach(x => looked.add(s.id + keyOf(x))); moved = N.relink(xs, all.markers) || moved;
-        }
-        if (moved) { keepNotes(l); xs = N.notesOn(s.id, l); }
-      } catch (e) { if (token !== tokens) return; seq = null; xs = mine; err = e; }
-      if (!xs.some(x => keyOf(x) === cur)) cur = '';
+        const l = list(), mine = N.notesOn(s.id, l);
+        try {
+          // only notes on the clips themselves need the clips read
+          const full = mine.some(x => /^clip:/.test(String(x.note.guid || ''))), now = full ? await K().readSequence(s.id, { clipMarkers: true }) : await light(s.id);
+          if (token !== tokens) return;
+          seq = now; xs = mine;
+          let moved = N.relink(xs, now.markers);
+          const lost = xs.filter(x => x.note.gone && x.note.twin && !looked.has(s.id + keyOf(x)));
+          if (lost.length && !full) {   // off the timeline: is its copy still on the clip?
+            const all = await K().readSequence(s.id, { clipMarkers: true }); if (token !== tokens) return;
+            lost.forEach(x => looked.add(s.id + keyOf(x))); moved = N.relink(xs, all.markers) || moved;
+          }
+          if (moved) { keepNotes(l); xs = N.notesOn(s.id, l); }
+        } catch (e) { if (token !== tokens) return; seq = null; xs = mine; err = e; }
+      });
+      if (same) await US.markerDone.idle(checklist);   // rows may come and go: not in the middle of a tick
+      if (token !== tokens) return;
+      if (!same) stay.clear();
+      if (!curNote()) cur = '';
       draw();
     }
     const saveNow = () => { keepNotes(xs.length ? merged() : list()); };
     /** The stored rounds, with the ones on screen (the same objects) in place. */
     const merged = () => { const m = new Map(xs.map(x => [x.round.id, x.round])); return list().map(r => m.get(r.id) || r); };
 
-    async function setMarker(x, fields) {
-      if (!x.note.guid || x.note.gone || !seq) return;
-      const r = await US.host.call('updateMarkers', { seqId: seq.id, markers: [Object.assign({ guid: x.note.guid }, fields)] });
-      if (r && r.guids && r.guids[x.note.guid]) x.note.guid = r.guids[x.note.guid];
-      await setTwins([x], () => fields);
+    async function setMarker(x, fields, s = seq) {
+      const g = x.note.guid; if (!g || x.note.gone || !s) return;
+      const r = await US.host.call('updateMarkers', { seqId: s.id, markers: [Object.assign({ guid: g }, fields)] }), to = (r && r.guids && r.guids[g]) || g;
+      x.note.guid = to;
+      // our own change isn't news: changed() compares with these
+      for (const ms of new Set([s.markers, s.info && s.info.markers])) for (const m of ms || []) if (m.guid === g) Object.assign(m, fields, { guid: to });
+      await setTwins([x], () => fields, undefined, s);
     }
     /** The notes whose marker also has a copy on its clip, with the copies' ids as they are now; one that isn't on its clip any more is let go. words: what the copies say, when the note has just changed. */
     async function findTwins(list, words = x => N.commentOf(x.round, x.note)) {
@@ -87,35 +104,57 @@
       }
       return out;
     }
-    async function setTwins(list, fields, words) {
+    async function setTwins(list, fields, words, s = seq) {
       try {
         const ts = await findTwins(list, words); if (!ts.length) return;
-        const r = await US.host.call('updateMarkers', { seqId: seq.id, markers: ts.map(x => Object.assign({ guid: x.note.twin }, fields(x))) });
+        const r = await US.host.call('updateMarkers', { seqId: s.id, markers: ts.map(x => Object.assign({ guid: x.note.twin }, fields(x))) });
         for (const x of ts) if (r && r.guids && r.guids[x.note.twin]) x.note.twin = r.guids[x.note.twin];
       } catch (e) { saveNow(); throw e; }   // the timeline's marker has changed already, and may have a new id
     }
-    async function setStatus(x, status) {
-      const was = x.note.status; x.note.status = status;
-      if (status === 'done') x.note.doneAt = N.today(); else delete x.note.doneAt;
-      x._stay = true; saveNow(); draw();
+    /** Only the note's row and the numbers change; the row stays where it is for now. */
+    function setStatus(x, status) {
+      const n = x.note, was = n.status; if (was === status) return;
+      n.status = status; if (status === 'done') n.doneAt = N.today(); else delete n.doneAt;
+      stay.add(keyOf(x)); saveNow(); hold.wait();
+      const row = rowOf(keyOf(x)); if (row) { row._sync(); US.markerDone.tick(row); }
+      drawHead(); countRounds();
+      if (status === 'done' && was === 'todo' && x.round.notes.every(y => y.status !== 'todo')) US.markerDone.round(card, `${x.round.name} – all done`);
       if (US.settings.get('markers.doneColour', 'keep') === 'green' && (was === 'done') !== (status === 'done')) {
-        try { await setMarker(x, { color: status === 'done' ? 0 : x.note.color != null ? x.note.color : 1 }); saveNow(); } catch (e) { ui.showError(e); }
+        const s = seq;   // the colour goes by what the note says when its turn comes
+        inTurn(async () => { await setMarker(x, { color: n.status === 'done' ? 0 : n.color != null ? n.color : 1 }, s); saveNow(); }).catch(e => ui.showError(e));
       }
     }
-    function go(x) { if (!x) return; cur = keyOf(x); xs.forEach(y => { if (y !== x) delete y._stay; }); draw(); if (x.note.start != null && seq) jump(seq.id, x.note.start); const row = el.querySelector('.note-row.now'); if (row && row.scrollIntoView) row.scrollIntoView({ block: 'nearest' }); }
+    function setNow(k) { for (const [key, on] of [[cur, false], [k, true]]) { const row = rowOf(key); if (row) row.classList.toggle('now', on); } cur = k; drawHead(); }
+    /** Where a row is in the panel's scrolling part: how far to scroll to see all of it (0: it's in view). */
+    const outBy = (row, by = 0) => { const v = row.closest('.view'); if (!v) return 0; const a = row.getBoundingClientRect(), z = v.getBoundingClientRect(); return a.top - by < z.top ? a.top - by - z.top : a.bottom - by > z.bottom ? a.bottom - by - z.bottom : 0; };
+    /** Scrolls to a note – after the tick of the one just finished has been seen, when there's no room for both. */
+    async function reveal(k, from) {
+      const row = rowOf(k), by = row ? outBy(row) : 0; if (!by) return;
+      // the button being pressed mustn't slide from under the pointer: once the finished row has gone, the next is often in view as it is
+      const pressing = !!from && [mainBtn, skipBtn].some(b => b.matches(':hover'));
+      if (from && (pressing || (!outBy(from) && outBy(from, by)))) {
+        if (US.markerDone.playing(from)) await US.markerDone.idle(from); else await US.sleep(450);
+        if (cur !== k) return; if (pressing && !hold.busy()) settle();
+        if (!rowOf(k) || !outBy(rowOf(k))) return;
+      }
+      const r = rowOf(k); if (r) r.scrollIntoView({ block: 'nearest' });
+    }
+    function go(x, from) { if (!x) return; setNow(keyOf(x)); if (x.note.start != null && seq) jump(seq.id, x.note.start); reveal(cur, from); }
     function step(by) {
-      const s = shown(); if (!s.length) return;
-      const i = s.findIndex(x => keyOf(x) === cur);
+      // from where the current note is, even when its row has gone; past those only waiting to leave
+      const s = chosen().filter(x => fits(x) || keyOf(x) === cur), i = s.findIndex(x => keyOf(x) === cur); if (!s.some(fits)) return;
       go(s[i < 0 ? (by > 0 ? 0 : s.length - 1) : (i + by + s.length) % s.length]);
     }
-    async function finish(status) {
-      const x = xs.find(y => keyOf(y) === cur); if (!x) { step(1); return; }
-      const s = shown(), i = s.indexOf(x), rest = s.slice(i + 1).concat(s.slice(0, i)).filter(y => y.note.status === 'todo');
-      await setStatus(x, status);
-      if (rest.length) go(rest[0]); else { cur = ''; draw(); ui.toast({ type: 'ok', title: 'That was the last one', text: 'Copy the reply for the client when you’re ready.' }); }
+    function finish(status) {
+      const x = curNote(); if (!x) { step(1); return; }
+      // working down with the button: the ones finished before this one needn't wait, or the next would wander down the screen
+      if (!hold.busy()) { const n = stay.size; for (const k of Array.from(stay)) if (k !== cur && !US.markerDone.playing(rowOf(k))) stay.delete(k); if (stay.size < n) drawList(); }
+      const i = xs.indexOf(x), todo = chosen().filter(y => y !== x && y.note.status === 'todo'), next = todo.find(y => xs.indexOf(y) > i) || todo[0];
+      setStatus(x, status);
+      if (next) go(next, rowOf(keyOf(x))); else { setNow(''); ui.toast({ type: 'ok', title: 'That was the last one', text: 'Copy the reply for the client when you’re ready.' }); }
     }
     /** The note's marker put at the playhead – or made there, when it has none. */
-    async function here(x) {
+    const here = x => inTurn(async () => {
       try {
         const now = await light(seq.id), t = now.playhead; if (t == null) throw new US.UserError('NOTHING_FOUND', { title: 'Couldn’t read where the playhead is.' });
         const len = x.note.end != null && x.note.start != null ? x.note.end - x.note.start : 0, onClip = /^clip:/.test(String(x.note.guid || '')), both = !!x.note.twin;
@@ -131,30 +170,43 @@
         }
         saveNow(); read();
       } catch (e) { ui.showError(e); }
-    }
+    });
 
-    function noteRow(x) {
-      const { round: r, note: n } = x, now = keyOf(x) === cur, isOpen = open.has(keyOf(x)), near = N.nearby(x, xs);
-      const box = h('input.note-tick', { type: 'checkbox', checked: n.status === 'done', title: n.status === 'done' ? 'Done – untick to put it back' : 'Tick when it’s done', onchange: e => { cur = keyOf(x); setStatus(x, e.target.checked ? 'done' : 'todo'); } });
+    const saveSoon = US.debounce(() => saveNow(), 400);
+    /** What a row shows, its status apart: the same means the row on screen can stay. */
+    const sigOf = (x, near) => JSON.stringify([x.note.start == null ? '' : tcOf(x.note.start), x.note.text, N.label(x.round, x.note), x.note.kind, x.note.how, x.note.why, x.note.context, x.note.gone, x.note.color, open.has(keyOf(x)), near.slice(0, 3).map(y => [personOf(y), y.round.name, y.note.text])]);
+    function noteRow(x, near) {
+      const { round: r, note: n } = x, k = keyOf(x), isOpen = open.has(k), skipped = h('span'), skipAt = isOpen ? h('span.note-skip') : null;
+      const box = h('input.note-tick', { type: 'checkbox', onchange: e => { setNow(k); setStatus(x, e.target.checked ? 'done' : 'todo'); } });
       const kind = n.kind && n.kind !== 'change' && N.KINDS[n.kind];
-      return h('div.note-row' + (now ? '.now' : '') + (n.status !== 'todo' ? '.closed' : ''), { style: { borderLeftColor: hex(n.color != null ? n.color : 1) } },
+      const row = h('div.note-row', { style: { borderLeftColor: hex(n.color != null ? n.color : 1) } },
         h('div.note-top', box,
           n.start != null ? h('button.btn.small.ghost.marker-tc', { title: 'Move the playhead here', onclick: () => go(x) }, tcOf(n.start)) : h('span.note-whole', 'Whole film'),
-          h('button.note-text', { title: isOpen ? 'Hide what they wrote' : 'Show what they wrote and where it came from', onclick: () => { if (isOpen) open.delete(keyOf(x)); else open.add(keyOf(x)); draw(); } }, keep(n.text))),
-        h('div.note-meta', keep(N.label(r, n)), kind ? ` · ${kind}` : '', n.how === 'guess' ? ' · place is a guess' : '', n.status === 'skipped' ? ' · skipped' : '', n.gone ? ' · its marker isn’t on this cut' : ''),
+          h('button.note-text', { title: isOpen ? 'Hide what they wrote' : 'Show what they wrote and where it came from', onclick: () => { if (isOpen) open.delete(k); else open.add(k); drawList(); } }, keep(n.text))),
+        h('div.note-meta', keep(N.label(r, n)), kind ? ` · ${kind}` : '', n.how === 'guess' ? ' · place is a guess' : '', skipped, n.gone ? ' · its marker isn’t on this cut' : ''),
         near.length ? h('div.note-near', near.slice(0, 3).map(y => h('div', `Also here – ${personOf(y) || y.round.name}${y.round !== r ? ` (${y.round.name})` : ''}: `, keep(y.note.text.slice(0, 140))))) : null,
         isOpen ? h('div.note-more',
           n.context ? h('div', h('b', 'Worth knowing: '), keep(n.context)) : null,
           n.why ? h('div.field-hint', `${N.HOW[n.how] || 'Placed'}: `, keep(n.why)) : null,
           h('div.note-source', N.around(r, n).map(l => h('div' + (l.own ? '.own' : ''), keep(l.text)))),
           n.raw && !(n.lines || []).length && /\n/.test(n.raw) ? h('div.field-hint', keep(n.raw.split('\n').slice(1).join(' · '))) : null,
-          h('input.input', { value: n.reply || '', placeholder: 'What you did, or why not – goes in the reply to the client', onchange: e => { n.reply = e.target.value.trim(); saveNow(); } }),
+          h('input.input.note-reply', { value: n.reply || '', placeholder: 'What you did, or why not – goes in the reply to the client', oninput: e => { n.reply = e.target.value.trim(); saveSoon(); }, onchange: e => { n.reply = e.target.value.trim(); saveNow(); } }),
           h('div.row.note-acts', ui.button(n.start != null && !n.gone ? 'Move it to the playhead' : 'Put it at the playhead', { small: true, onClick: () => here(x) }),
-            n.status === 'skipped' ? ui.button('Not skipped', { small: true, kind: 'ghost', onClick: () => setStatus(x, 'todo') }) : ui.button('Skip', { small: true, kind: 'ghost', onClick: () => { cur = keyOf(x); setStatus(x, 'skipped'); } }),
+            skipAt,
             ui.button('The whole message', { small: true, kind: 'ghost', onClick: () => showSource(r) }),
             ui.button('Delete…', { small: true, kind: 'ghost', onClick: async () => { if (await ui.confirm({ title: 'Delete this note?', text: 'The note and its marker go. To keep a record of it, skip it instead.', ok: 'Delete', danger: true })) drop([x]); } }))) : null);
+      let was = null;
+      row._sync = () => {
+        const s = n.status; if (s === was) return; was = s;
+        row.classList.toggle('closed', s !== 'todo'); box.checked = s === 'done'; box.title = s === 'done' ? 'Done – untick to put it back' : 'Tick when it’s done';
+        skipped.textContent = s === 'skipped' ? ' · skipped' : '';
+        if (!skipAt) return;
+        const had = skipAt.contains(document.activeElement), b = s === 'skipped' ? ui.button('Not skipped', { small: true, kind: 'ghost', onClick: () => setStatus(x, 'todo') }) : ui.button('Skip', { small: true, kind: 'ghost', onClick: () => { setNow(k); setStatus(x, 'skipped'); } });
+        US.clear(skipAt); skipAt.appendChild(b); if (had) b.focus({ preventScroll: true });
+      };
+      return row;
     }
-    async function drop(gone, roundId) {
+    const drop = (gone, roundId) => inTurn(async () => {
       try {
         const mine = gone.filter(x => x.note.seqId === (seq && seq.id)), g = mine.filter(x => x.note.guid && !x.note.gone).map(x => x.note.guid).concat((await findTwins(mine)).map(x => x.note.twin));
         if (g.length) await US.host.call('removeSequenceMarkers', { seqId: seq.id, guids: g });
@@ -162,54 +214,96 @@
         const l = merged(); for (const r of l) r.notes = r.notes.filter(n => !ids.has(r.id + '/' + n.id));
         keepNotes(l.filter(r => r.notes.length && r.id !== roundId)); read();
       } catch (e) { ui.showError(e); }
-    }
+    });
     const showSource = r => ui.modal({ title: `${r.name}${r.from ? ` – ${r.from}` : ''}`, wide: true, body: h('div', r.date ? h('div.field-hint', N.niceDate(r.date), r.subject ? ' · ' : '', keep(r.subject || '')) : null, r.summary ? h('p', keep(r.summary)) : null, h('div.note-source.whole', keep(r.source || ''))), buttons: [{ label: 'Close', value: true, kind: 'primary' }] });
 
-    function drawList() {
-      US.clear(checklist);
-      if (err && !xs.length) { checklist.appendChild(ui.card(ui.note(err.title || err.message, 'info'), err.action ? h('div.field-hint', err.action) : null)); return; }
-      if (!xs.length) return;
-      const t = N.tally(xs), rs = Array.from(new Map(xs.map(x => [x.round.id, x.round])).values()), people = Array.from(new Set(xs.map(personOf).filter(Boolean)));
-      if (F.round && !rs.some(r => r.id === F.round)) F.round = ''; if (F.who && !people.includes(F.who)) F.who = '';
-      const s = shown(), closed = t.done + t.skipped, c = xs.find(x => keyOf(x) === cur);
-      checklist.appendChild(ui.card(
-        h('div.card-title', 'Client notes', h('span.right.field-hint', `${closed} of ${t.all} finished${t.skipped ? ` · ${t.skipped} skipped` : ''}`)),
-        h('div.note-bar', h('i', { style: { width: `${Math.round(closed / t.all * 100)}%` } })),
-        h('div.note-go', ui.button('‹', { title: 'The note before', onClick: () => step(-1) }), ui.button(c ? 'Done, next' : 'Start', { kind: 'primary', icon: c ? 'check' : undefined, title: c ? 'Tick this note and go to the next one' : 'Go to the first note', onClick: () => (c ? finish('done') : step(1)) }),
-          ui.button('Skip', { title: 'Leave this one, and go to the next', disabled: !c, onClick: () => finish('skipped') }), ui.button('›', { title: 'The next note', onClick: () => step(1) })),
-        h('div.row.note-filters', ui.segmented({ value: F.status, onChange: x => { F.status = x; drawList(); }, options: [{ value: 'todo', label: `To do (${t.todo})` }, { value: 'done', label: `Done (${t.done})` }, { value: 'all', label: 'All' }] }),
-          rs.length > 1 ? ui.select({ value: F.round, onChange: x => { F.round = x; drawList(); }, options: [{ value: '', label: 'Every round' }].concat(rs.map(r => ({ value: r.id, label: [r.name, r.from, N.niceDate(r.date)].filter(Boolean).join(' · ') }))) }) : null,
-          people.length > 1 ? ui.select({ value: F.who, onChange: x => { F.who = x; drawList(); }, options: [{ value: '', label: 'Everyone' }].concat(people.map(p => ({ value: p, label: p }))) }) : null),
-        s.length ? h('div.note-list', s.slice(0, 300).map(noteRow)) : ui.empty({ icon: 'ok', title: F.status === 'todo' ? 'Nothing left to do here' : 'No notes here' }),
-        s.length > 300 ? h('div.field-hint', `Showing the first 300 of ${s.length}.`) : null,
-        h('div.row.note-acts', ui.button('Copy the reply for the client', { small: true, title: 'What’s done, what wasn’t changed and what’s still to do, with your replies – for the round and person chosen above', onClick: () => { ui.copy(N.reply(chosen(), seq || {})); ui.toast({ type: 'ok', title: 'Reply copied', text: 'Paste it into your email.' }); } }),
-          ui.button('Save as spreadsheet', { small: true, kind: 'ghost', onClick: () => { try { const f = US.audioKit.saveText(`Client notes – ${US.audioKit.safeName(seq ? seq.name : 'sequence')}.csv`, '\ufeff' + N.notesCSV(chosen(), seq || {})); ui.toast({ type: 'ok', title: 'Client notes saved', text: `In Documents › JMG Ultra Studio (${US.basename(f)}).`, action: { label: 'Open', fn: () => US.audioKit.open(f) } }); } catch (e) { ui.showError(new US.UserError('DISK', { detail: e.message })); } } }))));
+    /* The checklist is made once; after that only what changed is touched, so a tick can play out, and nobody's typing,
+       focus or place in the list is lost when something else is read. */
+    const count = h('span.right.field-hint'), fill = h('i'), rowsBox = h('div.note-list'), noneBox = h('div'), listBox = h('div', rowsBox, noneBox), rows = new Map();   // rows: key -> { el, note, round, sig }
+    const mainBtn = ui.button('Start', { kind: 'primary', onClick: () => (curNote() ? finish('done') : step(1)) }), skipBtn = ui.button('Skip', { title: 'Leave this one, and go to the next', onClick: () => finish('skipped') });
+    const statusPick = ui.segmented({ value: F.status, onChange: x => { F.status = x; refilter(); }, options: [{ value: 'todo', label: 'To do' }, { value: 'done', label: 'Done' }, { value: 'all', label: 'All' }] }), filters = h('div.row.note-filters', statusPick);
+    const card = ui.card(
+      h('div.card-title', 'Client notes', count), h('div.note-bar', fill),
+      h('div.note-go', ui.button('‹', { title: 'The note before', onClick: () => step(-1) }), mainBtn, skipBtn, ui.button('›', { title: 'The next note', onClick: () => step(1) })),
+      filters, listBox,
+      h('div.row.note-acts', ui.button('Copy the reply for the client', { small: true, title: 'What’s done, what wasn’t changed and what’s still to do, with your replies – for the round and person chosen above', onClick: () => { ui.copy(N.reply(chosen(), seq || {})); ui.toast({ type: 'ok', title: 'Reply copied', text: 'Paste it into your email.' }); } }),
+        ui.button('Save as spreadsheet', { small: true, kind: 'ghost', onClick: () => { try { const f = US.audioKit.saveText(`Client notes – ${US.audioKit.safeName(seq ? seq.name : 'sequence')}.csv`, '\ufeff' + N.notesCSV(chosen(), seq || {})); ui.toast({ type: 'ok', title: 'Client notes saved', text: `In Documents › JMG Ultra Studio (${US.basename(f)}).`, action: { label: 'Open', fn: () => US.audioKit.open(f) } }); } catch (e) { ui.showError(new US.UserError('DISK', { detail: e.message })); } } })));
+    const rowOf = k => { const r = rows.get(k); return r ? r.el : null; };
+    const hold = US.markerDone.hold(listBox, settle);
+    /** The ticked rows leave – with the current note kept in view, if it was. */
+    function settle() { const a = rowOf(cur), seen = a && !outBy(a); stay.clear(); drawList(); const b = rowOf(cur); if (seen && b && outBy(b)) b.scrollIntoView({ block: 'nearest' }); }
+    function refilter() { if (hold.waiting()) hold.now(); else settle(); }
+    /** true the first time, and when what's shown there has changed. */
+    const fresh = (el, sig) => { sig = JSON.stringify(sig); if (el._sig === sig) return false; el._sig = sig; return true; };
+    function drawHead() {
+      const t = N.tally(xs), closed = t.done + t.skipped, c = !!curNote();
+      count.textContent = `${closed} of ${t.all} finished${t.skipped ? ` · ${t.skipped} skipped` : ''}`; fill.style.width = `${t.all ? Math.round(closed / t.all * 100) : 0}%`;
+      if (fresh(mainBtn, c)) { US.clear(mainBtn); US.append(mainBtn, [c ? US.icon('check', 16) : null, h('span', c ? 'Done, next' : 'Start')]); mainBtn.title = c ? 'Tick this note and go to the next one' : 'Go to the first note'; }
+      skipBtn.disabled = !c;
+      statusPick.set(F.status); statusPick.children[0].textContent = `To do (${t.todo})`; statusPick.children[1].textContent = `Done (${t.done})`;
     }
-    const chosen = () => xs.filter(x => (!F.round || x.round.id === F.round) && (!F.who || personOf(x) === F.who));
+    function drawFilters() {
+      const rs = Array.from(new Map(xs.map(x => [x.round.id, x.round])).values()), people = Array.from(new Set(xs.map(personOf).filter(Boolean)));
+      if (F.round && !rs.some(r => r.id === F.round)) F.round = ''; if (F.who && !people.includes(F.who)) F.who = '';
+      const ro = rs.map(r => ({ value: r.id, label: [r.name, r.from, N.niceDate(r.date)].filter(Boolean).join(' · ') }));
+      if (!fresh(filters, [ro, people, F.round, F.who])) return;
+      while (filters.children.length > 1) filters.lastChild.remove();
+      const pick = (k, first, options) => (options.length > 1 ? ui.select({ value: F[k], onChange: v => { F[k] = v; filters._sig = JSON.stringify([ro, people, F.round, F.who]); refilter(); }, options: [{ value: '', label: first }].concat(options) }) : null);
+      US.append(filters, [pick('round', 'Every round', ro), pick('who', 'Everyone', people.map(p => ({ value: p, label: p })))]);
+    }
+    /** A row made afresh in the place of the old one, with the focus and the reply being typed. */
+    function swap(old, el) {
+      const a = document.activeElement, had = a && old.contains(a) ? ['.note-tick', '.marker-tc', '.note-text', '.note-reply'].find(s => a.matches(s)) : '', from = old.querySelector('.note-reply'), to = el.querySelector('.note-reply');
+      const at = had === '.note-reply' ? [a.selectionStart, a.selectionEnd] : null; if (from && to && from.value.trim() === to.value) to.value = from.value;
+      old.replaceWith(el); const b = had && el.querySelector(had); if (b) { b.focus({ preventScroll: true }); if (at) b.setSelectionRange(at[0], at[1]); }
+    }
+    function drawList() {
+      if (!xs.length) { rows.clear(); US.clear(rowsBox); US.clear(checklist); if (err) checklist.appendChild(ui.card(ui.note(err.title || err.message, 'info'), err.action ? h('div.field-hint', err.action) : null)); return; }
+      if (card.parentNode !== checklist) { US.clear(checklist); checklist.appendChild(card); }
+      drawFilters(); drawHead();
+      const all = shown(), s = all.slice(0, 300), keys = new Set(s.map(keyOf));
+      for (const [k, r] of Array.from(rows)) if (!keys.has(k)) { r.el.remove(); rows.delete(k); }
+      let at = rowsBox.firstChild;
+      for (const x of s) {
+        const k = keyOf(x), near = N.nearby(x, xs), sig = sigOf(x, near); let r = rows.get(k);
+        if (!r || r.note !== x.note || r.round !== x.round || r.sig !== sig) { const el = noteRow(x, near); if (r) { if (at === r.el) at = el; swap(r.el, el); } r = { el, note: x.note, round: x.round, sig }; rows.set(k, r); }
+        r.el._sync(); r.el.classList.toggle('now', k === cur);
+        if (r.el === at) at = at.nextSibling; else rowsBox.insertBefore(r.el, at);
+      }
+      rowsBox.classList.toggle('hidden', !s.length);
+      if (fresh(noneBox, [all.length > 300 ? all.length : !all.length, F.status])) { US.clear(noneBox); US.append(noneBox, [!all.length ? ui.empty({ icon: 'ok', title: F.status === 'todo' ? 'Nothing left to do here' : 'No notes here' }) : all.length > 300 ? h('div.field-hint', `Showing the first 300 of ${all.length}.`) : null]); }
+    }
 
     function drawElsewhere() {
-      US.clear(elsewhere);
-      if (!seq || !N.on('carry')) return;
-      const by = new Map(); for (const r of list()) for (const n of r.notes) if (n.seqId !== seq.id) by.set(n.seqId, { name: r.seqNames && r.seqNames[n.seqId] || r.seqName || 'another cut', n: ((by.get(n.seqId) || {}).n || 0) + 1 });
-      for (const [id, o] of by) elsewhere.appendChild(h('div.note-else', h('span.grow', `${US.plural(o.n, 'client note')} on `, keep(`“${o.name}”`)), ui.button('Bring them to this cut…', { small: true, onClick: () => onCarry(id) })));
+      const by = new Map(); if (seq && N.on('carry')) for (const r of list()) for (const n of r.notes) if (n.seqId !== seq.id) by.set(n.seqId, { name: r.seqNames && r.seqNames[n.seqId] || r.seqName || 'another cut', n: ((by.get(n.seqId) || {}).n || 0) + 1 });
+      if (!fresh(elsewhere, Array.from(by))) return;
+      US.clear(elsewhere); for (const [id, o] of by) elsewhere.appendChild(h('div.note-else', h('span.grow', `${US.plural(o.n, 'client note')} on `, keep(`“${o.name}”`)), ui.button('Bring them to this cut…', { small: true, onClick: () => onCarry(id) })));
     }
 
+    const roundWords = r => `${US.plural(r.notes.length, 'note')} · ${r.notes.filter(n => n.status !== 'todo').length} finished · on `;
+    function countRounds() { for (const r of list()) { const e = roundsBox.querySelector(`[data-count="${r.id}"]`); if (e) e.firstChild.nodeValue = roundWords(r); } }
+    let roundsWere = [];
     function drawRounds() {
-      US.clear(roundsBox);
-      const rs = list(); if (!rs.length) return;
-      const change = async (r, k, v) => {
+      const rs = list(), same = roundsWere.length === rs.length && rs.every((r, i) => r === roundsWere[i]);
+      if (!fresh(roundsBox, rs.map(r => [r.id, r.summary, r.seqName])) && same) {   // the same rounds: only what they're called, never under someone typing
+        Array.from(roundsBox.querySelectorAll('.note-round')).forEach((e, i) => { const r = rs[rs.length - 1 - i]; for (const [c, v] of [['.nr-name', r.name], ['.nr-from', r.from || ''], ['.nr-date', r.date || '']]) { const f = e.querySelector(c); if (f !== document.activeElement) f.value = v; } });
+        countRounds(); return;
+      }
+      const wasOpen = !!roundsBox.querySelector('.section:not(.closed)'); roundsWere = rs.slice();
+      US.clear(roundsBox); if (!rs.length) return;
+      const change = (r, k, v) => inTurn(async () => {
         const live = xs.filter(x => x.round.id === r.id), said = new Map(live.map(x => [x, N.commentOf(x.round, x.note)]));
         r[k] = v; for (const x of live) x.round[k] = v;
         saveNow();
         // the marker's own words say whose note it is and which round
         try { const ms = live.filter(x => x.note.guid && !x.note.gone); if (ms.length && seq) { const a = await US.host.call('updateMarkers', { seqId: seq.id, markers: ms.map(x => ({ guid: x.note.guid, comment: N.commentOf(x.round, x.note) })) }); for (const x of ms) if (a && a.guids && a.guids[x.note.guid]) x.note.guid = a.guids[x.note.guid]; await setTwins(ms, x => ({ comment: N.commentOf(x.round, x.note) }), x => said.get(x)); saveNow(); } } catch (e) { ui.showError(e); }
         draw();
-      };
+      });
       roundsBox.appendChild(ui.section(`Rounds of feedback (${rs.length})`, rs.slice().reverse().map(r => h('div.note-round',
         h('div.row', h('input.input.nr-name', { value: r.name, title: 'The round’s name', onchange: e => change(r, 'name', e.target.value.trim() || r.name) }), h('input.input.nr-from', { value: r.from || '', placeholder: 'From', title: 'Who it came from', onchange: e => change(r, 'from', e.target.value.trim()) }), h('input.input.nr-date', { type: 'date', value: r.date || '', title: 'When it came', onchange: e => change(r, 'date', e.target.value) })),
         r.summary ? h('div.field-hint', keep(r.summary)) : null,
-        h('div.row', h('span.field-hint.grow', `${US.plural(r.notes.length, 'note')} · ${r.notes.filter(n => n.status !== 'todo').length} finished · on `, keep(`“${r.seqName || ''}”`)), ui.button('Read the message', { small: true, kind: 'ghost', onClick: () => showSource(r) }),
-          ui.button('Remove…', { small: true, kind: 'ghost', onClick: async () => { if (await ui.confirm({ title: `Remove “${r.name}”?`, text: `Its ${US.plural(r.notes.length, 'note')} and their markers on the open sequence go. This can’t be undone here.`, ok: 'Remove', danger: true })) drop(xs.filter(x => x.round.id === r.id), r.id); } })))), { open: false }));
+        h('div.row', h('span.field-hint.grow', { dataset: { count: r.id } }, roundWords(r), keep(`“${r.seqName || ''}”`)), ui.button('Read the message', { small: true, kind: 'ghost', onClick: () => showSource(r) }),
+          ui.button('Remove…', { small: true, kind: 'ghost', onClick: async () => { if (await ui.confirm({ title: `Remove “${r.name}”?`, text: `Its ${US.plural(r.notes.length, 'note')} and their markers on the open sequence go. This can’t be undone here.`, ok: 'Remove', danger: true })) drop(xs.filter(x => x.round.id === r.id), r.id); } })))), { open: wasOpen }));
     }
 
     /* adding notes: as a round to tick off, or just as markers – on the open sequence, or on each clip selected in the Project panel */
@@ -288,7 +382,9 @@
       }
       if (d.summary) review.appendChild(ui.note(keep(d.summary), 'info'));
       const redraw = () => drawDraft();
-      review.append(h('div.note-draft', d.notes.slice(0, 300).map(n => {
+      /** After a box was ticked: the list is made again, so the pop and the focus go to the new box. */
+      const popped = i => { redraw(); const b = review.querySelectorAll('.nd-row > input')[i]; if (b) { b.focus({ preventScroll: true }); US.markerDone.small(b); } };
+      review.append(h('div.note-draft', d.notes.slice(0, 300).map((n, i) => {
         const time = h('input.input.nd-time', { value: n.start != null ? K().tc(n.start, d.seq.fps, d.seq.zero, d.seq.drop) : '', placeholder: 'No time', title: 'Where it goes – empty for the whole film', onchange: e => {
           const v = e.target.value.trim(); (n.mine = n.mine || {}).time = true; if (!v) { n.start = n.end = null; n.warn = ''; redraw(); return; }
           let t = K().parseTime(v, d.seq.fps, d.seq.drop); if (t == null) { redraw(); return; }
@@ -297,7 +393,7 @@
         const tag = n.warn ? h('span.note-tag.warn', n.warn) : n.how && n.how !== 'said' ? h('span.note-tag' + (n.how === 'guess' ? '.warn' : ''), { title: n.why || '' }, N.HOW[n.how]) : n.missed ? h('span.note-tag', 'The AI left this out') : n.approx ? h('span.note-tag', 'About here') : n.start == null && n.apart ? h('span.note-tag.warn', 'No time written – where?') : null;
         const theirs = String(n.raw || '').trim(), differs = d.ai && theirs && theirs.replace(/\W+/g, '') !== n.text.replace(/\W+/g, '');
         return h('div.nd-row' + (n.take && can(n) ? '' : '.off'),
-          h('input', { type: 'checkbox', checked: !!n.take && can(n), disabled: !can(n), title: can(n) ? 'Add this note' : 'A marker needs a time in the film', onchange: e => { n.take = e.target.checked; (n.mine = n.mine || {}).take = true; redraw(); } }),
+          h('input', { type: 'checkbox', checked: !!n.take && can(n), disabled: !can(n), title: can(n) ? 'Add this note' : 'A marker needs a time in the film', onchange: e => { n.take = e.target.checked; (n.mine = n.mine || {}).take = true; popped(i); } }),
           h('div.grow', h('div.nd-line', time, n.start != null && !n.warn && !d.seq.clips ? h('button.icon-btn', { title: 'Look at this place in the sequence', onclick: () => jump(d.seq.id, n.start) }, US.icon('play', 13)) : null, plain() && !/table|json/.test(d.kind) && colourPick.get() !== 'person' ? null : h('input.input.nd-who', { value: n.who || '', placeholder: from.value || 'Who', title: 'Whose note it is, when it isn’t the sender’s', onchange: e => { n.who = e.target.value.trim(); (n.mine = n.mine || {}).who = true; } }), tag),
             h('input.input.nd-text', { value: n.text, onchange: e => { const v = e.target.value.trim(); if (v) { n.text = v; n.name = v.slice(0, 60); (n.mine = n.mine || {}).words = true; } } }),
             n.why ? h('div.field-hint', keep(n.why)) : null, differs ? h('div.field-hint.nd-theirs', keep(`“${theirs}”`)) : null));
@@ -370,15 +466,17 @@
       const own = draft ? draft.notes.filter(n => n.color != null).length : 0; colourHint.textContent = own ? `${own === 1 ? 'One has its' : `${own} have their`} own colour in the notes, and ${own === 1 ? 'keeps' : 'keep'} it.` : '';
     }
     const addCard = ui.card(h('div.card-title', 'Add feedback'), box, h('div.row', load, h('span.field-hint.grow', 'An email, a WhatsApp chat, a list of times, a spreadsheet (CSV), or an export from Frame.io or Resolve.')), details, aiRow, review);
+    const addBtn = ui.button('Add another round of feedback', { icon: 'plus', block: true, onClick: () => { adding = true; drawAdd(); box.focus(); } });
     function drawAdd() {
-      US.clear(addBox);
       // out of the way once there are notes to work through
-      if (xs.length && !adding && !draft) addBox.appendChild(ui.button('Add another round of feedback', { icon: 'plus', block: true, onClick: () => { adding = true; drawAdd(); box.focus(); } }));
-      else addBox.appendChild(addCard);
+      const want = xs.length && !adding && !draft ? addBtn : addCard;
+      if (addBox.firstChild !== want) { US.clear(addBox); addBox.appendChild(want); }
     }
     function draw() { drawList(); drawElsewhere(); drawAdd(); drawRounds(); const b = basis(); if (box.value.trim() && (!draft || (b && draft.seq.id !== b.id))) recount(); }
     US.append(el, [checklist, elsewhere, addBox, roundsBox]);
-    return { el, read, _: { state: () => ({ xs, draft, seq }), box }, key(k) { if (k === 'n') step(1); else if (k === 'p') step(-1); else if (k === 'd') finish('done'); else return false; return true; }, changed: () => (seq ? light(seq.id).then(s => stamp(s.markers) !== stamp(seq.info ? seq.info.markers : seq.markers)) : Promise.resolve(true)) };
+    return { el, read, _: { state: () => ({ xs, draft, seq }), box }, key(k) { if (k === 'n') step(1); else if (k === 'p') step(-1); else if (k === 'd') finish('done'); else return false; return true; }, 
+      /** Have the markers changed, other than by us? One of ours on its way while we look: the next look tells. */
+      async changed() { await marks; if (!seq) return true; const s = seq, m = marks, now = await light(s.id); return m === marks && s === seq && stamp(now.markers) !== stamp(s.info ? s.info.markers : s.markers); } };
   }
 
   /* ---------- more: a new cut, every sequence, pictures ---------- */
@@ -403,13 +501,15 @@
         return { summary: rows.length ? `${n('sure')} found, ${n('check')} to check, ${n('gone')} gone${n('there') ? `, ${n('there')} already there` : ''}` : 'No markers on that cut’s timeline' };
       });
     }
+    /** After a box was ticked: the list is made again – in the same place, with the pop and the focus on the new box. */
+    function popped(i) { const was = out.querySelector('.marker-list').scrollTop; draw(); const l = out.querySelector('.marker-list'), b = l.querySelectorAll('.marker-row > input')[i]; l.scrollTop = was; b.focus({ preventScroll: true }); US.markerDone.small(b); }
     const WORD = { sure: 'Found', check: 'Please check', gone: 'Not in this cut', there: 'Already there' };
     const notesOf = () => { const l = N.rounds(), xs = N.notesOn(plan.A.id, l); return { l, xs }; };
     function draw() {
       US.clear(out); if (!plan) return;
       const { A, B, rows } = plan, tc = t => K().tc(t, B.fps, B.zero, B.drop), take = rows.filter(r => r.take && r.state !== 'there').length, mine = notesOf().xs.length;
-      out.appendChild(rows.length ? h('div.marker-list', rows.slice().sort((a, b) => ['check', 'gone', 'sure', 'there'].indexOf(a.state) - ['check', 'gone', 'sure', 'there'].indexOf(b.state) || a.marker.start - b.marker.start).slice(0, 500).map(r => h('div.marker-row', { style: { borderLeft: `5px solid ${hex(r.marker.color || 0)}` } },
-        h('input', { type: 'checkbox', checked: !!r.take && r.state !== 'there', disabled: r.state === 'there', onchange: e => { r.take = e.target.checked; draw(); } }),
+      out.appendChild(rows.length ? h('div.marker-list', rows.slice().sort((a, b) => ['check', 'gone', 'sure', 'there'].indexOf(a.state) - ['check', 'gone', 'sure', 'there'].indexOf(b.state) || a.marker.start - b.marker.start).slice(0, 500).map((r, i) => h('div.marker-row', { style: { borderLeft: `5px solid ${hex(r.marker.color || 0)}` } },
+        h('input', { type: 'checkbox', checked: !!r.take && r.state !== 'there', disabled: r.state === 'there', onchange: e => { r.take = e.target.checked; popped(i); } }),
         h('button.btn.small.ghost.marker-tc', { title: 'Look at this place in the new cut', onclick: () => jump(B.id, r.to) }, tc(r.to)),
         h('div.grow.marker-texts', h('div', keep(r.marker.name || 'Marker')), h('div.field-hint', `${WORD[r.state]} · `, keep(r.why))),
         r.options.length > 1 ? ui.select({ value: String(r.to), onChange: v => { const len = r.end != null ? r.end - r.to : 0; r.to = +v; r.end = len ? r.to + len : null; draw(); }, options: r.options.map(t => ({ value: String(t), label: tc(t) })) }) : null)))
