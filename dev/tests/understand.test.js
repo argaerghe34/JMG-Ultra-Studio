@@ -823,5 +823,6 @@ test('Settings in jsdom with Qwen 3.5 in Ollama and Ultra Studio’s Gemma 4 E2B
   assert.deepStrictEqual(o.buttons, { here: ['Delete', 'Remove', 'Remove'], more: ['Download (437 MB)'] }, 'nothing is lost: Ultra Studio’s can be deleted, Ollama’s removed, the rest downloaded');
   assert.deepStrictEqual(o.footage, { downloads: 0, who: true, now: true, permission: [false, true] });
   assert.deepStrictEqual(o.aiCard, { label: true, points: true, offline: true, address: true, find: true });
+  assert.deepStrictEqual(o.stays, [true, true], 'a dropdown stays open, or closed, when the section is drawn again – also one opened by a link from another screen');
   assert.deepStrictEqual(o.oneSetting, { setting: 'llama3.2:latest', listed: 'llama3.2:latestfrom Ollamaused for reading and writing' }, 'chosen in the AI card, shown in the list: one setting');
 });

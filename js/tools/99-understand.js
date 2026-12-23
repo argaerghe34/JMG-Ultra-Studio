@@ -113,12 +113,10 @@
   function create() {
     const box = h('div.und-settings');
     let counting = false;
-    const open = {};   // dropdowns the editor has opened stay open when the section is drawn again
+    const open = {};   // which dropdowns are open, however they were opened: they stay so when the section is drawn again
     const set = (k, v) => { US.settings.set('understand.' + k, v); US.bus.emit('models', {}); draw(); };
     function drop(id, title, kids, hint) {
-      const el = ui.section(title, kids, { open: !!open[id], hint });
-      el.firstElementChild.addEventListener('click', () => { open[id] = !el.classList.contains('closed'); });
-      return h('div', { dataset: { section: id } }, el);
+      return h('div', { dataset: { section: id } }, ui.section(title, kids, { open: !!open[id], hint }));
     }
 
     /* ----- 1. the models: one button ----- */
@@ -261,6 +259,7 @@
     }
 
     function draw() {
+      box.querySelectorAll('.und-drops > [data-section]').forEach(d => { open[d.dataset.section] = !d.firstElementChild.classList.contains('closed'); });
       US.clear(box);
       if (!U() || !M()) { box.append(ui.note('Seeing and hearing isn’t available in this copy.', 'warn')); return; }
       US.append(box, [

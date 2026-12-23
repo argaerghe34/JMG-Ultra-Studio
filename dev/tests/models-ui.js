@@ -49,6 +49,7 @@ srv.listen(0, '127.0.0.1', async () => {
     // choosing in one place shows in the other: the AI card's picker and the section's are the same setting
     const aiSel = $$('select', ai).find(s => Array.from(s.options).some(o => /llama3/.test(o.textContent)));
     aiSel.value = 'llama3.2:latest'; aiSel.dispatchEvent(new w.Event('change')); await tick(); await new Promise(r => setTimeout(r, 200));
+    { const at = () => set.querySelector('[data-section="und-choose"] .section').classList; at().remove('closed'); US.bus.emit('context', {}); await tick(); const kept = !at().contains('closed'); at().add('closed'); US.bus.emit('context', {}); await tick(); out.stays = [kept, at().contains('closed')]; }
     out.oneSetting = { setting: US.settings.get('ai.localModel'), listed: $$('.und-here .list-title', set).map(x => x.textContent).find(x => /llama3/.test(x)) };
   } catch (e) { out.errors.push(String(e && e.stack || e)); }
   console.log(JSON.stringify(out));
