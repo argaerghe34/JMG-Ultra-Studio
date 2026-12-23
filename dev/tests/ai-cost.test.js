@@ -132,3 +132,29 @@ test('Opus 5.6 and Sonnet 5.6: offered beside the 5.5 models, priced as publishe
     assert.ok(/keep no data/.test(kept.title) && /Sonnet 5\.6/.test(kept.action), 'Opus 5.6 on a no-retention account says what to do');
   } finally { https.request = real; US.settings.set('aiProvider', had.p); US.settings.set('claudeModel', had.m); US.secrets.set('anthropicKey', had.k); if (before) fs.writeFileSync(ledger, before); else fs.rmSync(ledger, { force: true }); }
 });
+
+test('cached blocks in the order Claude accepts: nothing kept 5 minutes before something kept an hour (Clip Finder was refused every time until 1.3.51.1)', async () => {
+  load(['js/tools/22-story-clips.js']);
+  const https = require('https'), EE = require('events'), real = https.request;
+  const had = { p: US.settings.get('aiProvider'), k: US.secrets.get('anthropicKey') };
+  const fs = require('fs'), ledger = require('path').join(US.fsx.dataDir, 'ai-usage.json'), before = fs.existsSync(ledger) ? fs.readFileSync(ledger) : null;
+  const sent = [];
+  https.request = (o, cb) => { const req = new EE(); req.destroy = () => {}; req.write = d => sent.push(JSON.parse(d));
+    req.end = () => setImmediate(() => { const res = new EE(); res.statusCode = 200; cb(res); res.emit('data', Buffer.from(JSON.stringify({ model: 'claude-opus-5-6', content: [{ type: 'text', text: '{"clips":[]}' }], usage: { input_tokens: 5, output_tokens: 5 }, stop_reason: 'end_turn' }))); res.emit('end'); });
+    return req; };
+  US.settings.set('aiProvider', 'claude'); US.secrets.set('anthropicKey', 'test-only');
+  // the lifetimes in the order Claude reads them: the system, then the first message
+  const kept = b => (Array.isArray(b.system) ? b.system : []).concat(b.messages[0].content).filter(x => x.cache_control).map(x => x.cache_control.ttl || '5m');
+  try {
+    await US.ai.json(US.storyClips.request([{ id: 'a1', start: 0, end: 20, speaker: 'Ruth', text: 'We never locked the door.' }], { count: 3, min: 15, max: 30 }));
+    assert.deepStrictEqual(kept(sent[0]), ['1h', '1h'], 'Clip Finder');
+    const ask = (system, user) => US.ai.json({ system, user, schema: { type: 'object' } });
+    await ask([{ text: 'rules', cache: true }], [{ text: 'a', cache: true }, { text: 'b', cache: '1h' }, { text: 'c', cache: true }, 'the task']);
+    assert.deepStrictEqual(kept(sent[1]), ['1h', '1h', '1h', '5m'], 'the ones before are kept an hour too; one after it stays as asked');
+    assert.deepStrictEqual(sent[1].messages[0].content.map(x => x.text), ['a', 'b', 'c', 'the task'], 'the words are untouched');
+    await ask([{ text: 'rules', cache: true }], [{ text: 'a', cache: true }, 'the task']);
+    assert.deepStrictEqual(kept(sent[2]), ['5m', '5m'], 'nothing kept an hour: nothing dearer');
+    await ask('plain rules', 'plain words');
+    assert.ok(sent[3].system === 'plain rules' && !JSON.stringify(sent[3]).includes('cache_control'));
+  } finally { https.request = real; US.settings.set('aiProvider', had.p); US.secrets.set('anthropicKey', had.k); if (before) fs.writeFileSync(ledger, before); else fs.rmSync(ledger, { force: true }); }
+});

@@ -5,6 +5,7 @@ const ROOT = path.join(__dirname, '..', '..');
 const { JSDOM } = require(path.join(ROOT, 'dev', 'node_modules', 'jsdom'));
 process.env.HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'us-nav-'));   // never the real settings
 process.env.APPDATA = process.env.LOCALAPPDATA = process.env.HOME;
+os.loadavg = () => [0, 0, 0];   // a calm computer: the panel holds background work back on a busy one, and a build can make this one busy
 
 const dom = new JSDOM('<!doctype html><html><head></head><body><div id="app"></div><div id="toasts"></div></body></html>', { pretendToBeVisual: true, runScripts: 'outside-only', url: require('url').pathToFileURL(path.join(ROOT, 'index.html')).href });
 const w = dom.window;

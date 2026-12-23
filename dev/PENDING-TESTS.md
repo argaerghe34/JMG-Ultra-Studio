@@ -269,3 +269,11 @@ Run on the Mac with the real models, everything joined, and passed: **Premiere 2
 21.2** the same without 65-best-lines. Before the last speaker fix, 58-understand passed in both. So where a note above
 asks for one of these in Premiere or Resolve on the Mac, it is done. Still to run: 65-best-lines and 50-voices-names-proof
 in Resolve, everything by hand, real interviews and events, Windows, Intel Macs, older macOS versions.
+
+## 1.3.51.1 – Clip Finder with Claude, and Ask finding a copy it has just made
+Unit tests pass, and Clip Finder's real request was accepted by Opus 5.6 (23 Dec 2026, made-up test interviews, outside
+the editors). Not tried in an editor:
+- **Premiere and Resolve, Mac and Windows:** *Story › Clips for social* with a Claude model chosen, on the test
+  project's interviews. Expect clips with titles and reasons, not “Claude didn’t accept the request”.
+- **Premiere and Resolve, Mac and Windows:** in Ask, “put a cross dissolve on every cut”, then “read that copy back by
+  its name”. Expect the copy to be read, not “There is no sequence…”.
