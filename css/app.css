@@ -7,8 +7,8 @@
   --border: #3a3a3a;
   --border-2: #4a4a4a;
   --text: #e8e8e8;
-  --text-2: #a8a8a8;
-  --text-3: #7d7d7d;
+  --text-2: #b4b4b4;
+  --text-3: #999999;   /* the small hints: at least 4.5 : 1 on every surface (dev/tests/readable-text.test.js) */
   --accent: #7c6cf0;
   --accent-hi: #9284ff;
   --accent-ink: #ffffff;
@@ -29,7 +29,7 @@
 }
 :root.light {
   --bg: #e9e9e9; --surface: #f4f4f4; --surface-2: #e2e2e2; --surface-3: #d6d6d6; --border: #c9c9c9; --border-2: #b5b5b5;
-  --text: #1d1d1d; --text-2: #555; --text-3: #777; --accent-soft: rgba(124, 108, 240, 0.14); color-scheme: light;
+  --text: #1d1d1d; --text-2: #4a4a4a; --text-3: #616161; --accent-soft: rgba(124, 108, 240, 0.14); color-scheme: light;
 }
 
 * { box-sizing: border-box; }
@@ -528,6 +528,18 @@ body.focus .main { grid-template-columns: minmax(0, 1fr); }
 /* ===== Story › Pro View (22-story-lines.js; was Lines – it still uses the .sl-* rules above) ===== */
 .pv .sl-body.pv-nolist { grid-template-columns: minmax(0, 1fr) 280px; }
 .pv .sl-body.pv-nolist > .pv-list { display: none; }
+.pv .sl-body.pv-noinsp { grid-template-columns: 190px minmax(0, 1fr); }
+.pv .sl-body.pv-noinsp.pv-nolist { grid-template-columns: minmax(0, 1fr); }
+.pv .sl-body.pv-noinsp > .sl-insp { display: none; }
+.pv-inspbtn { flex: none; }
+@media (min-width: 901px) and (max-width: 1400px) {   /* the side panes give way to the lines first */
+  .pv .sl-body { grid-template-columns: 176px minmax(0, 1fr) 244px; }
+  .pv .sl-body.pv-nolist { grid-template-columns: minmax(0, 1fr) 244px; }
+  .pv .sl-body.pv-noinsp { grid-template-columns: 176px minmax(0, 1fr); }
+  .pv .sl-body.pv-noinsp.pv-nolist { grid-template-columns: minmax(0, 1fr); }
+}
+.sl-theme.on .sl-n { color: var(--text-2); }
+.pv-tn { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .pv-listbtn { flex: none; max-width: 260px; } .pv-listbtn span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pv-now { color: var(--text-3); }
 .pv-list { gap: 2px; }
@@ -547,6 +559,8 @@ body.focus .main { grid-template-columns: minmax(0, 1fr); }
 .pv-sizer { min-width: 100%; }
 .pv-row { display: grid; grid-template-columns: var(--pv-cols); gap: 10px; align-items: center; padding: 0 10px; height: 28px; box-sizing: border-box; border-bottom: 1px solid var(--surface-2); cursor: pointer; font-size: 12px; }
 .pv-rows { position: relative; }
+.pv-two .pv-rows > .pv-row { height: 42px; }   /* ROW_H2 in 22-story-lines.js */
+.pv-two .pv-rows .sl-text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; line-height: 16px; max-height: 32px; }
 .pv-rows > .pv-row { position: absolute; left: 0; right: 0; }
 .pv-rows > .pv-row:hover { background: var(--surface); }
 .pv-rows > .pv-row.sel { background: var(--accent-soft); }
@@ -575,6 +589,8 @@ body.pv-dragging, body.pv-dragging * { cursor: grabbing !important; user-select:
 .pv-add { display: flex; flex-direction: column; gap: 10px; } .pv-add-new { display: flex; flex-direction: column; gap: 8px; }
 @media (max-width: 900px) {
   .pv .sl-body.pv-nolist { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(220px, 1fr) auto; }
+  .pv .sl-body.pv-noinsp { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(220px, 1fr); }
+  .pv .sl-body.pv-noinsp.pv-nolist { grid-template-rows: minmax(220px, 1fr); }
   .pv .pv-list { flex-direction: column; overflow-y: auto; overflow-x: hidden; max-height: 30vh; }
   .pv .pv-list .field-hint { display: block; }
   .pv .pv-item > .sl-theme { width: 100%; }

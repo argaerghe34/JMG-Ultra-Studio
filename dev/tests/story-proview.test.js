@@ -195,11 +195,12 @@ test('columns: order and widths are kept, made safe, moved and resized', () => {
   assert.deepStrictEqual(P.moveCol(def.order, 'star', null), ['used', 'who', 'time', 'text', 'theme', 'len', 'delivery', 'star']);
   assert.deepStrictEqual(P.moveCol(def.order, 'who', 'who'), def.order);
   assert.deepStrictEqual(P.moveCol(def.order, 'nope', 'who'), def.order);
-  assert.strictEqual(P.template(def, { used: false }), '28px 30px 110px 58px minmax(160px, 1fr) 140px 60px 22px', 'the tick box, the columns, then room for the Columns button');
+  assert.strictEqual(P.template(def, { used: false }), '28px 30px 92px 54px minmax(160px, 1fr) 118px 52px 22px', 'the tick box, the columns, then room for the Columns button');
+  assert.strictEqual(P.template(def, { used: false, narrow: true }), '28px 24px 64px 44px minmax(176px, 1fr) 118px 52px 22px', 'a narrow table: the Line keeps most of it');
   assert.strictEqual(P.template(def, { used: true }).split(' ').length, 10, 'the Used column only when it is switched on');
-  assert.strictEqual(P.template(def, { used: false, delivery: true }), '28px 30px 110px 58px minmax(160px, 1fr) 140px 60px 150px 22px', 'the Delivery column only while Listen to delivery is on and has heard something');
+  assert.strictEqual(P.template(def, { used: false, delivery: true }), '28px 30px 92px 54px minmax(160px, 1fr) 118px 52px 150px 22px', 'the Delivery column only while Listen to delivery is on and has heard something');
   P.setWidth(def, 'who', 200.6); P.setWidth(def, 'text', 300); P.setWidth(def, 'star', 1);
-  assert.strictEqual(P.template(def, { used: false }), '28px 24px 201px 58px 300px 140px 60px 22px');
+  assert.strictEqual(P.template(def, { used: false }), '28px 24px 201px 54px 300px 118px 52px 22px');
   assert.ok(P.minWidth(def, { used: false }) > 800);
   assert.deepStrictEqual(P.layout(JSON.parse(JSON.stringify(def))), def, 'what is saved comes back the same');
 });
@@ -210,7 +211,7 @@ test('columns can be hidden and shown again (not the Line); kept with the widths
   P.setHidden(lay, 'who', true); P.setHidden(lay, 'len', true); P.setHidden(lay, 'who', true);
   assert.deepStrictEqual(lay.hidden, ['len', 'who']);
   assert.deepStrictEqual(P.visible(lay, { used: false }), ['star', 'time', 'text', 'theme']);
-  assert.strictEqual(P.template(lay, { used: false }), '28px 30px 58px minmax(160px, 1fr) 140px 22px');
+  assert.strictEqual(P.template(lay, { used: false }), '28px 30px 54px minmax(160px, 1fr) 118px 22px');
   assert.ok(P.minWidth(lay, { used: false }) < P.minWidth(P.layout(null), { used: false }));
   P.setHidden(lay, 'text', true); P.setHidden(lay, 'nonsense', true);
   assert.deepStrictEqual(lay.hidden, ['len', 'who'], 'the Line can’t be hidden');

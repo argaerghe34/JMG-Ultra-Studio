@@ -17,7 +17,7 @@
   const hexOf = th => hexOfLabel(th ? th.label : null);
 
   /* ================= the pieces without a screen (unit-tested): US.proView ================= */
-  const MAX_SEARCHES = 200, ROW_H = 28, FLEX_MIN = 160, TICK_W = 28, MENU_W = 22, GAP = 10, PAD = 20;
+  const MAX_SEARCHES = 200, ROW_H = 28, ROW_H2 = 42, NARROW = 520, FLEX_MIN = 160, TICK_W = 28, MENU_W = 22, GAP = 10, PAD = 20;
   const normQ = q => String(q || '').trim().toLowerCase();
 
   /** Pro View's own part of the project's Story. */
@@ -85,15 +85,16 @@
     return ids.slice(Math.min(i, j), Math.max(i, j) + 1);
   }
 
-  /* ---------- columns: width 0 = takes the room that's left ---------- */
+  /* ---------- columns: width 0 = takes the room that's left; n = the width in a narrow table (NARROW), so the Line keeps
+     most of it. A width set by hand always wins ---------- */
   const COLS = [
-    { id: 'star', label: '★', title: 'Star', w: 30, min: 24 },
+    { id: 'star', label: '★', title: 'Star', w: 30, n: 24, min: 24 },
     { id: 'used', label: 'Used', title: 'Already in the sequence', w: 46, min: 24 },
-    { id: 'who', label: 'Who', w: 110, min: 40 },
-    { id: 'time', label: 'Time', w: 58, min: 36 },
+    { id: 'who', label: 'Who', w: 92, n: 64, min: 40 },
+    { id: 'time', label: 'Time', w: 54, n: 44, min: 36 },
     { id: 'text', label: 'Line', w: 0, min: 80 },
-    { id: 'theme', label: 'Theme', w: 140, min: 40 },
-    { id: 'len', label: 'Length', w: 60, min: 36 },
+    { id: 'theme', label: 'Theme', w: 118, min: 40 },
+    { id: 'len', label: 'Length', w: 52, min: 36 },
     // only while Listen to delivery is on for the project and has heard something (like “Used”, it has its own switch)
     { id: 'delivery', label: 'Delivery', title: 'How the line is said – from Listen to delivery', w: 150, min: 40 }
   ];
@@ -120,11 +121,12 @@
     return out;
   }
   function setWidth(lay, id, px) { const c = colOf(id); if (!c) return lay; lay.widths[id] = Math.max(c.min, Math.min(1600, Math.round(px))); return lay; }
-  const widthOf = (lay, id) => lay.widths[id] || colOf(id).w;
+  const widthOf = (lay, id, o) => lay.widths[id] || (o && o.narrow && colOf(id).n) || colOf(id).w;
+  const flexMin = o => (o && o.narrow ? 176 : FLEX_MIN);
   const visible = (lay, { used = true, delivery = false } = {}) => lay.order.filter(id => (used || id !== 'used') && (delivery || id !== 'delivery') && !(lay.hidden || []).includes(id));
   /** grid-template-columns for a row: the tick box, then the columns in order. */
-  function template(lay, o) { return [TICK_W + 'px'].concat(visible(lay, o).map(id => { const w = widthOf(lay, id); return w ? w + 'px' : `minmax(${FLEX_MIN}px, 1fr)`; }), [MENU_W + 'px']).join(' '); }
-  function minWidth(lay, o) { const v = visible(lay, o); return PAD + TICK_W + MENU_W + v.reduce((n, id) => n + (widthOf(lay, id) || FLEX_MIN), 0) + GAP * (v.length + 1); }
+  function template(lay, o) { return [TICK_W + 'px'].concat(visible(lay, o).map(id => { const w = widthOf(lay, id, o); return w ? w + 'px' : `minmax(${flexMin(o)}px, 1fr)`; }), [MENU_W + 'px']).join(' '); }
+  function minWidth(lay, o) { const v = visible(lay, o); return PAD + TICK_W + MENU_W + v.reduce((n, id) => n + (widthOf(lay, id, o) || flexMin(o)), 0) + GAP * (v.length + 1); }
   /** Which rows to draw: those on screen and a few either side. -> {from, to} (to not included) */
   function windowOf(scrollTop, viewH, n, rowH = ROW_H, over = 8) {
     const from = Math.max(0, Math.min(n, Math.floor((scrollTop || 0) / rowH) - over));
@@ -245,7 +247,7 @@
   const kindOf = source => (/^(find|q|m):/.exec(String(source)) || [0, 'theme'])[1];
 
   US.proView = { data, remember, adopt, entryOf, setArchived, forget, searches, countOf, isStar, setStar, sortRows, range, COLS, layout, moveCol, setWidth, setHidden, canHide, template, minWidth, visible, windowOf, noSpeech,
-    themeIndex, groups, rowsFor, describeBasic, hay, SORT_KEYS, kindOf, ROW_H, DELIVERY_FILTERS, SCORE_FILTERS, byDelivery };
+    themeIndex, groups, rowsFor, describeBasic, hay, SORT_KEYS, kindOf, ROW_H, ROW_H2, DELIVERY_FILTERS, SCORE_FILTERS, byDelivery };
 
   /* ================= the tab ================= */
   US.tools.register({
@@ -258,7 +260,7 @@
       const S = () => US.story;
       const set = (k, x) => US.settings.set('proview.' + k, x), get = (k, d) => US.settings.get('proview.' + k, d);
       let source = 'all', level = null, query = '', sel = new Set(), cursor = null, anchor = null, sort = { key: null, dir: 1 }, shown = [], byId = new Map(), groupList = [];
-      let lay = P.layout(get('cols', null)), listHidden = !!get('listHidden', false), folded = Object.assign({ archived: true }, get('folded', {}));
+      let lay = P.layout(get('cols', null)), listHidden = !!get('listHidden', false), inspHidden = !!get('detailsHidden', false), oneRow = !!get('oneRow', false), folded = Object.assign({ archived: true }, get('folded', {}));
       let showUsed = !!get('used', false), hideUsed = !!get('hideUsed', false), used = null;   // used: {seqId, name, ids:Set} for the sequence last checked
       let drawn = { from: -1, to: -1 };
       // Listen to delivery (js/core/delivery.js): the column, the filter and the corrected words show only while it is on and has heard something
@@ -270,8 +272,10 @@
 
       const find = h('input.input.sl-find', { type: 'text', placeholder: 'Filter – words, speaker or theme', spellcheck: false, 'aria-label': 'Filter the lines' });
       const picky = ui.segmented({ options: LEVELS.map(([value, label]) => ({ value, label })), value: 'balanced', onChange: x => { level = x; draw(); } });
-      const listBtn = h('button.btn.ghost.small.pv-listbtn', { onclick: () => { listHidden = !listHidden; set('listHidden', listHidden); drawShell(); } });
+      const listBtn = h('button.btn.ghost.small.pv-listbtn', { onclick: () => { listHidden = !listHidden; set('listHidden', listHidden); drawShell(); applyCols(); } });
+      const inspBtn = h('button.btn.ghost.small.pv-inspbtn', { onclick: () => { inspHidden = !inspHidden; set('detailsHidden', inspHidden); drawShell(); applyCols(); drawRows(true); } });
       const summary = h('div.sl-sum');
+      const rowH = () => (oneRow ? P.ROW_H : P.ROW_H2);   // every row the same height, so thousands of lines stay quick
       const listEl = h('div.sl-themes.pv-list', { 'aria-label': 'What the table shows' });
       const headEl = h('div.pv-row.pv-head'), rowsEl = h('div.pv-rows'), tableEmpty = h('div.pv-none');
       const sizer = h('div.pv-sizer', headEl, rowsEl);
@@ -284,7 +288,7 @@
       const keys = h('div.sl-keys', 'Keys: ', h('span.kbd', 'J'), h('span.kbd', 'K'), ' move · ', h('span.kbd', 'space'), ' play · ', h('span.kbd', 'X'), ' tick · ', h('span.kbd', '↵'), ' at the playhead · ', h('span.kbd', '/'), ` filter · shift- or ${mod}-click ticks several · drag a column’s edge to resize it, its title to move it, right-click it to hide it`);
       const dSel = ui.select({ options: P.DELIVERY_FILTERS.map(([value, label]) => ({ value, label })), value: 'any', onChange: x => { dFilter = x; draw(); } });
       const dBox = h('span.pv-dfilter.hidden', { title: 'Show lines by how they are said (Listen to delivery)' }, dSel.el || dSel);
-      const tools = h('div.sl-tools', listBtn, find, picky.el || picky, dBox, summary);
+      const tools = h('div.sl-tools', listBtn, find, picky.el || picky, dBox, summary, inspBtn);
       v.body.append(tools, opts, bar, empty, body, keys);
       find.addEventListener('input', () => { query = find.value.trim().toLowerCase(); draw(); });
 
@@ -362,7 +366,10 @@
       }
       /** The list shown or folded away, and the button that says which. */
       function drawShell() {
-        body.classList.toggle('pv-nolist', listHidden);
+        body.classList.toggle('pv-nolist', listHidden); body.classList.toggle('pv-noinsp', inspHidden); body.classList.toggle('pv-two', !oneRow);
+        US.append(US.clear(inspBtn), [h('span', inspHidden ? 'Show the details' : 'Hide the details'), US.icon(inspHidden ? 'left' : 'right', 12)]);
+        inspBtn.title = inspHidden ? 'Show the line you picked in full again, with its buttons' : 'Hide the details of the line you picked, so the lines get more room. Double-click still plays a line and Return still places it';
+        inspBtn.setAttribute('aria-expanded', String(!inspHidden));
         const it = itemOf(source);
         US.append(US.clear(listBtn), [US.icon(listHidden ? 'right' : 'left', 12), h('span', listHidden ? 'Show the list' : 'Hide the list'), listHidden && it ? h('span.pv-now', ' · ', US.keep(it.name)) : null]);
         listBtn.title = listHidden ? 'Show the list of themes, searches, questions and moments again' : 'Hide the list on the left, so the table gets the full width';
@@ -405,6 +412,7 @@
           ui.toggle({ label: 'Mark lines already in the open sequence', hint: 'A tick in a “Used” column. Story compares the clips in the sequence with the transcripts: a line counts as used when any part of it is in the sequence, on any track.', value: showUsed, onChange: x => { showUsed = x; set('used', x); if (x && !usedNow()) checkUsed(); else draw(); } }),
           ui.toggle({ label: 'Hide used lines', hint: 'Leaves only what isn’t in the open sequence yet.', value: hideUsed, onChange: x => { hideUsed = x; set('hideUsed', x); if (x && !usedNow()) checkUsed(); else draw(); } }),
           h('div.row', h('span.field-hint.grow', status), ui.button(fresh ? 'Check again' : 'Check now', { small: true, icon: 'refresh', disabled: !seq, title: 'Read the open sequence again (after you’ve cut in it)', onClick: () => checkUsed() })),
+          ui.toggle({ label: 'Show each line on two rows', hint: 'More of each line to read. Off: one row each, so more lines fit.', value: !oneRow, onChange: x => { oneRow = !x; set('oneRow', oneRow); drawShell(); drawRows(true); if (cursor) reveal(cursor); } }),
           h('div.row', h('span.field-hint.grow', 'Columns: drag the edge of a column’s title to make it wider or narrower; press and drag a title to move the column; hide or show columns with the cog at the end of the titles, or right-click a title. Kept on this computer.'),
             ui.button('Reset the columns', { small: true, kind: 'ghost', title: 'Every column back, in its first order and width', onClick: () => { lay = P.layout(null); set('cols', null); drawHead(); drawRows(true); } }))
         ], { open: !!wasOpen, hint: showUsed || hideUsed ? (hideUsed ? 'used lines hidden' : 'used lines marked') : '' }));
@@ -421,7 +429,7 @@
       }
 
       /* ---------- the table: a header you can sort, resize and reorder; only the rows on screen are drawn ---------- */
-      const colOpts = () => ({ used: showUsed, delivery: !!DL() });
+      const colOpts = () => ({ used: showUsed, delivery: !!DL(), narrow: table.clientWidth > 0 && table.clientWidth < NARROW });
       const cols = () => P.visible(lay, colOpts());
       function applyCols() { sizer.style.setProperty('--pv-cols', P.template(lay, colOpts())); sizer.style.minWidth = P.minWidth(lay, colOpts()) + 'px'; }
       function drawHead() {
@@ -510,25 +518,25 @@
           used: () => h('span.pv-c.pv-c-used', r.used ? h('span.pv-used', { title: used ? `Already in “${used.name}”` : 'Already in the sequence' }, US.icon('ok', 12)) : null),
           who: () => h('span.pv-c.sl-who', US.keep(r.who)),
           time: () => h('span.pv-c.sl-tc', US.fmtDur(l.start)),
-          text: () => (r.noSpeech ? h('span.pv-c.sl-text.pv-desc', { title: 'Nothing is said here – this is what happens' }, US.keep(r.described || r.desc || '')) : h('span.pv-c.sl-text', r.english && US.storyEnglish.showOn() ? { title: 'English (AI translation): ' + r.english } : null, dv && (dv.heard || []).length ? h('span.dlv-mark', { title: 'The transcript got words wrong here – heard: ' + dv.heard.map(US.delivery.heardText).join(' · ') }, '◆ ') : null, US.keep(l.text), r.english && US.storyEnglish.showOn() ? h('span.eng-inline', ' · ', US.keep(r.english)) : null)),
+          text: () => (r.noSpeech ? h('span.pv-c.sl-text.pv-desc', { title: 'Nothing is said here – this is what happens' }, US.keep(r.described || r.desc || '')) : h('span.pv-c.sl-text', { title: r.english && US.storyEnglish.showOn() ? 'English (AI translation): ' + r.english : l.text }, dv && (dv.heard || []).length ? h('span.dlv-mark', { title: 'The transcript got words wrong here – heard: ' + dv.heard.map(US.delivery.heardText).join(' · ') }, '◆ ') : null, US.keep(l.text), r.english && US.storyEnglish.showOn() ? h('span.eng-inline', ' · ', US.keep(r.english)) : null)),
           delivery: () => h('span.pv-c.pv-c-delivery', dv ? { title: US.storyDelivery.titleOf(dv) } : null, dv ? (dv.unheard && !US.storyDelivery.marks(dv, { cuts: true }).length ? h('span.sl-dim', 'couldn’t hear') : [dv.score ? h('b.dlv-score', { style: { color: US.storyDelivery.scoreColor(dv.score) } }, dv.score + '/5 ') : null, US.keep(US.storyDelivery.marks(dv, { cuts: true }).join(', '))]) : h('span.sl-dim', '–')),
-          theme: () => h('span.pv-c.sl-tht', r.tag ? [h('span.sl-sw', { style: { background: hexOfLabel(r.tag.label) } }), h('span', { title: r.tag.title || '' }, US.keep(r.tag.name))]
-            : th ? [h('span.sl-sw', { style: { background: hexOf(th) } }), US.keep(th.name + (r.themes.length > 1 ? ` +${r.themes.length - 1}` : ''))] : h('span.sl-dim', '–')),
+          theme: () => h('span.pv-c.sl-tht', r.tag ? [h('span.sl-sw', { style: { background: hexOfLabel(r.tag.label) } }), h('span.pv-tn', { title: r.tag.title || '' }, US.keep(r.tag.name))]
+            : th ? [h('span.sl-sw', { style: { background: hexOf(th) } }), h('span.pv-tn', { title: r.themes.map(t => t.name).join(' · ') }, US.keep(th.name)), r.themes.length > 1 ? h('span', `+${r.themes.length - 1}`) : null] : h('span.sl-dim', '–')),
           len: () => h('span.pv-c.sl-len', (l.end - l.start).toFixed(1) + ' s')
         };
         const box = h('input', { type: 'checkbox', checked: sel.has(r.id), tabindex: -1, 'aria-label': 'Tick this line', onclick: e => { e.stopPropagation(); tick(r.id, e, e.target.checked); } });
         if (r.noSpeech) describe(r);
-        return h('div.pv-row' + (r.id === cursor ? '.cur' : '') + (sel.has(r.id) ? '.sel' : '') + (r.used ? '.used' : ''), { role: 'option', 'aria-selected': String(sel.has(r.id)), dataset: { id: r.id }, style: { top: i * ROW_H + 'px' }, draggable: can ? 'true' : 'false',
+        return h('div.pv-row' + (r.id === cursor ? '.cur' : '') + (sel.has(r.id) ? '.sel' : '') + (r.used ? '.used' : ''), { role: 'option', 'aria-selected': String(sel.has(r.id)), dataset: { id: r.id }, style: { top: i * rowH() + 'px' }, draggable: can ? 'true' : 'false',
           title: can ? 'Click to see it · double-click to play · drag to the timeline' : 'There’s no transcript line for this moment, so it can’t be played or placed from here',
           onclick: e => pick(r.id, e), ondblclick: () => { if (can) S().cueLine(l); }, ondragstart: e => { if (can) S().dragLines(e, linesOf(acting(r)), placeHow()); } },
           h('span.pv-c.pv-tick', box), cols().map(id => cell[id]()));
       }
       /** Draw the rows on screen (again when force, or when scrolling has moved past what's drawn). */
       function drawRows(force) {
-        const w = P.windowOf(Math.max(0, table.scrollTop - headEl.offsetHeight), table.clientHeight || 600, shown.length);
+        const w = P.windowOf(Math.max(0, table.scrollTop - headEl.offsetHeight), table.clientHeight || 600, shown.length, rowH());
         if (!force && w.from === drawn.from && w.to === drawn.to) return;
         drawn = w;
-        rowsEl.style.height = shown.length * ROW_H + 'px';
+        rowsEl.style.height = shown.length * rowH() + 'px';
         US.clear(rowsEl);
         for (let i = w.from; i < w.to; i++) rowsEl.appendChild(rowEl(shown[i], i));
         US.clear(tableEmpty);
@@ -540,7 +548,7 @@
       }
       let raf = 0;
       table.addEventListener('scroll', () => { if (raf) return; raf = requestAnimationFrame(() => { raf = 0; drawRows(false); }); });
-      window.addEventListener('resize', US.debounce(() => { if (US.tools.current === 'storylines') drawRows(false); }, 120));
+      window.addEventListener('resize', US.debounce(() => { if (US.tools.current === 'storylines') { applyCols(); drawRows(false); } }, 120));
 
       /* ---------- a moment with nothing said: what happens in it (filled in later, never holding the table up) ---------- */
       const described = new Map(), waiting = [];
@@ -605,9 +613,9 @@
       /** Keep the picked row on screen. */
       function reveal(id) {
         if (!byId.has(id)) return;
-        const top = byId.get(id) * ROW_H, hd = headEl.offsetHeight || 26, viewH = table.clientHeight || 0;
+        const top = byId.get(id) * rowH(), hd = headEl.offsetHeight || 26, viewH = table.clientHeight || 0;
         if (top < table.scrollTop) table.scrollTop = top;
-        else if (viewH && top + ROW_H + hd > table.scrollTop + viewH) table.scrollTop = top + ROW_H + hd - viewH;
+        else if (viewH && top + rowH() + hd > table.scrollTop + viewH) table.scrollTop = top + rowH() + hd - viewH;
         drawRows(false);
       }
       function star(rs, on) {

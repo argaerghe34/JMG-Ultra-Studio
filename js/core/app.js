@@ -255,6 +255,14 @@
 
   /* ---------- skin: follow Premiere's panel brightness (Resolve has no theme to follow: the dark default in app.css
      is close to Resolve's own grey) ---------- */
+  /** The darkest grey that is at least `ratio` : 1 against this grey background (0–255) – never brighter than the main text. */
+  US.greyOn = (bg, ratio) => {
+    const lum = v => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
+    let v = Math.min(232, Math.max(0, Math.round(bg)));
+    while (v < 232 && (lum(v) + 0.05) / (lum(bg) + 0.05) < ratio) v++;
+    return v;
+  };
+  const SKIN_VARS = ['--bg', '--surface', '--surface-2', '--surface-3', '--border', '--border-2', '--text-2', '--text-3'];
   function applySkin() {
     if (!window.__adobe_cep__) return;
     try {
@@ -263,6 +271,7 @@
       const lum = (c.red * 0.299 + c.green * 0.587 + c.blue * 0.114);
       const root = document.documentElement;
       root.classList.toggle('light', lum > 140);
+      SKIN_VARS.forEach(k => root.style.removeProperty(k));   // Premiere's theme can change while the panel is open
       if (lum <= 140) {
         const sh = d => `rgb(${Math.min(255, c.red + d) | 0},${Math.min(255, c.green + d) | 0},${Math.min(255, c.blue + d) | 0})`;
         root.style.setProperty('--bg', sh(0));
@@ -271,6 +280,8 @@
         root.style.setProperty('--surface-3', sh(23));
         root.style.setProperty('--border', sh(27));
         root.style.setProperty('--border-2', sh(42));
+        // the quieter text follows the background, measured on the lightest surface it sits on
+        for (const [k, ratio] of [['--text-2', 6.5], ['--text-3', 4.6]]) { const g = US.greyOn(Math.max(c.red, c.green, c.blue) + 14, ratio); root.style.setProperty(k, `rgb(${g},${g},${g})`); }
       }
     } catch (e) { /* default dark */ }
   }
