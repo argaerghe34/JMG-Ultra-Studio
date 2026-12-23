@@ -45,12 +45,15 @@
     finish: 'End your turn and report to the editor: args {"reply":"the answer, or what you did, in plain words – a few sentences","done":["each thing done, with numbers"],"notDone":["anything you could not do, why, and how to do it by hand"],"check":["what the editor should look at"],"next":["up to 3 short requests they might want next, in their own words"]}. For a question you can answer straight away (how to do something in the editor, what a tool does), call finish at once with the answer in "reply".'
   };
   const STEP_SCHEMA = {
-    type: 'object', additionalProperties: false, required: ['say', 'understood', 'plan', 'tool', 'argsJson'],
-    properties: { say: { type: 'string' }, understood: { type: 'string' }, plan: { type: 'array', items: { type: 'string' } }, tool: { type: 'string', enum: Object.keys(TOOLS) }, argsJson: { type: 'string' } }
+    type: 'object', additionalProperties: false, required: ['say', 'understood', 'plan', 'doing', 'tool', 'argsJson'],
+    properties: { say: { type: 'string' }, understood: { type: 'string' }, plan: { type: 'array', items: { type: 'string' } }, doing: { type: 'integer' }, tool: { type: 'string', enum: Object.keys(TOOLS) }, argsJson: { type: 'string' } }
   };
-  // how often it asks before a step: always before anything changes; only before changing the editor's own things,
-  // exporting or downloading; never
+  // how often it asks before a step: only when it matters (the default, 23 Dec 2026: the plan is shown and worked through
+  // by itself; it stops before the editor's own timelines, files, footage leaving, anything risky, and when a request can
+  // be read two ways); always before anything changes; only before changing the editor's own things, exporting or
+  // downloading; never
   const MODES = [
+    { id: 'smart', label: 'Ask only when it matters', hint: 'It shows its plan and works through it by itself. It stops to ask before changing one of your own timelines, deleting, exporting, downloading or sending stills off this computer – and when your request could mean two things. New sequences, copies, markers and bins just happen, and Undo takes them back.' },
     { id: 'ask', label: 'Ask before changes', hint: 'A card to approve before every step that changes the project (reading is never asked about).' },
     { id: 'own', label: 'Only for my own work', hint: 'New sequences, copies and markers just happen. It still asks before changing your own sequences and clips, exporting or downloading.' },
     { id: 'never', label: 'Don’t ask', hint: 'It works straight through. Copies are still made unless you say otherwise.' }
@@ -69,9 +72,16 @@
 
   /**
    * How much a step touches: 'read' (nothing changes) · 'ai' (reads, but a bigger AI request) · 'new' (makes new
-   * sequences, copies, bins or markers – the editor's own work is as it was) · 'own' (changes the editor's own
-   * sequences or clips) · 'out' (writes files: exports, renders, downloads).
+   * sequences, copies, bins or markers – the editor's own work is as it was) · 'tidy' (labels, names and bins of clips in
+   * the project: no timeline changes, and Undo puts them back) · 'own' (changes the editor's own sequences or clips) ·
+   * 'out' (writes files: exports, renders, downloads).
    */
+  // the panel tools that leave the editor's timelines as they are: they make something new, work on a copy, or only add
+  // markers. Any other tool that changes something counts as changing the editor's own work, so a new tool asks first
+  // until it is listed here (zz-chat-mode.test.js wants each one placed on purpose)
+  const MAKES_NEW = new Set(['selects.sequence', 'silence.punch', 'silence.cut', 'beats.montage', 'story.bins', 'story.build', 'story.script', 'story.promo', 'broll.cover', 'cameras.cut', 'mcselects.make', 'subclips.make', 'takes.cut', 'podcast.switch', 'words.build', 'sound.duck', 'sound.fix', 'autosync.sync', 'footagetl.make',
+    'songs.split', 'beats.markers', 'markers.add']);
+  const TIDY_OPS = new Set(['label', 'rename', 'move', 'marker', 'sequence']);
   function riskOf(tool, args = {}, { action = null } = {}) {
     if (READS.has(tool) || tool === 'open') return 'read';
     if (tool === 'interviews') return 'ai';
@@ -82,13 +92,14 @@
     if (tool === 'build' || tool === 'version') return 'new';
     if (tool === 'edit') {
       const steps = Array.isArray(args.steps) ? args.steps : [];
-      if (args.where === 'bin' || args.where === 'project' || args.inPlace || steps.some(s => s && (s.op === 'append' || s.sequences))) return 'own';
-      return 'new';
+      if (steps.some(s => s && (s.op === 'append' || s.sequences))) return 'own';
+      if (args.where === 'bin' || args.where === 'project') return steps.every(s => s && TIDY_OPS.has(s.op)) ? 'tidy' : 'own';
+      return args.inPlace ? 'own' : 'new';
     }
     if (tool === 'action') {
       const id = String(args.id || '');
-      if (/^(deliver\.(?!chapters|text)|export|web\.|youtube|download|overnight|relink|tidy|encoder|archive)/i.test(id) || (action && action.writes)) return 'out';
-      return action && action.changes ? 'new' : 'read';
+      if (/^(deliver\.(?!chapters|text)|export|binexport|web\.|youtube|download|overnight|relink|tidy|encoder|archive)/i.test(id) || (action && action.writes)) return 'out';
+      return !(action && action.changes) ? 'read' : MAKES_NEW.has(id) || action.onCopy ? 'new' : 'own';
     }
     return 'own';
   }
@@ -102,6 +113,7 @@
     if (risk === 'sees') return mode !== 'never';
     if (always) return false;
     if (risk === 'own' || risk === 'out') return mode !== 'never';
+    if (risk === 'tidy') return mode === 'ask' || mode === 'own';
     return mode === 'ask';
   }
 
@@ -163,10 +175,11 @@
       ...(persona && persona.intro ? [persona.intro.join('\n')] : []),
       `You are the assistant inside JMG Ultra Studio, a panel in ${ed}, working for a video editor (documentaries, charity films, interviews, events, podcasts, social cut-downs). They talk to you in one chat. You do what they ask by calling tools, one per turn, and reading what each returns. You can read and change the project and its ${resolve ? 'timelines' : 'sequences'}, search and question the interview transcripts, and run every tool the panel has.${resolve ? ' Use Resolve’s words with the editor: timeline, Media Pool, render queue.' : ''}`,
       'You work from text: clip and sequence names, times, tracks, labels, effects, markers, transcript lines and what each tool reports. You don’t watch video or hear audio. What is IN the picture you know two ways: the written descriptions Ultra Studio keeps of each clip ("footage" – free; use it for “find the shots with a red car”, “organise by what’s in the shot”, B-roll for a line), and, when the descriptions don’t answer it, a few small stills of particular clips ("look"). If clips have no description yet, say so and offer to describe them (the panel tool footage.describe – it tells the editor the cost). For sound, focus, shake and exposure, the panel’s own tools measure the footage on this computer (best shots, sharpness, silences, beats, colour matching).',
-      'Answer every turn as JSON: "say" – one short first-person sentence telling the editor what you are doing now and why (plain British English, no jargon, no ids); "understood" – on the first turn after each request from the editor, one or two sentences saying what you take the request to mean, including anything you are assuming (which sequence, which clips, how long) – else ""; "plan" – on that first turn, the steps you intend, 1–8 short lines – later only if the plan changes, else []; "tool" – the tool to call; "argsJson" – its arguments as a JSON object string.',
+      'Answer every turn as JSON: "say" – one short first-person sentence telling the editor what you are doing now and why (plain British English, no jargon, no ids); "understood" – on the first turn after each request from the editor, one or two sentences saying what you take the request to mean, including anything you are assuming (which sequence, which clips, how long) – else ""; "plan" – on that first turn, the steps you intend, 1–8 short lines – later only if the plan changes, else []; "doing" – the number of the plan line this turn works on (1 = the first; the last line when you finish; 0 when there is no plan): the editor sees the plan as a list that ticks itself off; "tool" – the tool to call; "argsJson" – its arguments as a JSON object string.',
       'How to work:',
       '- Understand first. Use what you are told about the project, the open sequence and the selection. Read (project, timeline, bin, selection) before you change anything you haven’t read, so you use real ids and names. Reading is free and never needs permission.',
-      '- If the request could mean different things, or names something you can’t find, or there is a choice only the editor can make (which of two clips, which bin, in place or on a copy when it matters), call "ask" with a clear question and answers to pick from. Don’t ask what you can find out by reading, and don’t ask for permission – the panel shows the editor a card to approve before changes, as they have chosen.',
+      '- If the request could mean different things, or names something you can’t find, or there is a choice only the editor can make (which of two clips, which bin, in place or on a copy when it matters), call "ask" with a clear question and answers to pick from. Don’t ask what you can find out by reading, and don’t ask for permission – where the editor wants to approve something first, the panel stops for it by itself.',
+      '- Nobody may look at your plan before it runs, so check your own reading of the request before the first step that changes something. If it could reasonably be read in two ways that would come out differently, if a name fits several things, or if it turns on their taste, call "ask" first – once, with the reading you would go for as the first answer. If there is one sensible reading, go ahead and say in "understood" what you assumed.',
       '- Use as few steps as you can. A simple request is one tool call and then finish. Prefer one of the PANEL TOOLS when it does the job (they are built for it and often work without AI); use "edit" for changes clip by clip; "interviews" for questions about what people say.',
       '- Only use ids a tool gave you in this conversation. Never invent clip ids, line ids, effect or transition names, bins or tool ids. Ids from a timeline or bin belong to that reading: read again after it changes.',
       '- After something changes a sequence, read it back when the result matters (lengths, order, what is said) and fix what is off. If a step fails or is turned down, don’t repeat it unchanged: adapt, ask, or say so.',
@@ -201,7 +214,7 @@
       if (story.themes.length) out.push(`THEMES FOUND: ${story.themes.map(t => `${t.name} (${t.n})`).join(', ')}`);
       if (story.brief) out.push(`THE EDITOR’S BRIEF FOR THIS PROJECT: ${story.brief}`);
     }
-    out.push(`PERMISSION: ${{ ask: 'the editor approves each step that changes something', own: 'the editor approves changes to their own sequences and clips, and exports; the rest just runs', never: 'the editor has asked not to be asked – work straight through' }[mode] || mode}.`);
+    out.push(`PERMISSION: ${{ smart: 'work through your plan by yourself – the panel stops for the editor before their own sequences are changed and before deleting, exporting or downloading; ask only when the request can be read two ways', ask: 'the editor approves each step that changes something', own: 'the editor approves changes to their own sequences and clips, and exports; the rest just runs', never: 'the editor has asked not to be asked – work straight through' }[mode] || mode}.`);
     return out.join('\n');
   }
   /** The AI's turn → {say, understood, plan, tool, args, bad}. */
@@ -211,7 +224,7 @@
     if (!tool) bad = `There is no tool “${r && r.tool}” here.`;
     try { args = r && r.argsJson ? JSON.parse(r.argsJson) : {}; if (!args || typeof args !== 'object' || Array.isArray(args)) { args = {}; bad = bad || 'argsJson must be a JSON object.'; } }
     catch (e) { bad = bad || `argsJson isn’t valid JSON (${e.message}).`; }
-    return { say: String((r && r.say) || '').trim(), understood: String((r && r.understood) || '').trim(), plan: Array.isArray(r && r.plan) ? r.plan.map(String).map(x => x.trim()).filter(Boolean).slice(0, 10) : [], tool, args, bad };
+    return { say: String((r && r.say) || '').trim(), understood: String((r && r.understood) || '').trim(), plan: Array.isArray(r && r.plan) ? r.plan.map(String).map(x => x.trim()).filter(Boolean).slice(0, 10) : [], doing: Math.max(0, Math.floor(+(r && r.doing) || 0)), tool, args, bad };
   }
   /** Older tool results shortened, so a long conversation doesn't send its whole history every turn. */
   function compact(turns, { keep = 5, room = 600 } = {}) {
@@ -309,7 +322,7 @@
       last: c.last || '', pendingResult: clip(c.pendingResult || '', 2000), work: c.work, versions: (c.versions || []).slice(-20), spent: c.spent || 0, steps: c.steps || 0, requests: c.requests || 0, origin: c.origin || null, persona: c.persona || '', aside: clip(c.aside || '', 3000), unattendedMs: c.unattendedMs || 0, seen: c.seen || null,
       followups: (c.followups || []).slice(-20).map(f => ({ id: f.id, at: f.at, made: f.made, text: clip(f.text, 600), state: f.state === 'running' ? 'pending' : f.state, tries: 0 })),
       journal: (c.journal || []).slice(-150).map(j => Object.assign({}, j, j.undo ? { undo: j.undo.slice(0, 60) } : {}, j.list ? { list: j.list.slice(0, 200) } : {}, j.guids ? { guids: j.guids.slice(0, 500) } : {})),
-      items: (c.items || []).filter(x => x.k !== 'card' || x.keep).slice(-120).map(x => { const y = Object.assign({}, x); delete y.el; delete y.live; delete y.on; if (y.trace) y.trace = y.trace.slice(-60).map(t => ({ at: t.at, kind: t.kind, text: clip(t.text, 200), detail: clip(t.detail, 300) })); return y; }) };
+      items: (c.items || []).filter(x => x.k !== 'card' || x.keep).slice(-120).map(x => { const y = Object.assign({}, x); delete y.el; delete y.live; delete y.on; if (y.k === 'plan' && y.state === 'live') y.state = 'stopped'; if (y.trace) y.trace = y.trace.slice(-60).map(t => ({ at: t.at, kind: t.kind, text: clip(t.text, 200), detail: clip(t.detail, 300) })); return y; }) };
   }
   function fromStored(s) { return newChat(Object.assign({}, s, { status: 'idle', always: false, journal: Array.isArray(s.journal) ? s.journal : [] })); }
 
@@ -492,8 +505,23 @@
       return r;
     };
     const trace = (kind, text, detail) => { if (hooks.trace) hooks.trace({ kind, text, detail }); };
+    // a longer plan: one yes for the whole of it, asked when its first step that needs a yes comes up – reading never waits.
+    // Only where every change is asked about (“Ask before changes”): otherwise just the step that matters stops, once
+    const planFirst = async risk => {
+      const p = chat.planNow;
+      if (!hooks.planApprove || opts.unattended || !p || p.lines.length < 3 || p.asked || !asksFirst('new', opts.mode, chat.always) || !asksFirst(risk, opts.mode, chat.always)) return true;
+      p.asked = true; chat.status = 'asking'; hooks.status();
+      const pa = (await hooks.planApprove({ plan: p.lines, understood: p.understood })) || {};
+      if (chat.stop) throw new US.UserError('CANCELLED');
+      trace('ask', pa.ok ? 'You approved the whole plan – its steps run without a card each' : pa.note ? `About the plan you said: “${clip(pa.note, 120)}”` : pa.each ? 'You chose to approve step by step' : 'You turned the plan down');
+      if (pa.ok) chat.planOk = chat.requests; else if (pa.each) chat.planEach = chat.requests;
+      if (pa.ok || pa.each) return true;
+      refusal = pa.note ? `The editor did not approve your plan – nothing was changed. Instead they say: “${pa.note}”. Plan again by that.` : 'The editor turned your plan down – nothing was changed. Finish, asking what they would like instead.';
+      return false;
+    };
     // a risky step stops at a warning whatever the editor chose about being asked; Continue there is the approval
     const guard = async (risk, card = {}, info = {}) => {
+      if (!(await planFirst(risk))) return { ok: false };
       const d = dangerOf(tool, a, Object.assign({ limits: opts.limits }, info));
       // on its own (a follow-up it set itself): nothing risky runs without the editor there – the plan pauses for them
       if (d.risky && opts.unattended) { trace('risk', `“${title}” is risky, so it waits for you`, d.reasons.map(r => r.text).join('\n')); throw { pause: true, title, unattended: true, reasons: d.reasons }; }
@@ -511,9 +539,9 @@
     const journal = entry => journalAdd(chat, Object.assign({ step: title }, entry), hooks);
     // a step that changes something: what it made is found by comparing the project before and after
     const withChanges = fn => withHands(async job => { const before = await snapshot(); try { return await fn(job); } finally { await noteChanges(chat, before, title, hooks); } });
-    let said = '';
+    let said = '', refusal = '';
     const REFUSED = 'The editor turned this step down – it did not run. Don’t repeat it unchanged: carry on without it, ask them what they’d like instead, or finish.';
-    const refusedNow = () => (said ? `The editor did not approve this step – it did not run. Instead they say: “${said}”. Go by that.` : REFUSED);
+    const refusedNow = () => refusal || (said ? `The editor did not approve this step – it did not run. Instead they say: “${said}”. Go by that.` : REFUSED);
     switch (tool) {
       case 'project': return withHands(async job => {
         job.set({ who: 'premiere', msg: 'Reading the project' });
@@ -682,7 +710,7 @@
         if (!plan.steps.length) return `Nothing to do: ${plan.dropped.join('; ') || 'no steps matched anything'}. Read it again and check the targets.`;
         const timeline = m.kind === 'timeline', ownSteps = plan.steps.filter(x => x.op === 'append' || x.multi), rest = plan.steps.filter(x => !(x.op === 'append' || x.multi));
         const mine = timeline && chat.work && chat.work.ours && chat.work.seqId === scope.seqId;
-        const inPlace = !!a.inPlace || mine, risk = !timeline || ownSteps.length || (a.inPlace && !mine) ? 'own' : 'new';
+        const inPlace = !!a.inPlace || mine, risk = ownSteps.length || (timeline ? a.inPlace && !mine : !plan.steps.every(x => TIDY_OPS.has(x.op))) ? 'own' : timeline ? 'new' : 'tidy';
         const where = !timeline ? `your clips in ${scope.where === 'bin' ? `the bin “${scope.binName}”` : 'the project'} (labels, names and bins can be put back with Undo afterwards)` : mine ? `“${m.seq.name}” (the copy this chat made)` : a.inPlace ? `“${m.seq.name}” ITSELF – no copy` : `a copy of “${m.seq.name}” (yours stays as it is)`;
         const ok = await guard(risk, { kind: 'edit', steps: plan.steps, model: m, dropped: plan.dropped, detail: `${rest.length ? `On ${where}.` : ''}${ownSteps.length ? ` ${US.say ? US.say('Edits in other sequences change those sequences themselves.') : ''}` : ''}`.trim() }, { steps: plan.steps, mine, seqName: timeline ? m.seq.name : '' });
         if (!ok.ok) return refusedNow();
@@ -720,7 +748,8 @@
         const id = String(a.id || ''), act = !NOT_ACTIONS.has(id) && US.actions && US.actions.get(id);
         if (!act) return `ERROR: there is no panel tool “${id}”. Use an id from PANEL TOOLS.`;
         const params = US.actions.normalize(act, a.params || {});
-        const risk = riskOf('action', a, { action: act });
+        // on a sequence this chat made itself, a tool that changes the open sequence changes nothing of the editor's
+        const base = riskOf('action', a, { action: act }), risk = base === 'own' && chat.work && chat.work.ours ? 'new' : base;
         const detail = Object.entries(params).filter(([k, v]) => v !== '' && v != null && act.params[k] && v !== act.params[k].default).map(([k, v]) => `${k}: ${typeof v === 'string' ? `“${clip(v, 60)}”` : v}`).join(' · ');
         const ok = await guard(risk, { detail: [US.say ? US.say(act.describe || '') : act.describe || '', detail].filter(Boolean).join('\n') }, { action: act });
         if (!ok.ok) return refusedNow();
@@ -806,7 +835,7 @@
   /* ---------- the run ---------- */
   /**
    * Take the editor's message and work until it's answered. hooks: {event(item) – something to show; status() – the
-   * chat's state changed; approve(card) -> {ok, always, steps}; choose(q) -> answer; warn({title, reasons, sofar}) ->
+   * chat's state changed; plan(item) – the plan on show moved on (item.now, item.state); approve(card) -> {ok, always, steps}; choose(q) -> answer; warn({title, reasons, sofar}) ->
    * 'continue' | 'change' (a risky step); trace(entry) – one more line of “behind the scenes”; journal() – something
    * it can undo was added}. opts: {mode, maxSteps, budget, persona (a US.chatPersonas id), limits (for dangerOf)}.
    * -> the chat (chat.status back to 'idle').
@@ -818,13 +847,13 @@
     const AL = alone({ spend: (o.limits && +o.limits.spend) || DANGER.spend });
     if (lone) { o.maxSteps = AL.steps; o.budget = AL.spend; }   // budget 0 = no limit (the editor chose that)
     // limit({kind: 'money'|'steps', used, limit, total}) -> 'more' (as much again), 'free' (no limit in this chat) or 'stop'
-    const h = Object.assign({ event() {}, status() {}, approve: async () => ({ ok: true }), choose: async () => null, limit: async () => 'stop', warn: async () => 'continue', trace() {}, journal() {}, planApprove: null, resume: null }, hooks);
+    const h = Object.assign({ event() {}, status() {}, approve: async () => ({ ok: true }), choose: async () => null, limit: async () => 'stop', warn: async () => 'continue', trace() {}, journal() {}, plan() {}, planApprove: null, resume: null }, hooks);
     if (h.resume) chat._resume = h.resume;
     const show = item => { const it = Object.assign({ at: Date.now() }, item); if (it.k === 'result') { let last = null; for (let i = chat.items.length - 1; i >= 0 && chat.items[i].k !== 'me'; i--) if (chat.items[i].k === 'step') { last = chat.items[i]; break; } /* the step it belongs to (a card may have come in between) */ if (last && !last.result) { last.result = it.text; h.event(Object.assign({}, it, { on: last })); return; } } chat.items.push(it); h.event(it); };
     // behind the scenes: every reading, plan, call, result, check and retry of this request, as it happens
     chat.trace = [];
     const tr = e => { const x = { at: Date.now(), kind: e.kind, text: clip(e.text, 400), detail: e.detail ? clip(e.detail, 1500) : '' }; chat.trace.push(x); if (chat.trace.length > 150) chat.trace.shift(); try { h.trace(x, chat); } catch (err) { /* the screen's own business */ } };
-    const hk = { event: show, status: () => h.status(chat), approve: h.approve, choose: async q => { tr({ kind: 'ask', text: `Asked you: “${q.question}”`, detail: q.options && q.options.length ? `Answers offered: ${q.options.join(' · ')}` : '' }); const ans = await h.choose(q); tr({ kind: 'ask', text: ans == null ? 'You closed the question' : `You answered: “${clip(ans, 120)}”` }); return ans; }, warn: h.warn, trace: tr, journal: () => h.journal(chat) };
+    const hk = { event: show, status: () => h.status(chat), approve: h.approve, planApprove: h.planApprove, choose: async q => { tr({ kind: 'ask', text: `Asked you: “${q.question}”`, detail: q.options && q.options.length ? `Answers offered: ${q.options.join(' · ')}` : '' }); const ans = await h.choose(q); tr({ kind: 'ask', text: ans == null ? 'You closed the question' : `You answered: “${clip(ans, 120)}”` }); return ans; }, warn: h.warn, trace: tr, journal: () => h.journal(chat) };
     const P = personaOf(o.persona || chat.persona);
     personaNow = P; chat.persona = P ? (o.persona || chat.persona) : '';
     if (!US.ai || !US.ai.available()) throw new US.UserError('AI_KEY');
@@ -858,6 +887,13 @@
       chat.pendingResult = '';
     }
     const startSteps = chat.steps, startSpent = chat.spent, usd = x => (US.ai.fmtUSD ? US.ai.fmtUSD(x) : '$' + x.toFixed(2));
+    // the plan on the screen ticks itself off: now = the line being worked on, state = live → done · part (something is left
+    // over, said in the report) · stopped · changed (a newer plan took its place)
+    let planItem = null;
+    const planTell = () => { try { h.plan(planItem, chat); } catch (e) { /* the screen's own business */ } };
+    const planAt = n => { if (planItem && n > planItem.now) { planItem.now = Math.min(n, planItem.plan.length); planTell(); } };
+    const planEnd = state => { if (planItem && planItem.state === 'live') { planItem.state = state; if (state === 'done') planItem.now = planItem.plan.length; planTell(); } };
+    chat.planNow = null;
     let fresh = true, done = false, stepsAllowed = o.maxSteps, moneyAllowed = o.budget, stepNo = 0, planLen = 0, changed = false, tokIn = 0, tokOut = 0;
     if (lone) tr({ kind: 'read', text: 'Working on its own – a follow-up it set itself', detail: aloneLine({ spend: (o.limits && +o.limits.spend) || DANGER.spend }, chat) });
     tr({ kind: 'read', text: 'Read your request and where things stand', detail: `${now()}\n${chat.requests === 1 ? 'Sent once and then read from the cache: what the project, the open sequence and the interviews are (as text).' : 'The conversation so far goes with it (older tool results shortened).'}` });
@@ -894,16 +930,8 @@
         const st = parseStep(r, tools);
         chat.steps++;
         if (fresh && st.understood) { show({ k: 'understood', text: st.understood }); tr({ kind: 'plan', text: 'What it understood', detail: st.understood }); }
-        if (st.plan.length && (fresh || st.tool !== 'finish')) { show({ k: 'plan', plan: st.plan }); planLen = st.plan.length; tr({ kind: 'plan', text: fresh ? 'The plan' : 'The plan changed', detail: st.plan.map((x, i) => `${i + 1}. ${x}`).join('\n') }); }
-        // a longer plan: one yes for the whole of it (risky steps still stop and warn; stills leaving still ask)
-        if (fresh && h.planApprove && !lone && st.plan.length >= 3 && st.tool !== 'finish' && asksFirst('new', o.mode, chat.always)) {
-          chat.status = 'asking'; hk.status();
-          const pa = (await h.planApprove({ plan: st.plan, understood: st.understood })) || {};
-          if (chat.stop) throw new US.UserError('CANCELLED');
-          tr({ kind: 'ask', text: pa.ok ? 'You approved the whole plan – its steps run without a card each' : pa.note ? `About the plan you said: “${clip(pa.note, 120)}”` : pa.each ? 'You chose to approve step by step' : 'You turned the plan down' });
-          if (pa.ok) chat.planOk = chat.requests;
-          else if (!pa.each) { chat.turns.push({ assistant: chat.last, user: pa.note ? `The editor did not approve your plan – nothing ran. Instead they say: “${pa.note}”. Plan again by that.` : 'The editor turned your plan down – nothing ran. Finish, asking what they would like instead.' }); fresh = false; continue; }
-        }
+        if (st.plan.length && (fresh || st.tool !== 'finish')) { planEnd('changed'); show({ k: 'plan', plan: st.plan, now: 0, state: 'live' }); planItem = chat.items[chat.items.length - 1]; chat.planNow = { lines: st.plan, understood: st.understood || (chat.planNow || {}).understood || '', asked: chat.planOk === chat.requests || chat.planEach === chat.requests }; planLen = st.plan.length; tr({ kind: 'plan', text: fresh ? 'The plan' : 'The plan changed', detail: st.plan.map((x, i) => `${i + 1}. ${x}`).join('\n') }); }
+        if (st.tool !== 'finish') planAt(st.doing);
         fresh = false;
         if (st.say && st.tool !== 'finish') show({ k: 'say', text: st.say });
         let result;
@@ -913,6 +941,7 @@
           const a = st.args, list = x => (Array.isArray(x) ? x : []).map(String).map(s => s.trim()).filter(Boolean).slice(0, 10);
           tr({ kind: 'report', text: 'Wrote the report' });
           show({ k: 'end', turn: chat.requests, trace: chat.trace.slice(), tokensIn: tokIn, tokensOut: tokOut, total: chat.spent, reply: String(a.reply || st.say || '').trim(), done: list(a.done), notDone: list(a.notDone), check: list(a.check), next: list(a.next).slice(0, 3), versions: (chat.versions || []).slice(), work: chat.work, model: chat.usedModel || US.ai.label(), spent: chat.spent - startSpent, steps: chat.steps - startSteps });
+          planEnd(list(a.notDone).length ? 'part' : 'done');
           chat.pendingResult = ''; done = true; break;
         } else {
           const name = describeCall(st.tool, st.args), risk = riskOf(st.tool, st.args, { action: st.tool === 'action' && US.actions ? US.actions.get(st.args.id) : null });
@@ -952,7 +981,7 @@
       if (!cancelled(e)) throw e;
       show({ k: 'warn', text: 'Stopped. What was made so far is kept.' });
       chat.pendingResult = 'The editor pressed Stop before you finished. Wait for what they say next.';
-    } finally { if (lone) chat.unattendedMs = (chat.unattendedMs || 0) + (Date.now() - loneStart); if (US.ai.endBudget) US.ai.endBudget(as); chat.status = 'idle'; chat.phase = null; chat.job = null; chat.updated = Date.now(); hk.status(); }
+    } finally { planEnd('stopped'); chat.planNow = null; if (lone) chat.unattendedMs = (chat.unattendedMs || 0) + (Date.now() - loneStart); if (US.ai.endBudget) US.ai.endBudget(as); chat.status = 'idle'; chat.phase = null; chat.job = null; chat.updated = Date.now(); hk.status(); }
     return chat;
   }
   /** Stop a chat: after its current step (and the step itself, if it is the one running). */

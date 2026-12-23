@@ -349,7 +349,7 @@ US.tools.open = () => {}; // no app shell here; the test drives the Story screen
     US.ai = Object.assign({}, wasAI, { available: () => true, label: () => 'Claude', provider: () => 'claude', choices: () => [{ id: 'auto', label: 'Automatic' }], json: async () => script[turn++] });
     US.host.call = async (fn, a) => (fn === 'listBins' ? [{ id: 'b1', path: 'Drone' }, { id: 'b2', path: 'Drone B-roll' }] : fn === 'binItems' ? [{ id: 'x1', name: 'DJI_001.MP4', kind: 'video', bin: 'Drone', label: 3 }, { id: 'x2', name: 'DJI_002.MP4', kind: 'video', bin: 'Drone', label: 3 }] : fn === 'editProject' ? { bins: ['Drone', 'Drone B-roll'], sequences: [], clips: [] } : fn === 'setLabels' ? (labelled.push(...a.items), a.items.length) : wasCall(fn, a));
     try {
-      US.chat._tick = 5;
+      US.chat._tick = 5; US.settings.set('assistant.permission', 'ask');   // the card for a label; by itself it would just be done (zz-chat-mode.test.js)
       const as = US.tools.get('assistant').create(); w.document.body.appendChild(as.el); as.onShow && as.onShow();
       const wait = async (sel, n = 1) => { for (let i = 0; i < 200 && as.el.querySelectorAll(sel).length < n; i++) await new Promise(r => setTimeout(r, 10)); return as.el.querySelectorAll(sel); };
       const run = as._submit('colour the drone clips green and tell me how many there were');

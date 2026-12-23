@@ -16,7 +16,8 @@ test('what a step touches, and when the editor is asked first', () => {
   assert.strictEqual(C.riskOf('build', {}), 'new');
   assert.strictEqual(C.riskOf('edit', { where: 'sequence', steps: [{ op: 'transition' }] }), 'new', 'on a copy');
   assert.strictEqual(C.riskOf('edit', { where: 'sequence', inPlace: true, steps: [] }), 'own');
-  assert.strictEqual(C.riskOf('edit', { where: 'project', steps: [] }), 'own');
+  assert.strictEqual(C.riskOf('edit', { where: 'project', steps: [{ op: 'label' }, { op: 'move' }] }), 'tidy', 'labels, names and bins: no timeline changes, and Undo puts them back');
+  assert.strictEqual(C.riskOf('edit', { where: 'project', steps: [{ op: 'remove' }] }), 'own');
   assert.strictEqual(C.riskOf('edit', { where: 'sequence', steps: [{ op: 'append' }] }), 'own');
   assert.strictEqual(C.riskOf('edit', { where: 'sequence', steps: [{ op: 'transition', sequences: { bin: 'Shorts' } }] }), 'own');
   assert.strictEqual(C.riskOf('action', { id: 'silence.cut' }, { action: { changes: true } }), 'new');
@@ -33,7 +34,7 @@ test('what a step touches, and when the editor is asked first', () => {
 });
 
 test('the AI’s turn read; a chat’s name; older results shortened; what is kept with the project', () => {
-  assert.deepStrictEqual(C.parseStep({ say: 'Reading.', understood: 'You want X.', plan: ['a', ' ', 'b'], tool: 'timeline', argsJson: '{"sequence":"s2"}' }), { say: 'Reading.', understood: 'You want X.', plan: ['a', 'b'], tool: 'timeline', args: { sequence: 's2' }, bad: '' });
+  assert.deepStrictEqual(C.parseStep({ say: 'Reading.', understood: 'You want X.', plan: ['a', ' ', 'b'], tool: 'timeline', argsJson: '{"sequence":"s2"}' }), { say: 'Reading.', understood: 'You want X.', plan: ['a', 'b'], doing: 0, tool: 'timeline', args: { sequence: 's2' }, bad: '' });
   assert.ok(/no tool “fly”/.test(C.parseStep({ tool: 'fly', argsJson: '{}' }).bad) && /valid JSON/.test(C.parseStep({ tool: 'project', argsJson: '{x' }).bad));
   assert.strictEqual(C.titleOf('put a cross dissolve on every single cut please'), 'Put a cross dissolve on…');
   const turns = Array.from({ length: 8 }, (_, i) => ({ assistant: '{}', user: `R${i} ` + 'x'.repeat(2000) }));

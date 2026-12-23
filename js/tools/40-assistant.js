@@ -179,7 +179,7 @@
     input.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit(); } });
     // while a “which clip?” question waits, what is typed narrows the list above the box
     input.addEventListener('input', () => { if (cur && cur.ask && cur.ask.filter) cur.ask.filter(input.value); });
-    let mode = set('permission', 'ask');
+    let mode = set('permission', 'smart'); if (!C.MODES.some(m => m.id === mode)) mode = 'smart';
     const modeSel = ui.select({ options: C.MODES.map(m => ({ value: m.id, label: m.label })), value: mode, onChange: x => { mode = x; put('permission', x); modeSel.title = (C.MODES.find(m => m.id === x) || {}).hint || ''; } });
     modeSel.title = (C.MODES.find(m => m.id === mode) || {}).hint || '';
     const modelSel = ui.select({ options: [], onChange: x => { if (cur) { cur.model = x; keep(); } put('model', x); } });
@@ -427,7 +427,7 @@
     }
     const goTo = (m, t, seqId) => { if (t.seqId) US.host.call('openSequence', { seqId: t.seqId }).then(() => (t.start != null ? US.host.call('setPlayhead', { seqId: t.seqId, seconds: t.start }) : null)).catch(e => ui.showError(e)); else if (m && m.kind === 'timeline' && t.start != null) US.host.call('setPlayhead', { seqId: seqId || m.seq.id, seconds: t.start }).catch(e => ui.showError(e)); else if (t.itemId) US.host.call('revealItem', { id: t.itemId }).catch(() => {}); };
     const targetName = t => (t.line ? `${t.speaker ? t.speaker + ': ' : ''}${(t.text || '').slice(0, 40)}` : t.itemId || t.sequence ? t.name : t.seqName ? `${t.seqName}: ${t.kind === 'audio' ? 'A' : 'V'}${t.track + 1} ${US.fmtDur(t.start)}` : `${t.kind === 'audio' ? 'A' : 'V'}${t.track + 1} ${US.fmtDur(t.start)} ${t.name || ''}`.trim());
-    const RISK = { new: ['makes something new', 'var(--info)'], own: ['changes your own work', 'var(--warn)'], out: ['writes files', 'var(--warn)'], sees: ['stills leave this computer', 'var(--warn)'] };
+    const RISK = { new: ['makes something new', 'var(--info)'], tidy: ['changes your own work', 'var(--info)'], own: ['changes your own work', 'var(--warn)'], out: ['writes files', 'var(--warn)'], sees: ['stills leave this computer', 'var(--warn)'] };
     /** A card to approve before a step runs: Proceed · Always proceed · Skip. -> {ok, always, steps} */
     function approve(c, card) {
       return new Promise(res => {
@@ -463,7 +463,7 @@
         const done = (r, text) => { c.pending = null; c.pendingKind = ''; box.classList.add('chat-card-done'); status.textContent = text; drawTabs(); res(r); };
         const box = bubble(c, 'bot wide chat-card chat-plan-card', h('div.plan',
           h('div.field-label', 'The whole plan – may I?'), h('ol.agent-plan-list', p.plan.map(x => h('li', US.say(x)))),
-          h('div.field-hint', 'One yes covers every step of this request. I still stop and warn you before anything risky, and everything is made on copies – Undo all takes the lot back.'),
+          h('div.field-hint', 'Nothing has been changed yet. One yes covers every step of this request. I still stop and warn you before anything risky, and Undo all takes back what I make.'),
           h('div.row.chat-card-btns', ui.button('Proceed with the plan', { kind: 'primary', small: true, icon: 'play', onClick: () => done({ ok: true }, 'Plan approved – working through it.') }),
             ui.button('Step by step', { small: true, title: 'Ask me before each step that changes something', onClick: () => done({ each: true }, 'I’ll ask before each step.') }),
             ui.button('Skip', { kind: 'ghost', small: true, onClick: () => done({}, 'Plan turned down – nothing ran.') })), status));
@@ -572,6 +572,16 @@
       } catch (e) { ui.showError(e); }
       drawTabs(); keep();
     }
+    /** The plan as a list that ticks itself off while it is worked through. (Kept from before 1.3.55: just the list.) */
+    function drawPlan(it) {
+      if (!it.el) return;
+      const n = it.plan.length, live = it.state === 'live', now = it.now || 0, ticked = it.state === 'done' ? n : Math.max(0, now - 1);
+      const mark = i => (!it.state ? '' : i < ticked ? 'done' : i === now - 1 ? (live ? 'now' : 'stopped') : 'todo');
+      const SAY = { done: 'Done: ', now: 'Working on: ', stopped: 'Not finished: ', todo: 'To do: ' };
+      const said = { live: now ? `Step ${now} of ${n}` : `${US.plural(n, 'step')}`, done: 'All done', part: 'Not all of it – see the report', stopped: 'Stopped', changed: 'Changed – the new plan is below' }[it.state] || '';
+      US.append(US.clear(it.el), [h('div.row', h('div.field-label.grow', 'Plan'), said ? h('span.field-hint', said) : null),
+        h('ol.agent-plan-list' + (it.state ? '.plan-check' : ''), it.plan.map((p, i) => { const m = mark(i); return h('li' + (m ? '.p-' + m : ''), m ? h('span.plan-mark', { 'aria-hidden': 'true' }) : null, h('span', m ? h('span.sr-only', SAY[m]) : null, US.say(p))); }))]);
+    }
     const undoable = (c, turn) => { const p = C.undoPlan(c, { turn }); return p.can.length + p.cant.length; };
     function render(c, it, old = false) {
       if (it.k === 'me' && it.auto) bubble(c, 'bot agent-say chat-auto', h('span', h('b', 'Back, as planned: '), it.text));
@@ -579,7 +589,7 @@
       else if (it.k === 'followup') bubble(c, 'bot agent-say chat-auto', h('span', h('b', `I’ll come back at ${hhmm(it.at)}: `), it.text));
       else if (it.k === 'opened') bubble(c, 'bot agent-say', h('span.row', h('span.field-hint.grow', `Run in the background – its results are in ${it.name}.`), ui.button(`Open ${it.name}`, { small: true, kind: 'ghost', onClick: () => US.tools.open(it.tool, it.args || undefined) })));
       else if (it.k === 'understood') bubble(c, 'bot chat-understood', h('div.field-label', 'What I understand'), h('div', it.text));
-      else if (it.k === 'plan') bubble(c, 'bot chat-plan', h('div.field-label', 'Plan'), h('ol.agent-plan-list', it.plan.map(p => h('li', p))));
+      else if (it.k === 'plan') { it.el = h('div'); bubble(c, 'bot chat-plan', it.el); drawPlan(it); }
       else if (it.k === 'say') bubble(c, 'bot agent-say', it.text);
       else if (it.k === 'shots') bubble(c, 'bot wide', shotsCard(c, it));
       else if (it.k === 'step') { it.el = bubble(c, 'bot agent-tool', h('span.agent-step', US.say(it.text)), it.result ? h('span.agent-res', ' → ' + it.result) : null); }
@@ -680,7 +690,7 @@
     async function converse(c, text, extra = {}) {
       const wasAway = away();
       try {
-        await C.send(c, text, { event: it => { render(c, it); keep(); drawCost(); }, status: () => drawTabs(), approve: card => approve(c, card), choose: q => choose(c, q), limit: l => limit(c, l), warn: w => warn(c, w), trace: () => { if (c === cur) drawWorking(); }, journal: () => { if (c === cur) drawTabs(); keep(); }, planApprove: p => planApprove(c, p), resume: (chat, f) => converse(chat, f.text, { unattended: true }) },
+        await C.send(c, text, { event: it => { render(c, it); keep(); drawCost(); }, status: () => drawTabs(), approve: card => approve(c, card), choose: q => choose(c, q), limit: l => limit(c, l), warn: w => warn(c, w), trace: () => { if (c === cur) drawWorking(); }, journal: () => { if (c === cur) drawTabs(); keep(); }, planApprove: p => planApprove(c, p), plan: it => drawPlan(it), resume: (chat, f) => converse(chat, f.text, { unattended: true }) },
           Object.assign({ mode, maxSteps: +set('maxSteps', 25), budget, persona: PERSONA, limits: { spend: +set('riskSpend', 1) || 1 } }, extra));
       } catch (e) { ui.showError(e); }
       finally { c.pending = null; c.pendingKind = ''; c.ask = null; drawTabs(); keep();
@@ -779,10 +789,10 @@
   US.tools.register({
     id: 'assistant', name: 'Ask', icon: 'ask', order: 40,
     hostFns: ['editRead', 'editSelection', 'editApply', 'editProject', 'cloneSequence', 'setLabels', 'renameItem', 'moveItems', 'binItems', 'placeClips', 'listSequences', 'listBins', 'deleteSequence', 'removeSequenceMarkers', 'removeClipMarkers', 'askBins', 'askFind', 'ensureBin', 'importFiles', 'itemsInfo', 'seqSet', 'trackSet', 'selectClips', 'clipEffects', 'extractRanges', 'updateMarkers', 'addSequenceMarkers', 'setPlayhead', 'exportFrame', 'newSequence', 'askStamp', 'askRemoveBins', 'dictateTranscribe'],
-    blurb: 'Say what you want in plain English – it reads your project, asks when it isn’t sure, shows what it will do and does it.',
+    blurb: 'Say what you want in plain English – it reads your project, shows its plan and gets on with it, and asks when it isn’t sure.',
     create() {
-      const v = ui.toolView({ icon: 'ask', title: 'Ask', blurb: 'One chat for everything: run a tool, change a sequence or the project, ask about your interviews or how to do something. It says what it understood and what it will do, and asks before it changes anything.',
-        help: h('div', h('p', 'Type what you want – or press the microphone and say it (your speech is turned into words on this computer). It reads your project as text (names, times, tracks, labels, effects, transcripts, and the written descriptions of your footage), tells you what it understood and its plan, and works step by step. Before a step that changes something you get a card to approve; choose how often it asks with the first menu under the chats, or press Always proceed on a card.'),
+      const v = ui.toolView({ icon: 'ask', title: 'Ask', blurb: 'One chat for everything: run a tool, change a sequence or the project, ask about your interviews or how to do something. It says what it understood, shows its plan and works through it, and stops to ask only when it matters.',
+        help: h('div', h('p', 'Type what you want – or press the microphone and say it (your speech is turned into words on this computer). It reads your project as text (names, times, tracks, labels, effects, transcripts, and the written descriptions of your footage), tells you what it understood, and works through its plan by itself: the list ticks itself off as it goes. New sequences, copies, markers and bins just happen, and Undo takes them back. It stops and asks before it changes one of your own timelines, deletes, exports or downloads something, and when what you asked could mean two things. To approve every change instead, choose “Ask before changes” in Ask settings.'),
           h('p', 'Whatever you choose, it stops and warns you before anything risky: changing a sequence itself, deleting, a lot at once, long or heavy work, something that can’t be undone, a costly step, or footage leaving this computer. Change course pauses the plan so you can say what you’d like instead.'),
           h('p', 'While it works, the row above the chat box shows what it is doing; “Behind the scenes” lists every step in detail. Undo this reply takes back what one answer did; Undo all takes back everything the AI did in the chat – it says plainly what can’t be undone.'),
           h('p', 'It works on its own where it can: it searches and downloads B-roll for you (you untick what you don’t want), finds things in a big project, makes bins, brings in folders, waits for a job to finish, and can set itself a time to come back (“check again in 30 minutes”) – you see a countdown and can cancel. On its own it never runs anything risky: it waits for you.'),

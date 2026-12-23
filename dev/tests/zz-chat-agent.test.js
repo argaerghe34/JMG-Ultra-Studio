@@ -131,7 +131,7 @@ test('the tools are offered to Ask and to Producer alike, with finish last, and 
     const r = C.rules({ resolve: false, actions: [], ops: { timeline: [], items: [] }, tools: t, persona: P });
     assert.ok(/- broll\.download: Download B-roll you found/.test(r) && /Never say you can’t press Find, tick, download, make a bin, import a folder or find new clips – you can\./.test(r) && /call wait/.test(r) && /call later with exactly what you will do/.test(r) && /one chain: plan every step on the first turn/.test(r));
   }
-  assert.deepStrictEqual(['broll.search', 'broll.download', 'bins', 'find', 'makebin', 'move', 'import', 'place', 'wait', 'later'].map(k => C.riskOf(k, {})), ['ai', 'out', 'read', 'read', 'new', 'own', 'new', 'new', 'read', 'read']);
+  assert.deepStrictEqual(['broll.search', 'broll.download', 'bins', 'find', 'makebin', 'move', 'import', 'place', 'wait', 'later'].map(k => C.riskOf(k, {})), ['ai', 'out', 'read', 'read', 'new', 'tidy', 'new', 'new', 'read', 'read']);
   assert.strictEqual(C.describeCall('broll.download', { best: 2, bin: 'Big boats' }), 'Download the best 2 B-roll clips of each search into the bin “Big boats”');
   assert.strictEqual(C.describeCall('wait', { for: 'bin', bin: 'Big boats' }), 'Wait for clips in the bin “Big boats”');
 });
@@ -293,7 +293,7 @@ test('one approval for a whole plan: yes covers every step of that request only;
   try {
     const log = [];
     await C.send(C.newChat(), 'make three bins', hooksFor(log, { planApprove: async () => ({ note: 'only two' }) }), { mode: 'ask' });
-    assert.ok(!x.host.some(h => h[0] === 'ensureBin') && /did not approve your plan – nothing ran\. Instead they say: “only two”/.test(x.res(0)));
+    assert.ok(!x.host.some(h => h[0] === 'ensureBin') && /did not approve your plan – nothing was changed\. Instead they say: “only two”/.test(x.res(0)));
   } finally { x.restore(); }
   x = setup([T('broll.search', { requests: ['boats'], freeOnly: false }, '', { understood: 'x', plan: ['a', 'b', 'c'] }), T('broll.download', { ids: ['b1'] }), T('finish', { reply: 'ok' })]);
   x.web.found = { boats: [mk('y', { licence: STD })] };

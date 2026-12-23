@@ -335,7 +335,7 @@
 
   T.move = {
     desc: 'Move project clips into a bin (made if it isn’t there): args {"clips":["f3","f4"] (ids from find, recent, import or a download),"bin":"Big boats"}. Undo puts them back where they were.',
-    risk: 'own', title: a => `Move ${US.plural(arr(a.clips).length, 'clip')} to the bin “${clip(a.bin, 30)}”`,
+    risk: 'tidy', title: a => `Move ${US.plural(arr(a.clips).length, 'clip')} to the bin “${clip(a.bin, 30)}”`,
     hands: true,
     before: async (a, x) => {
       const bin = String(a.bin || '').replace(/\s*\/\s*/g, '/').trim();
@@ -506,7 +506,7 @@
     'track.add': { risk: 'new', words: 'Add tracks – on a copy', args: '{"kind":"video|audio","count":1}' },
     'track.set': { risk: 'new', words: 'Name, lock or switch off a track – on a copy', args: '{"track":"V2","name":"B-roll","locked":true,"off":false}' },
     'marker.list': { risk: 'read', words: 'List a sequence’s markers', args: '{}' },
-    'marker.add': { risk: 'own', words: 'Add markers to a sequence', args: '{"markers":[{"at":seconds,"end":seconds,"name":"","comment":"","color":0-7}]}' },
+    'marker.add': { risk: 'new', words: 'Add markers to a sequence', args: '{"markers":[{"at":seconds,"end":seconds,"name":"","comment":"","color":0-7}]}' },
     'marker.change': { risk: 'own', words: 'Change markers', args: '{"markers":[{"id":"from marker.list","name":"","comment":"","color":0-7,"at":seconds,"end":seconds}]}' },
     'marker.remove': { risk: 'own', words: 'Remove markers', args: '{"ids":["from marker.list"]}' },
     playhead: { risk: 'read', words: 'Move the playhead', args: '{"at":seconds}' },
