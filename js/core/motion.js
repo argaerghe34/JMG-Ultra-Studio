@@ -59,11 +59,11 @@
 
   /** A small wave: fn(el, delay) – at most 7 steps of 18 ms, so a long list never makes anyone wait. */
   M.wave = (els, fn, o = {}) => Array.from(els).slice(0, 24).forEach((e, i) => fn(e, Math.min(i, o.max || 7) * (o.gap || 18)));
-  /** Things arriving, in a small wave. from: 'below' | 'above' | 'left' | 'right'. */
+  /** Things arriving, in a small wave, each ending as it is drawn (a dimmed row stays dim, a tilted note tilted). from: 'below' | 'above' | 'left' | 'right'. */
   M.enter = function (els, o = {}) {
     if (!M.on()) return;
     const d = o.by || 8, at = { below: `0,${d}px`, above: `0,${-d}px`, left: `${-d}px,0`, right: `${d}px,0` }[o.from || 'below'];
-    M.wave(els && els.length === undefined ? [els] : els, (e, delay) => M.play(e, [{ opacity: 0, transform: `translate(${at})` }, { opacity: 1, transform: 'none' }], { t: o.t || 'move', delay, key: 'enter' }), o);
+    M.wave(els && els.length === undefined ? [els] : els, (e, delay) => M.play(e, [{ opacity: 0, transform: `translate(${at})` }], { t: o.t || 'move', delay, key: 'enter' }), o);
   };
   /** Something leaving: it is removed at once, and a picture of it fades on its own (nobody can press the picture). */
   M.leave = function (el, frames, o = {}) {
@@ -72,6 +72,7 @@
     const c = el.cloneNode(true); c.removeAttribute('id'); c.setAttribute('aria-hidden', 'true');
     c.querySelectorAll('[id], [data-key], [data-id]').forEach(x => { x.removeAttribute('id'); x.removeAttribute('data-key'); x.removeAttribute('data-id'); });
     c.querySelectorAll('button, input, select, textarea, a').forEach(x => { x.tabIndex = -1; });
+    const picks = el.querySelectorAll('select'); c.querySelectorAll('select').forEach((x, i) => { x.value = picks[i].value; });   // a copy forgets these
     Object.assign(c.style, { position: 'fixed', left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px', margin: 0, pointerEvents: 'none', zIndex: o.z || 55 });
     c.classList.add('leaving'); el.remove(); (o.into || document.body).appendChild(c);
     const gone = () => c.remove();
@@ -112,7 +113,7 @@
     if (!M.on() || !el.isConnected) return change();
     const out = M.glide(() => M.below(el), change, { t: 'settle' });
     const b = typeof body === 'function' ? body() : body;
-    if (b && b.isConnected && b.getClientRects().length) M.play(b, [{ opacity: 0, transform: 'translateY(-6px)' }, { opacity: 1, transform: 'none' }], { t: 'move', key: 'enter' });
+    if (b && b.isConnected && b.getClientRects().length) M.play(b, [{ opacity: 0, transform: 'translateY(-6px)' }], { t: 'move', key: 'enter' });
     return out;
   };
 

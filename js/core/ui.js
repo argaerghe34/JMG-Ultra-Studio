@@ -373,7 +373,7 @@
         ui.button('Untick all', { small: true, kind: 'ghost', onClick: () => set(x => !only || x.kind === only, false) }));
       const shown = items.filter(x => !only || x.kind === only);
       for (const x of shown.slice(0, limit)) {
-        const box = h('input', { type: 'checkbox', checked: !!x.on, onchange: e => { x.on = e.target.checked; head.querySelector('.field-hint').textContent = counts(); onChange && onChange(items); } });
+        const box = h('input', { type: 'checkbox', checked: !!x.on, onchange: e => { x.on = e.target.checked; e.target.closest('.list-row').classList.toggle('muted', !x.on); head.querySelector('.field-hint').textContent = counts(); onChange && onChange(items); } });
         body.appendChild(h('div.list-row.review-row' + (x.on ? '' : '.muted'),
           box, h('div.list-main', h('div.list-title', x.title || kinds[x.kind] || x.kind), x.sub ? h('div.list-sub', x.sub) : null),
           h('span.list-right', fmt(x.start)),
