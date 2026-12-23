@@ -17,7 +17,7 @@ const errors = [];
 w.addEventListener('error', e => errors.push(e.error ? e.error.stack : e.message));
 const ctx = dom.getInternalVMContext();
 const run = f => vm.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), ctx, { filename: f });
-for (const f of ['util', 'platform', 'store', 'host', 'jobs', 'ui', 'app', 'time', 'transcript']) run(`js/core/${f}.js`);
+for (const f of ['util', 'platform', 'store', 'host', 'jobs', 'motion', 'ui', 'app', 'time', 'transcript']) run(`js/core/${f}.js`);
 const US = w.US;
 const calls = [];
 const PR = { bins: ['All Songs'], more: 0, sequences: [{ id: 's1', name: 'Song 1', bin: 'All Songs', duration: 200, video: 4, audio: 2 }], clips: [{ id: 'e1', name: 'End screen.mp4', file: 'End screen.mp4', bin: 'Graphics', kind: 'video' }] };

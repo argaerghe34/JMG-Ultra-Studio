@@ -19,7 +19,7 @@ w.Element.prototype.scrollIntoView = function () {};
 w.setInterval = () => 0;   // no polling in a still picture
 const ctx = dom.getInternalVMContext();
 const run = f => vm.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), ctx, { filename: f });
-for (const f of ['util', 'platform', 'store', 'host', 'jobs', 'ui', 'app', 'time', 'audio', 'encoder', 'dsp', 'vision', 'transcript', 'ai']) if (fs.existsSync(path.join(ROOT, 'js', 'core', f + '.js'))) run(`js/core/${f}.js`);
+for (const f of ['util', 'platform', 'store', 'host', 'jobs', 'motion', 'ui', 'app', 'time', 'audio', 'encoder', 'dsp', 'vision', 'transcript', 'ai']) if (fs.existsSync(path.join(ROOT, 'js', 'core', f + '.js'))) run(`js/core/${f}.js`);
 for (const f of fs.readdirSync(path.join(ROOT, 'js', 'tools')).filter(x => x.endsWith('.js')).sort()) run('js/tools/' + f);
 const US = w.US;
 const SEQ = { id: 's1', name: 'Bakery – rough cut v3', fps: 25, width: 1920, height: 1080, duration: 184, video: [{ index: 0, name: 'Video 1', clips: [] }], audio: [{ index: 0, name: 'Audio 1', clips: [] }], markers: [] };

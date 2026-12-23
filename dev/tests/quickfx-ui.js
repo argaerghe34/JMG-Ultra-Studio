@@ -15,7 +15,7 @@ const errors = [];
 w.addEventListener('error', e => errors.push(e.error ? e.error.stack : e.message));
 const ctx = dom.getInternalVMContext();
 const run = f => vm.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), ctx, { filename: f });
-for (const f of ['util', 'platform', 'store', 'host', 'jobs', 'ui', 'app', 'time']) run(`js/core/${f}.js`);
+for (const f of ['util', 'platform', 'store', 'host', 'jobs', 'motion', 'ui', 'app', 'time']) run(`js/core/${f}.js`);
 const US = w.US;
 const calls = [];
 US.ctx = { project: { name: 'Test', path: path.join(process.env.HOME, 'test.prproj') }, sequence: { id: 's1', name: 'Cut', fps: 25, duration: 30 } };

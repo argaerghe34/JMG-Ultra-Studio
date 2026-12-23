@@ -37,6 +37,7 @@
       s('What was sent to AI', 'Settings › every request’s exact text', 'sent', 'privacy sent requests'),
       s('Without AI – what still works', 'Settings', 'without-ai', 'no ai offline'),
       s('Layout and Classic rail', 'Settings › Layout', 'layout', 'rail classic tabs places layout'),
+      s('Animations: on or off', 'Settings › Layout', 'layout', 'animation animations motion movement transitions reduce turn off still performance'),
       s('Markers go on the timeline, clips or both', 'Settings › Markers', null, 'markers clips timeline'),
       { kind: 'setting', id: 'setting:client-notes', title: 'Paste client notes or a review export', detail: 'Markers › Client notes', icon: 'target', words: 'client feedback paste notes from an email review comments frame.io checklist round whatsapp chat csv edl json spreadsheet timecodes list of times as markers', run: () => US.tools.open('markers', { view: 'notes' }) },
       s('Updates', 'Settings › check for a new version', 'updates', 'update version install')

@@ -276,6 +276,8 @@
         return h('div', { dataset: { section: 'layout' } }, ui.card(h('div.card-title', 'Layout'),
           ui.toggle({ label: 'Classic rail – one button per tool', value: US.classicRail(), hint: 'Off: the sidebar has a few places in the order of the work (Home, Story, Edit, Deliver, Advanced) with Ask at the bottom, each place shows its tools as tabs, and Home starts with where the project is and the next step. On: the rail and Home as they were before, one rail button for each tool.',
             onChange: x => { US.settings.set('ui.classicRail', !!x); US.rebuildRail && US.rebuildRail(); } }),
+          ui.toggle({ label: 'Animations', value: US.motion.wanted(), hint: US.motion.reduced() ? 'Your computer is set to reduce motion, so nothing moves here either, whatever you choose.' : 'On: buttons, lists and screens move, briefly – nothing waits for it, and nothing keeps moving unless a job is running. Off: everything changes at once.',
+            onChange: x => US.settings.set('ui.motion', !!x) }),
           ui.toggle({ label: 'Story › Build: one at a time', value: US.settings.get('story.buildChooser', true) !== false, hint: 'On: Build asks “What do you want to make?” and shows that card (Show all shows every card). Off: every Build card, one under the other, as before.',
             onChange: x => US.settings.set('story.buildChooser', !!x) })));
       }

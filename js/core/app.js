@@ -621,7 +621,7 @@
     els.statusMsg.textContent = US.say('· ' + otherTool(job) + job.title + (job.msg ? ' — ' + job.msg : ''));
     els.statusMsg.title = job.about || '';
     els.statusBar.classList.toggle('indeterminate', job.indeterminate);
-    els.statusFill.style.width = (job.frac * 100).toFixed(1) + '%';
+    els.statusFill.style.transform = `scaleX(${Math.max(0, Math.min(1, job.frac || 0)).toFixed(3)})`;
     renderTime(job);
   });
   function renderTime(job) {

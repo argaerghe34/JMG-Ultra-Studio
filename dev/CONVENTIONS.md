@@ -4,7 +4,7 @@ One panel for two editors: a CEP panel for Premiere Pro (tested on 26.5.2, CEP 1
 No build step, no third-party libraries, no server. Folder = extension.
 
 ## Layout
-- `index.html` – loads `js/core/{util,platform,store,host,jobs,ui,app}.js`, then the engines `js/core/{time,audio,encoder,dsp,mac-senses,vision,transcript,ai,ai-helper,understand-models,understand,delivery-notes,delivery,find,speakers,mcp}.js` (each if present, in that order), then every `js/tools/*.js` in name order, then `US.boot()`.
+- `index.html` – loads `js/core/{util,platform,store,host,jobs,motion,ui,app}.js`, then the engines `js/core/{time,audio,encoder,dsp,mac-senses,vision,transcript,ai,ai-helper,understand-models,understand,delivery-notes,delivery,find,speakers,mcp}.js` (each if present, in that order), then every `js/tools/*.js` in name order, then `US.boot()`.
 - `jsx/host.jsx` – Premiere side (ExtendScript, **ES3**). `jsx/tools/*.jsx` are loaded after it (same engine) and add `UStudio.fn.<name> = function (a) {...}`.
 - Everything in the panel hangs off `window.US`.
 
@@ -33,6 +33,15 @@ Workspace › Workflow Integrations). Details and the list of differences: `dev/
 4. **Never wreck the user's work.** Tools that change a sequence make a copy first (`cloneSequence`) or build a new one (`newSequence` + `placeClips`). New bins go under `JMG Ultra Studio/…`. Source clips' in/out points are restored by `placeClips`.
 5. **Simple names.** Tool names are plain ("Selects", "Silence Cut"); only the product is "JMG Ultra Studio". UI text is short, friendly British English ("colour", "analyse").
 6. **Not overly complex.** Each tool: a "Works on" picker, a few settings (presets first, advanced settings in a closed `ui.section`), one big primary button, then results with follow-up buttons.
+
+## Motion (the user asked for it on 23 Dec 2026: “smooth, dynamic, satisfying”, never “at the cost of performance”)
+`js/core/motion.js` (`US.motion`) and the `--t-…` / `--e-…` variables in `css/app.css`. The controls in `US.ui` move by themselves.
+- **The change happens at once; the movement follows.** Never wait for an animation, or keep state in one. Anything can be interrupted.
+- Only `transform` and `opacity` move (small colour changes on a control are fine). Change the layout once, then `US.motion.glide(() => rows, change, { key })` lets rows glide from where they were – `key` when the rows are made anew. `fold` opens something in place, `slide` moves a “chosen” mark, `leave` lets something go, `enter` brings in, `count` counts a number.
+- Times: `tap` 90 ms, `quick` 140, `move` 200, `settle` 280, `reward` 420 (only for something finished). `spring` is for small things.
+- Entrances only when something is new or the person asked for it – never on a redraw, a poll, a job’s progress, scrolling or during a drag.
+- Nothing loops unless a job is running. Settings › Layout › Animations (`ui.motion`) and the computer’s “reduce motion” switch it all off: `US.motion.on()`, and `:root.still` for the styles.
+- `dev/tests/css-motion.test.js` checks the rules.
 
 ## Registering a tool
 ```js

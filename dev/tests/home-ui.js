@@ -29,7 +29,7 @@ const errors = [];
 w.addEventListener('error', e => errors.push(e.error ? e.error.stack : e.message));
 const ctx = dom.getInternalVMContext();
 const run = f => vm.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), ctx, { filename: f });
-for (const f of ['util', 'platform', 'store', 'host', 'jobs', 'ui', 'app']) run(`js/core/${f}.js`);
+for (const f of ['util', 'platform', 'store', 'host', 'jobs', 'motion', 'ui', 'app']) run(`js/core/${f}.js`);
 const US = w.US;
 const FNS = ['ping', 'context', 'listFns', 'sampleItems', 'listSequences', 'listBins'];
 const CTX = { project: { name: 'JMG Ultra Studio Test' }, sequence: { id: 't1', name: 'Sequence 01', fps: 25, duration: 30, width: 1920, height: 1080 }, selection: 0 };

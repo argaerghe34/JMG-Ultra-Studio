@@ -1,7 +1,7 @@
 /* JMG Ultra Studio – UI kit. Every tool builds its screen from these so they all look and behave the same. */
 (function () {
   'use strict';
-  const US = window.US, h = US.h;
+  const US = window.US, h = US.h, M = US.motion;
   const ui = (US.ui = {});
 
   /* ---------- toasts ---------- */
@@ -9,7 +9,9 @@
     const host = US.$('#toasts');
     const icon = { ok: 'ok', info: 'info', warn: 'warn', error: 'error' }[type] || 'info';
     let detailEl = null;
-    const close = () => { t.classList.add('out'); setTimeout(() => t.remove(), 200); };
+    // the others glide: up when one arrives below them, together when one goes
+    const rest = () => host.querySelectorAll('.toast:not(.leaving)');
+    const close = () => { if (t.isConnected) M.glide(rest, () => M.leave(t, [{ opacity: 1 }, { opacity: 0, transform: 'translateX(24px)' }])); };
     const t = h('div.toast.' + type,
       h('div.toast-icon', US.icon(icon, 18)),
       h('div.toast-body',
@@ -20,7 +22,7 @@
           detail && h('button.btn.small.ghost', { onclick: () => { if (!detailEl) { detailEl = h('pre.toast-detail', detail); t.querySelector('.toast-body').appendChild(detailEl); } else { detailEl.remove(); detailEl = null; } } }, 'Details'),
           detail && h('button.btn.small.ghost', { onclick: () => { copy(detail); ui.toast({ type: 'ok', title: 'Copied details', timeout: 1500 }); } }, 'Copy'))),
       h('button.toast-x', { title: 'Close', onclick: close }, US.icon('close', 14)));
-    host.appendChild(t);
+    M.glide(rest, () => host.appendChild(t));
     const ms = timeout != null ? timeout : type === 'error' ? 0 : type === 'warn' ? 9000 : 4500;
     if (ms) setTimeout(close, ms);
     return close;
@@ -41,7 +43,7 @@
   /* ---------- modal ---------- */
   ui.modal = function ({ title, body, buttons = [], wide }) {
     return new Promise(resolve => {
-      const done = v => { back.remove(); resolve(v); };
+      const done = v => { M.leave(back, [{ opacity: 1 }, { opacity: 0 }], { z: 60 }); resolve(v); };
       const box = h('div.modal' + (wide ? '.wide' : ''),
         h('div.modal-title', title),
         h('div.modal-body', body),
@@ -119,7 +121,11 @@
   ui.segmented = function ({ options, value, onChange }) {
     const wrap = h('div.segmented');
     const btns = options.map(o => h('button.seg' + (o.value === value ? '.on' : ''), { title: o.title || '', onclick: () => { set(o.value); onChange && onChange(o.value); } }, o.label));
-    function set(v) { value = v; btns.forEach((b, i) => b.classList.toggle('on', options[i].value === v)); }
+    function set(v) {
+      const was = M.on() && M.box(btns.find(b => b.classList.contains('on')));
+      value = v; btns.forEach((b, i) => b.classList.toggle('on', options[i].value === v));
+      if (was) M.slide(wrap, was, btns.find(b => b.classList.contains('on')));
+    }
     US.append(wrap, btns); wrap.set = set; wrap.get = () => value;
     return wrap;
   };
@@ -149,7 +155,7 @@
   /** Collapsible section */
   ui.section = function (title, children, { open = true, hint } = {}) {
     const body = h('div.section-body', children);
-    const head = h('button.section-head', { onclick: () => sec.classList.toggle('closed') }, US.icon('chevron', 14), h('span', title), hint && h('span.section-hint', hint));
+    const head = h('button.section-head', { onclick: () => M.fold(sec, () => sec.classList.toggle('closed'), body) }, US.icon('chevron', 14), h('span', title), hint && h('span.section-hint', hint));
     const sec = h('div.section' + (open ? '' : '.closed'), head, body);
     return sec;
   };
@@ -170,7 +176,7 @@
   /** Standard tool screen: header + scrollable body. Returns {el, body, setSubtitle} */
   ui.toolView = function ({ icon, title, blurb, help }) {
     // a long description shows two lines; a click shows the rest (and hides it again) – nothing is cut, only folded
-    const sub = h('div.tool-blurb', { title: 'Click to read more', onclick: () => sub.classList.toggle('open') }, blurb);
+    const sub = h('div.tool-blurb', { title: 'Click to read more', onclick: () => M.fold(sub, () => sub.classList.toggle('open')) }, blurb);
     const body = h('div.tool-body');
     const el = h('div.tool',
       h('div.tool-head', h('div.tool-icon', US.icon(icon, 20)), h('div.tool-titles', h('div.tool-title', title), sub),
