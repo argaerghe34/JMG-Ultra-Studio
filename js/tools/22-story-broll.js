@@ -176,5 +176,5 @@
     };
     return coverSequence(job, o.seqId, Object.assign({ track: 0, mode: 'cuts', every: 10, len: 3, lead: 1, intro: 4, useSelects: true, footage: 'any', keepSound: false }, o), getItems);
   }
-  US.broll = { findSpots, assignShots, plainMoments, covered, rangeOf, brollMoments, coverSequence, cover };
+  US.broll = { NOT_BROLL, findSpots, assignShots, plainMoments, covered, rangeOf, brollMoments, coverSequence, cover };
 })();

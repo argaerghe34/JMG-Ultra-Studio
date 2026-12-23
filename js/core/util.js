@@ -148,7 +148,11 @@
     cloud: 'M6 15.5a3.5 3.5 0 0 1-.5-7 4.5 4.5 0 0 1 8.7-1A3.8 3.8 0 0 1 14.5 15.5zM7 12.5h2m2 0h2',
     scissors: 'M6 7a2 2 0 1 0 0-4 2 2 0 0 0 0 4zm0 10a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM7.6 6.2 16 15M7.6 13.8 16 5',
     wand: 'M4 16 13 7m-1-3 .5 1.5L14 6l-1.5.5L12 8l-.5-1.5L10 6l1.5-.5zm4 4 .4 1 1 .4-1 .4-.4 1-.4-1-1-.4 1-.4z',
-    search: 'M9 15a6 6 0 1 0 0-12 6 6 0 0 0 0 12zm4.5-1.5L17 17'
+    search: 'M9 15a6 6 0 1 0 0-12 6 6 0 0 0 0 12zm4.5-1.5L17 17',
+    // here, not in their tools' files: those load only when opened, and Advanced, Home, Podcast and MC Selects show these first
+    cameras: 'M2 6h9v8H2zM11 9l4-2v6l-4-2M12 3h6v5M15 3v2',
+    palette: 'M10 3a7 7 0 1 0 0 14c1 0 1.5-.7 1.5-1.4 0-.9-.8-1.2-.8-2 0-.7.6-1.1 1.3-1.1H14a3 3 0 0 0 3-3C17 5.8 14 3 10 3zM6.5 9.5h.01M8.5 6.5h.01M12 6.5h.01M14 9.5h.01',
+    broll: 'M3 5h14v10H3zM3 8h14M3 12h14M6 5v3M10 5v3M14 5v3M6 12v3M10 12v3M14 12v3'
   };
   /** Tools can add their own icons: US.addIcon('wave', 'M3 10h14'). 20×20 viewBox, stroked. */
   US.addIcon = (name, d) => { P[name] = d; };

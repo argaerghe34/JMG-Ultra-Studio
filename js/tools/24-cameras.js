@@ -3,7 +3,6 @@
 (function () {
   'use strict';
   const US = window.US, h = US.h, ui = US.ui;
-  US.addIcon('cameras', 'M2 6h9v8H2zM11 9l4-2v6l-4-2M12 3h6v5M15 3v2');
 
   /* ---------- planning (pure, unit-tested) ---------- */
   const NOT_CAM = /^(Selects|Themes|Guides|Letterbox|B-roll|Captions)$/i;

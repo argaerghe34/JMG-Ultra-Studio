@@ -78,7 +78,8 @@
       const set = patch => { Object.assign(o, patch); saveOpts(o); };
 
       /* ---------- connection ---------- */
-      const connBox = h('div'), famBox = h('div'), overview = h('div'), browse = h('div'), results = h('div');
+      const connBox = h('div'), famBox = h('div'), overview = h('div'), browse = h('div'), results = h('div'), browseCard = ui.card(browse);
+      browseCard.classList.add('hidden');   // nothing to browse until a family is open
       function drawConn(editing) {
         US.clear(connBox);
         const c = net.conn();
@@ -192,7 +193,7 @@
 
       /* ---------- browse: people, decades, chapters, tags, words ---------- */
       function drawBrowse() {
-        US.clear(browse);
+        US.clear(browse); browseCard.classList.toggle('hidden', !model);
         if (!model) return;
         const fc = MB.facets(model);
         const pick = (label, key, list, all) => ui.field(label, ui.select({ options: list.map(x => ({ value: x.id, label: `${x.label} (${x.count})` })), value: filt[key], placeholder: all, onChange: x => { filt[key] = x; drawList(); } }));
@@ -250,7 +251,7 @@
       const voice = ui.toggle({ label: 'Voice notes too', hint: 'Each voice note goes right after its photo in the bin.', value: !!o.voiceNotes, onChange: x => set({ voiceNotes: x }) });
 
       function drawAll() { drawConn(false); drawFam(); drawOverview(); drawBrowse(); drawFolder(); goLabel(); }
-      v.body.append(ui.card(connBox, famBox), overview, ui.card(browse), ui.card(folderLine, voice, priv, ui.field('Bring in', scope)), go);
+      v.body.append(ui.card(connBox, famBox), overview, browseCard, ui.card(folderLine, voice, priv, ui.field('Bring in', scope)), go);
       drawAll();
       return { el: v.el, onShow() { if (o.source === 'folder' && o.downloadRoot && !model) { net.openDownload([o.downloadRoot]).then(d => { model = MB.parse(d.json); source = { kind: 'folder', root: d.root }; diff = MB.diff(model, (famState(model.family.id) || {}).snapshot); drawAll(); }).catch(() => { set({ source: 'online' }); drawAll(); }); } else if (!families.length) loadFamilies(); } };
     }

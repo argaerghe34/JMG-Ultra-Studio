@@ -440,6 +440,7 @@
       }
       const search = ui.input({ placeholder: 'Search names and comments…', onInput: x => { text = x; draw(); } });
       const showClipBox = h('label.row.marker-show-clip', { title: 'Markers on the source clips (put there by “Clips” below, in the Source Monitor, or by any tool) – they show in every sequence that uses the clip, and move with it' }, h('input', { type: 'checkbox', checked: showClip(), onchange: e => { US.settings.set('markers.showClip', e.target.checked); ticked.clear(); read(); } }), h('span.field-hint', 'Include the markers on the clips'));
+      search.classList.add('marker-search');
       const whereSeg = ui.segmented({ value: where, onChange: x => { where = x; US.settings.set('markers.list', x); ticked.clear(); colours = null; read(); }, options: [{ value: 'sequence', label: 'The open sequence' }, { value: 'clips', label: RES ? 'Clips selected in the Media Pool' : 'Clips selected in the Project panel' }] });
 
       /* adding */

@@ -319,7 +319,7 @@
           st.wiki && st.wiki.missing ? ui.note(st.wiki.missing, 'warn') : null,
           aiOn ? null : ui.needsAI('The wiki needs AI.'),
           h('div.row', w && !stale ? null : btn, w ? ui.button('Save as Word', { small: true, kind: 'ghost', icon: 'folder', onClick: saveDoc }) : null, w && !stale ? h('span.right', ui.button('Update', { small: true, kind: 'ghost', icon: 'refresh', onClick: () => btn.click() })) : null),
-          (() => { try { return h('div.field-hint', S().contextLine()); } catch (e) { return null; } })()));
+          (() => { try { return (t => t ? h('div.field-hint', t) : null)(S().contextLine()); } catch (e) { return null; } })()));
       }
       function saveDoc() {
         try {
