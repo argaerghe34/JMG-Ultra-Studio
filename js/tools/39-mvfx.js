@@ -255,7 +255,7 @@
     job && job.set({ who: 'premiere', msg: 'Placing it' }); job && job.progress(0.85);
     const name = `${preset.label} · ${String(Object.values(v.text || {})[0] || '').replace(/\s+/g, ' ').slice(0, 40)}`.replace(/ · $/, '');
     let out;
-    try { out = await US.host.call('mvfxClip', { seqId: seq.id, first: r.first, frames: r.frames, fps, start, seconds: r.frames / fps, name, binPath: BIN, anim: preset.opaque && preset.group !== 'freeze' && !RES ? { type: 'fade', inSec: 0.5, outSec: 0.5, peak: 1 } : undefined }); }
+    try { out = await US.host.call('mvfxClip', { seqId: seq.id, first: r.first, frames: r.frames, fps, start, seconds: r.frames / fps, name, binPath: BIN, shot: fromTimeline(preset, v), anim: preset.opaque && preset.group !== 'freeze' && !RES ? { type: 'fade', inSec: 0.5, outSec: 0.5, peak: 1 } : undefined }); }
     catch (e) { if (putBack) await putBack(e); throw e; }
     const notes = [out.note].filter(Boolean);
     if (preset.pics && PX().files(preset, v).some(x => x.d.cut && (PX().get(x.file) || {}).nobody)) notes.push('nobody could be told apart from the background in that picture, so it moves as one');
@@ -513,6 +513,8 @@
       e.action = 'The old title was put back. ' + (e.action || '');
     } catch (x) { e.action = `The old title couldn’t be put back (${x.message || x}) – undo in the editor brings it back. ` + (e.action || ''); }
   }
+  /** Is every picture of this title a frame taken from the timeline (grabFrame)? Then the editor is told its colours are the sequence's. */
+  const fromTimeline = (preset, v) => { const f = preset.pics && preset.opaque ? PX().files(preset, v) : []; return f.length > 0 && f.every(x => /[\\/]frames[\\/]frame-[^\\/]+$/.test(x.file)); };
   /** The frame at `at`, saved as a picture in the pack's folder. -> its path */
   async function grabFrame(seq, at) {
     const dir = path.join(artDir(), 'frames'); fs.mkdirSync(dir, { recursive: true });

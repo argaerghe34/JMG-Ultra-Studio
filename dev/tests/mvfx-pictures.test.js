@@ -48,3 +48,8 @@ if (process.platform === 'darwin' && PX.canCut()) test('macOS answers: a blank p
   const w = 64, h = 64, b = Buffer.alloc(54 + w * h * 3, 200); b.fill(0, 0, 54); b.write('BM'); b.writeUInt32LE(b.length, 2); b.writeUInt32LE(54, 10); b.writeUInt32LE(40, 14); b.writeInt32LE(w, 18); b.writeInt32LE(h, 22); b.writeUInt16LE(1, 26); b.writeUInt16LE(24, 28); b.writeUInt32LE(0, 30); b.writeUInt32LE(w * h * 3, 34);
   let r; try { r = await PX._look(b, 'cr'); } finally { US.fsx.tempDir = was; } assert.strictEqual(r.n, 0); assert.deepStrictEqual(r.words, []); assert.strictEqual(r.mask, null);
 });
+
+test('nothing in the panel asks createImageBitmap for an option Premiere’s Chromium 99 doesn’t have (it refuses the whole call: no photo loads)', () => {
+  const root = path.join(__dirname, '..', '..', 'js'), bad = []; for (const d of ['core', 'tools']) for (const f of fs.readdirSync(path.join(root, d)).filter(x => x.endsWith('.js'))) if (/createImageBitmap\([^;]*imageOrientation\s*:\s*'from-image'/.test(fs.readFileSync(path.join(root, d, f), 'utf8'))) bad.push(f);
+  assert.deepStrictEqual(bad, []);
+});
