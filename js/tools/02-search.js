@@ -90,18 +90,30 @@
     const kindName = Object.fromEntries(KINDS);
     function draw() {
       shown = results(input.value); sel = Math.min(sel, Math.max(0, shown.length - 1));
-      US.clear(list);
+      US.clear(list); list.classList.remove('sliding');
       let last = null;
       shown.forEach((e, i) => {
-        if (e.kind !== last) { last = e.kind; list.appendChild(h('div.search-group', kindName[e.kind] || e.kind)); }
-        list.appendChild(h('button.search-item' + (i === sel ? '.on' : ''), { role: 'option', dataset: { i, id: e.id }, onclick: () => choose(i), onmousemove: () => { if (sel !== i) { sel = i; mark(); } } },
+        if (e.kind !== last) { last = e.kind; list.appendChild(h('div.search-group', { dataset: { key: 'group:' + e.kind } }, kindName[e.kind] || e.kind)); }
+        list.appendChild(h('button.search-item' + (i === sel ? '.on' : ''), { role: 'option', dataset: { i, id: e.id, key: e.id + e.title }, onclick: () => choose(i), onmousemove: () => { if (sel !== i) { sel = i; mark(); } } },
           h('span.search-icon', US.icon(e.icon || 'info', 14)), h('span.search-text', h('span.search-title', US.keep(e.title)), e.detail ? h('span.search-detail', e.detail) : null),
           h('span.search-key', e.kind === 'action' ? '↵ run' : e.kind === 'line' ? '↵ find' : '↵ open')));
       });
-      if (input.value.trim()) list.appendChild(h('button.search-item.search-ask' + (shown.length ? '' : '.on'), { onclick: () => ask() }, h('span.search-icon', US.icon('ask', 14)), h('span.search-text', h('span.search-title', 'Ask: ', US.keep('“' + input.value.trim() + '”')), h('span.search-detail', 'in plain English, in Ask')), h('span.search-key', 'tab')));
+      if (input.value.trim()) list.appendChild(h('button.search-item.search-ask' + (shown.length ? '' : '.on'), { dataset: { key: 'ask' }, onclick: () => ask() }, h('span.search-icon', US.icon('ask', 14)), h('span.search-text', h('span.search-title', 'Ask: ', US.keep('“' + input.value.trim() + '”')), h('span.search-detail', 'in plain English, in Ask')), h('span.search-key', 'tab')));
     }
-    function mark() { US.$$('.search-item', list).forEach(b => b.classList.toggle('on', +b.dataset.i === sel)); const b = list.querySelector('.search-item.on'); if (b && b.scrollIntoView) b.scrollIntoView({ block: 'nearest' }); }
-    function close() { if (!box) return; box.el.remove(); document.removeEventListener('keydown', onKey, true); box = null; }
+    /** Light the chosen row; with the arrow keys the light slides there (under the pointer it is there at once). */
+    function mark(slide) {
+      const was = slide && US.motion.on() ? US.motion.box(list.querySelector('.search-item.on')) : null;
+      US.$$('.search-item', list).forEach(b => b.classList.toggle('on', +b.dataset.i === sel)); const b = list.querySelector('.search-item.on'); if (b && b.scrollIntoView) b.scrollIntoView({ block: 'nearest' });
+      if (was) US.motion.slide(list, was, b, { t: 'quick' });
+    }
+    /** Typing: the rows that still match glide to their new places (some twenty rows, matched by what they are). */
+    const redraw = () => US.motion.glide(() => list.children, draw, { key: b => b.dataset.key, t: 'quick', enter: b => US.motion.play(b, [{ opacity: 0 }, { opacity: 1 }], { t: 'quick', key: 'enter' }) });
+    function close() {
+      if (!box) return;
+      const at = list.scrollTop; input.setAttribute('value', input.value);   // the picture that fades keeps the words and the scrolling
+      US.motion.leave(box.el, [{ opacity: 1 }, { opacity: 0 }], { z: 60 });
+      const pic = document.querySelector('.search-scrim.leaving .search-list'); if (pic) pic.scrollTop = at;
+      document.removeEventListener('keydown', onKey, true); box = null; }
     function choose(i, alt) { const e = shown[i]; if (!e) return ask(); close(); (alt && e.open ? e.open : e.run)(); }
     function ask() {
       const t = input.value.trim(); close();
@@ -112,12 +124,12 @@
     }
     function onKey(ev) {
       if (ev.key === 'Escape') { ev.preventDefault(); close(); }
-      else if (ev.key === 'ArrowDown') { ev.preventDefault(); sel = Math.min(sel + 1, shown.length - 1); mark(); }
-      else if (ev.key === 'ArrowUp') { ev.preventDefault(); sel = Math.max(sel - 1, 0); mark(); }
+      else if (ev.key === 'ArrowDown') { ev.preventDefault(); sel = Math.min(sel + 1, shown.length - 1); mark(true); }
+      else if (ev.key === 'ArrowUp') { ev.preventDefault(); sel = Math.max(sel - 1, 0); mark(true); }
       else if (ev.key === 'Enter') { ev.preventDefault(); shown.length ? choose(sel, ev.metaKey || ev.ctrlKey) : ask(); }
       else if (ev.key === 'Tab') { ev.preventDefault(); if (input.value.trim()) ask(); }
     }
-    input.addEventListener('input', () => { sel = 0; draw(); });
+    input.addEventListener('input', () => { sel = 0; redraw(); });
     const panel = h('div.search-box', { role: 'dialog', 'aria-label': 'Search everything' },
       h('div.search-head', US.icon('search', 15), input, h('span.kbd', 'esc')), list,
       h('div.search-foot', h('span', h('span.kbd', '↑'), h('span.kbd', '↓'), ' move'), h('span', h('span.kbd', '↵'), ' run or open'), h('span', h('span.kbd', US.fsx && US.fsx.isWin ? 'Ctrl' : '⌘'), h('span.kbd', '↵'), ' open the tool'), h('span', h('span.kbd', 'tab'), ' ask')));

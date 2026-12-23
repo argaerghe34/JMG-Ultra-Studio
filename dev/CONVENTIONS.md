@@ -38,6 +38,7 @@ Workspace › Workflow Integrations). Details and the list of differences: `dev/
 `js/core/motion.js` (`US.motion`) and the `--t-…` / `--e-…` variables in `css/app.css`. The controls in `US.ui` move by themselves.
 - **The change happens at once; the movement follows.** Never wait for an animation, or keep state in one. Anything can be interrupted.
 - Only `transform` and `opacity` move (small colour changes on a control are fine). Change the layout once, then `US.motion.glide(() => rows, change, { key })` lets rows glide from where they were – `key` when the rows are made anew. `fold` opens something in place, `slide` moves a “chosen” mark, `leave` lets something go, `enter` brings in, `count` counts a number.
+- `US.arrive(root, from)` brings in a screen or page the person went to (its first few blocks in sight); `US.openFrom(tile, id)` opens a tool from a tile and takes the icon along; `US.audioKit.arrive(box, draw)` shows results that have just been made, `sweep(strip)` uncovers a strip. None of them on a redraw.
 - Times: `tap` 90 ms, `quick` 140, `move` 200, `settle` 280, `reward` 420 (only for something finished). `spring` is for small things.
 - Entrances only when something is new or the person asked for it – never on a redraw, a poll, a job’s progress, scrolling or during a drag.
 - Nothing loops unless a job is running. Settings › Layout › Animations (`ui.motion`) and the computer’s “reduce motion” switch it all off: `US.motion.on()`, and `:root.still` for the styles.

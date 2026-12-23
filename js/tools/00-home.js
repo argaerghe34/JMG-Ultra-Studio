@@ -92,7 +92,7 @@
       const newsCount = notes.reduce((k, n) => k + n.items.length, 0);
       const news = US.settings.get('seenVersion') === US.version || !notes.length ? h('div') : ui.card(
         h('div.news-card', ui.section(`What's new in ${US.version}`, newsBody.concat([h('div.row', ui.button('Read the guide', { small: true, icon: 'info', onClick: openGuide }))]), { open: false, hint: US.plural(newsCount, 'change') }),
-          ui.button('Got it', { small: true, kind: 'ghost', title: 'Hide this until the next version', onClick: () => { US.settings.set('seenVersion', US.version); news.remove(); } })));
+          ui.button('Got it', { small: true, kind: 'ghost', title: 'Hide this until the next version', onClick: () => { US.settings.set('seenVersion', US.version); const rest = US.motion.below(news); US.motion.glide(() => rest, () => US.motion.leave(news)); } })));
       const results = h('div');
       const groups = h('div', { style: { display: 'flex', flexDirection: 'column', gap: '12px' } });
       // Story is the heart of the app: what's in this project so far, and one click to each step
@@ -197,7 +197,7 @@
         const rs = recent().slice(0, 3).filter(x => US.tools.get(x.tool));
         if (rs.length) recentBox.append(h('div.group-title', 'Pick up where you left off'), ...rs.map(x => {
           const d = US.tools.get(x.tool);
-          return h('button.tile.home-recent', { dataset: { tool: x.tool }, title: US.keep(`${x.title} – ${x.summary}`).textContent, onclick: () => US.tools.open(x.tool) }, US.icon(d.icon, 15),
+          return h('button.tile.home-recent', { dataset: { tool: x.tool }, title: US.keep(`${x.title} – ${x.summary}`).textContent, onclick: e => US.openFrom(e.currentTarget, x.tool) }, US.icon(d.icon, 15),
             h('span.tile-name', d.name), h('span.home-recent-what', US.keep(`${x.title} – ${x.summary}`)), x.ok ? null : h('span.pill.warnp', 'didn’t finish'), h('span.field-hint', ago(x.t)));
         }));
       }
@@ -215,7 +215,7 @@
       function renderTiles() {
         US.clear(groups);
         const compact = !classic();   // guided: the name is enough – what each is for shows when you point at it
-        const tile = d => compact ? h('button.tile.compact', { title: d.blurb || d.name, dataset: { tool: d.id }, onclick: () => US.tools.open(d.id) }, US.icon(d.icon, 15), h('span.tile-name', d.name)) : h('button.tile', { onclick: () => US.tools.open(d.id) }, h('div.tool-icon', US.icon(d.icon, 17)), h('div', h('div.tile-name', d.name), h('div.tile-blurb', d.blurb || '')));
+        const tile = d => compact ? h('button.tile.compact', { title: d.blurb || d.name, dataset: { tool: d.id }, onclick: e => US.openFrom(e.currentTarget, d.id) }, US.icon(d.icon, 15), h('span.tile-name', d.name)) : h('button.tile', { onclick: e => US.openFrom(e.currentTarget, d.id) }, h('div.tool-icon', US.icon(d.icon, 17)), h('div', h('div.tile-name', d.name), h('div.tile-blurb', d.blurb || '')));
         // the rail as places: the same places here, in the same order (Classic rail keeps the groups below)
         if (US.PLACES && US.classicRail && !US.classicRail()) {
           const more = [];   // Advanced and Ask are one button each: together at the end, not a heading apiece
@@ -231,12 +231,12 @@
           const tools = US.tools.list().filter(d => d.group === g.id && US.onRail(d) && d.id !== US.FEATURED);
           if (!tools.length) continue;
           groups.appendChild(h('div.group-title', g.name));
-          groups.appendChild(h('div.tiles', tools.map(d => h('button.tile', { onclick: () => US.tools.open(d.id) }, h('div.tool-icon', US.icon(d.icon, 17)), h('div', h('div.tile-name', d.name), h('div.tile-blurb', d.blurb || ''))))));
+          groups.appendChild(h('div.tiles', tools.map(d => h('button.tile', { onclick: e => US.openFrom(e.currentTarget, d.id) }, h('div.tool-icon', US.icon(d.icon, 17)), h('div', h('div.tile-name', d.name), h('div.tile-blurb', d.blurb || ''))))));
         }
         const other = US.tools.list().filter(d => d.id !== 'home' && US.onRail(d) && !US.GROUPS.some(g => g.id === d.group));
         if (other.length) {
           groups.appendChild(h('div.group-title', 'More'));
-          groups.appendChild(h('div.tiles', other.map(d => h('button.tile', { onclick: () => US.tools.open(d.id) }, h('div.tool-icon', US.icon(d.icon, 17)), h('div', h('div.tile-name', d.name), h('div.tile-blurb', d.blurb || ''))))));
+          groups.appendChild(h('div.tiles', other.map(d => h('button.tile', { onclick: e => US.openFrom(e.currentTarget, d.id) }, h('div.tool-icon', US.icon(d.icon, 17)), h('div', h('div.tile-name', d.name), h('div.tile-blurb', d.blurb || ''))))));
         }
       }
       function renderCtx() {

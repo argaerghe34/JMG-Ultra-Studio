@@ -146,7 +146,12 @@
     reset() { US.settings.set('ui.railOrder', []); railChanged(); },
     get changed() { return (US.settings.get('ui.railOrder', []) || []).length > 0; }
   };
-  function railChanged() { if (US.rebuildRail) US.rebuildRail(); drawStars(); US.bus.emit('rail'); }
+  function railChanged() {
+    // the buttons glide to their new places (made anew: matched by key), a new star's button pops in
+    if (els.rail && US.rebuildRail) US.motion.glide(() => US.$$('.rail-btn', els.rail), US.rebuildRail, { key: b => b.dataset.key || b.dataset.place || b.dataset.id, t: 'settle',
+      enter: b => US.motion.play(b, [{ opacity: 0, transform: 'scale(.7)' }, { opacity: 1, transform: 'none' }], { t: 'settle', ease: 'spring', key: 'enter' }) });
+    drawStars(); US.bus.emit('rail');
+  }
 
   /* ---------- Settings sections other files add (the user's notes, 19 Nov 2026): a file registers a section and
      Settings shows it as a closed dropdown, so nobody else edits 99-settings.js.
@@ -441,7 +446,7 @@
   }
 
   function buildRail() {
-    US.clear(els.rail);
+    US.clear(els.rail); els.rail.classList.remove('sliding');
     els.rail.classList.toggle('places', !US.classicRail());
     if (els.rail.parentNode) els.rail.parentNode.classList.toggle('places', !US.classicRail());
     if (!US.classicRail()) return buildPlaces();
@@ -491,7 +496,7 @@
   }
   function railMenuOff(e) { if (e.type === 'keydown' ? e.key === 'Escape' : !e.target.closest || !e.target.closest('.rail-menu, [aria-expanded="true"].ctx-chip, [aria-expanded="true"].ai-chip')) closeRailMenu(); }
   function closeRailMenu() {
-    document.querySelectorAll('.rail-menu').forEach(m => m.remove());
+    document.querySelectorAll('.rail-menu:not(.leaving)').forEach(m => US.motion.leave(m, null, { z: 70 }));
     for (const b of [els.ctxProject, els.aiChip]) if (b) b.setAttribute('aria-expanded', 'false');
     document.removeEventListener('mousedown', railMenuOff, true); document.removeEventListener('keydown', railMenuOff, true);
   }
@@ -539,7 +544,7 @@
     });
   }
   function starButton(id) {
-    return h('button.icon-btn.fav-btn', { dataset: { star: id }, onclick: () => { const on = US.favs.toggle(id); US.ui.toast({ type: 'ok', title: on ? `${US.tools.get(id).name} is on the sidebar` : `${US.tools.get(id).name} is off the sidebar`, text: on ? 'Drag it to move it, or right-click it. Settings › Sidebar has the whole list.' : '', timeout: 2500 }); } }, '☆');
+    return h('button.icon-btn.fav-btn', { dataset: { star: id }, onclick: e => { const on = US.favs.toggle(id); US.motion.play(e.currentTarget, [{ transform: 'scale(.6)' }, { transform: 'none' }], { t: 'settle', ease: 'spring', key: 'star' }); US.ui.toast({ type: 'ok', title: on ? `${US.tools.get(id).name} is on the sidebar` : `${US.tools.get(id).name} is off the sidebar`, text: on ? 'Drag it to move it, or right-click it. Settings › Sidebar has the whole list.' : '', timeout: 2500 }); } }, '☆');
   }
   /** Open a place: the tool last used there, or its first. */
   function openPlace(pid) {
@@ -554,22 +559,83 @@
     if (!els.rail) return;
     const classic = US.classicRail(), pid = classic ? null : US.placeOf(id);
     const railId = classic ? US.homeTabOf(id) : pid;
-    US.$$('.rail-btn', els.rail).forEach(b => b.classList.toggle('on', classic ? (b.dataset.id === railId || b.dataset.id === id) : (b.dataset.place ? b.dataset.place === railId : b.dataset.id === id)));
+    const lit = b => (classic ? (b.dataset.id === railId || b.dataset.id === id) : (b.dataset.place ? b.dataset.place === railId : b.dataset.id === id));
+    const all = US.$$('.rail-btn', els.rail), off = all.find(b => b.classList.contains('on') && !lit(b)), to = all.find(b => lit(b) && !b.classList.contains('on'));
+    const from = off && to && US.motion.on() ? US.motion.box(off) : null;
+    all.forEach(b => { b.classList.toggle('on', lit(b)); b.classList.toggle('to', b === to); });
+    if (from) US.motion.slide(els.rail, from, to, { part: r => ({ left: r.left, top: r.top + 6, width: 3, height: r.height - 12 }), t: 'settle' });   // the bar, from the old place to the new
     drawPlaceTabs(pid, id);
   }
+  let tabsDrawn = '';
   function drawPlaceTabs(pid, id) {
     if (!els.placeTabs) return;
-    US.clear(els.placeTabs);
-    const tools = pid && pid !== 'advanced' ? US.placeTools(pid) : [];
+    const tools = pid && pid !== 'advanced' ? US.placeTools(pid) : [], starred = d => US.favs.has(d.id);
+    // the same tabs again: only the chosen one changes, and its underline slides there
+    const now = JSON.stringify(tools.map(d => [d.id, d.name, d.icon, d.blurb, starred(d)]));
+    if (now === tabsDrawn && tools.length > 1) {
+      const all = Array.from(els.placeTabs.children).filter(b => b.dataset.tool), was = all.find(b => b.classList.contains('on')), to = all.find(b => b.dataset.tool === id);
+      if (was === to) return;
+      const from = US.motion.on() ? US.motion.box(was) : null;
+      all.forEach(b => b.classList.toggle('on', b === to));
+      if (els.placeTabs.contains(document.activeElement)) document.activeElement.blur();   // keys go to the tab's screen, not to the button
+      US.motion.slide(els.placeTabs, from, to, { part: r => ({ left: r.left, top: r.bottom - 2, width: r.width, height: 2 }), t: 'settle' });
+      return;
+    }
+    tabsDrawn = now;
+    US.clear(els.placeTabs); els.placeTabs.classList.remove('sliding');
     els.placeTabs.classList.toggle('hidden', tools.length < 2);
     if (tools.length < 2) return;
     tools.forEach(d => els.placeTabs.appendChild(h('button.place-tab' + (d.id === id ? '.on' : ''), { dataset: { tool: d.id }, role: 'tab', title: (d.blurb || d.name) + (US.favs.has(d.id) ? ' (starred: on the sidebar)' : ''), onclick: () => open(d.id) }, US.icon(d.icon, 14), h('span', d.name), US.favs.has(d.id) ? h('span.pt-star', { 'aria-hidden': 'true' }, '★') : null)));
   }
   US.rebuildRail = () => { if (els.rail) buildRail(); if (currentId) markRail(currentId); if (US.askIcon) US.askIcon.draw('producer'); };
 
+  /* ---------- a screen arriving: its header and the first blocks in sight come in from the side you went to ---------- */
+  /** The parts of a screen a person sees as separate, and only those in sight. One taller than the view is looked into
+      instead (Story is thousands of pixels tall): what moves is never bigger than what is on screen. */
+  function pieces(root) {
+    const v = els.view.getBoundingClientRect(), out = [];
+    (function look(list, deep) {
+      for (const e of list) {
+        if (out.length >= 5) return;
+        const r = e.getBoundingClientRect(); if (!r.height || r.bottom <= v.top) continue;
+        if (r.top >= v.bottom) return;
+        if (e.classList.contains('tool-body') || r.height > v.height) { if (deep < 5) look(e.children, deep + 1); } else out.push(e);
+      }
+    })(root.children, 0);
+    return out;
+  }
+  /** Bring in what is in sight of `root`. from: 'below' | 'above' | 'left' | 'right' | 'here' (no distance, only a fade). */
+  US.arrive = function (root, from) {
+    if (!US.motion.on() || !root || !els.view) return;
+    const flew = flying; flying = null;
+    const list = pieces(root), icon = flew && root.querySelector('.tool-head > .tool-icon'), to = icon && icon.getBoundingClientRect();   // every reading first
+    const kids = to && to.width ? [].concat(...list.map(e => (e.contains(icon) ? Array.from(e.children).filter(x => x !== icon) : [e]))) : list;
+    US.motion.enter(kids, { from: from === 'here' ? 'below' : from, by: from === 'here' ? 0.01 : 10, max: 3 });
+    if (kids === list) return;
+    // the icon that was pressed travels to the top of the screen it opened
+    icon.classList.add('flying');
+    const land = () => icon.classList.remove('flying'), x = flew.left + flew.width / 2 - to.left - to.width / 2, y = flew.top + flew.height / 2 - to.top - to.height / 2;
+    US.motion.play(icon, [{ transform: `translate(${x}px,${y}px) scale(${flew.width / 20})` }, { transform: 'none' }], { t: 'settle', key: 'enter' }).finished.then(land);
+    setTimeout(land, 700);
+  };
+  /** Open a tool from a tile: its icon goes along. */
+  let flying = null;
+  US.openFrom = function (tile, id) {
+    const i = tile && tile.querySelector('.icon'); flying = i && US.motion.on() ? US.motion.box(i) : null;
+    try { open(id); } finally { flying = null; }
+  };
+  /** Where a screen is: its place on the rail (-1: not there, like Settings) and its tab. */
+  const spot = () => ({ rail: US.$$('.rail-btn', els.rail).findIndex(b => b.classList.contains('on')), tab: Array.from(els.placeTabs.children).findIndex(b => b.classList.contains('on')) });
+  function side(a, b, id) {
+    if (a.rail !== b.rail) return b.rail > a.rail ? 'below' : 'above';
+    return id === 'advanced' || b.tab < a.tab ? 'left' : 'right';   // the next tab, or a tool kept in Advanced
+  }
+
   function open(id, opts) {
     const def = US.tools.get(id) || US.tools.get('home');
     if (!def) return;
+    // not at start-up, not for the screen already open, and not under a tour's ring, which has to find things where they stay
+    const was = currentId && currentId !== def.id && US.motion.on() && !(US.tour && US.tour.running) ? spot() : null;
     if (currentId && mounted.has(currentId)) { const m = mounted.get(currentId); m.el.classList.add('hidden'); m.onHide && m.onHide(); }
     let m = mounted.get(def.id);
     if (!m) {
@@ -602,6 +668,7 @@
     const pid = US.placeOf(def.id); if (pid && pid !== 'advanced') US.settings.set('place.last.' + pid, def.id);
     m.onShow && m.onShow(opts);
     US.bus.emit('tool-shown', def.id, opts, m.el);
+    if (was && currentId === def.id) US.arrive(m.el, opts ? 'here' : side(was, spot(), def.id));   // last, when all is in place. Opened at a certain spot: nothing shifts while it is scrolled to
   }
 
   function renderCtx() {
@@ -721,6 +788,7 @@
     buildShell();
     await pollContext(true);
     open(US.settings.get('lastTool', 'home'));
+    US.motion.play(US.$('#app'), [{ opacity: 0 }, { opacity: 1 }], { t: 'move' });   // all at once and calm: it's the start, nobody went anywhere
     US.bus.emit('ready');
     setInterval(() => pollContext(false), 2500);
     document.addEventListener('visibilitychange', () => { if (!document.hidden) pollContext(true); });

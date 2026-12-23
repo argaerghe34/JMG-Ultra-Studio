@@ -11,7 +11,6 @@ const OWN_TIMES = ['ask-icon.css', 'markers-done.css', 'mvfx.css'];
 // files not gone through yet – take the line out when the file follows the rules, never add one
 const OLD = [
   'markers.css',
-  'shell.css',
   'story.css',
 ];
 const done = css.filter(([f]) => !OLD.includes(f) && !OWN_TIMES.includes(f));
