@@ -159,3 +159,13 @@ test('removing with “ours”: only a clip on an mVFX track with its frames in 
   const other = await off({ kind: 'video', track: r.track, start: 0, dir: '/somewhere/else' }); assert.strictEqual(other.done, 0); assert.ok(/another clip/.test(other.skipped[0].why));
   assert.strictEqual((await off({ kind: 'video', track: r.track, start: 0, dir })).done, 1);
 });
+
+test('removing from a timeline that isn’t the open one: Resolve refuses that, so it is opened for it, and the one the editor was looking at is put back', async () => {
+  const S = withTimeline(), dir = path.join(S.dir, 'nm-rule-y'); fs.mkdirSync(dir); for (let i = 1; i <= 50; i++) fs.writeFileSync(path.join(dir, `nm-rule_${String(i).padStart(4, '0')}.png`), 'x');
+  const r = await S.run('mvfxClip', { seqId: S.seqId, first: path.join(dir, 'nm-rule_0001.png'), frames: 50, fps: 25, start: 0, seconds: 2, name: 'x' });
+  const other = await S.run('cloneSequence', { seqId: S.seqId, name: 'Client cut', binPath: 'Cuts' }); await S.run('openSequence', { seqId: other.id });
+  const names = async id => JSON.stringify((await S.run('sequenceInfo', { seqId: id })).video.map(t => t.clips.map(c => c.name))), was = await names(other.id);
+  const off = await S.run('editApply', { seqId: S.seqId, op: 'remove', params: { ripple: false, ours: true }, targets: [{ kind: 'video', track: r.track, start: 0, dir }] });
+  assert.deepStrictEqual([off.done, off.skipped], [1, []]); assert.strictEqual(await names(other.id), was, 'the open one is as it was');
+  assert.strictEqual((await S.run('context', {})).sequence.id, other.id, 'and still the one on screen');
+});

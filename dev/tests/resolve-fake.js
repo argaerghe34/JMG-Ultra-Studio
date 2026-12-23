@@ -155,6 +155,7 @@ function make({ fps = 25, width = 1920, height = 1080, projectName = 'Test', leg
     tl.GetTrackName = (t, i) => (t === 'video' ? tl._vName : tl._aName)[i - 1] || '';
     tl.SetTrackName = (t, i, n) => { (t === 'video' ? tl._vName : tl._aName)[i - 1] = n; return true; };
     tl.DeleteClips = (items, ripple) => {
+      if (currentTl && currentTl !== tl) return false;   // real Resolve refuses for a timeline that isn't open (21.2, 23 Dec 2026)
       for (const it of items) {
         const a = arr(it._type)[it._track - 1], i = a.indexOf(it); if (i < 0) continue;
         a.splice(i, 1); it._dead = true;
@@ -462,6 +463,7 @@ function make({ fps = 25, width = 1920, height = 1080, projectName = 'Test', leg
   strict(storage);
   let page = 'edit';
   const resolve = {
+    _settleMs: 0,   // renders here end at once and need no moment afterwards (resolve/host/render.js; its own test gives one)
     GetProjectManager: () => pm,
     GetMediaStorage: () => storage,
     GetProductName: () => 'DaVinci Resolve Studio',

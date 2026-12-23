@@ -116,6 +116,13 @@ function engine(R) {
   const pending = new Set();  // job ids added but not started
   const jobMarks = new Map(); // job id → {tlId, marks}: the timeline's own In/Out before the job (put back when it's over)
   const toWav = new Map();    // job id → the WAV it was asked for (Resolve renders PCM in a .mov; converted when done)
+  /* When a render ends, Resolve needs a moment to come back from rendering: its window changes over some 0.3 s later. Anything
+     done to the timeline or the Render Queue in that moment can make Resolve 21.2 close (seen twice on 23 Dec 2026, both
+     0.2 s after “Finished recording”, just as the In/Out were put back). So a job counts as over only a second after it
+     ended, and its tidying up also waits while another render is going. */
+  const settleMs = () => (R.api && typeof R.api._settleMs === 'number' ? R.api._settleMs : 1000);   // (the tests' stand-in needs no moment)
+  const endedAt = new Map();  // job id → when it was first seen ended
+  const owed = new Map();     // job id → how it ended: tidied up once nothing renders any more
   const pr = () => R.project();
   const call = (o, fn, ...args) => { try { return o && typeof o[fn] === 'function' ? o[fn](...args) : undefined; } catch (e) { return undefined; } };
   /**
@@ -326,8 +333,13 @@ function engine(R) {
   }
   /** → [{id, status: waiting|rendering|complete|failed|cancelled|missing, progress 0..1, error, file}] */
   function status(ids) {
-    return ids.map(String).map(id => {
-      const st = call(pr(), 'GetRenderJobStatus', id) || {}, state = norm(st), file = jobFile(id);
+    const all = ids.map(String).map(id => {
+      const st = call(pr(), 'GetRenderJobStatus', id) || {}, state = norm(st);
+      if (/complete|failed|cancelled/.test(state)) {
+        if (!endedAt.has(id)) endedAt.set(id, Date.now());
+        if (Date.now() - endedAt.get(id) < settleMs()) return { id, status: 'rendering', progress: state === 'complete' ? 1 : 0, error: '', file: '' };
+      }
+      const file = jobFile(id);
       const out = { id, status: state, progress: state === 'complete' ? 1 : Math.max(0, Math.min(1, (Number(st.CompletionPercentage) || 0) / 100)), error: String(st.Error || ''), file };
       if (st.EstimatedTimeRemainingInMs != null) out.etaMs = Number(st.EstimatedTimeRemainingInMs) || 0;
       if (state === 'missing') out.error = 'The render was taken off Resolve’s Render Queue.';
@@ -336,15 +348,23 @@ function engine(R) {
         // sometimes Resolve writes a WAV itself (a clip's scratch timeline did): then it only needs the right name
         try { if (wavHeader(file)) { if (file !== wav) fs.renameSync(file, wav); } else { movPcmToWav(file, wav); if (file !== wav) fs.unlinkSync(file); } out.file = wav; } catch (e) { out.status = 'failed'; out.error = 'Couldn’t read the sound Resolve rendered: ' + e.message; }
       } else if (/failed|cancelled|missing/.test(state)) toWav.delete(id);
-      if (/complete|failed|cancelled|missing/.test(state)) finish(id, state);
+      if (/complete|failed|cancelled|missing/.test(state)) { endedAt.delete(id); owed.set(id, state); }
       return out;
     });
+    settleUp();
+    return all;
+  }
+  /** Tidy up after the renders that are over – never while one is still going. */
+  function settleUp() {
+    if (!owed.size || call(pr(), 'IsRenderingInProgress')) return;
+    for (const [id, state] of Array.from(owed)) { owed.delete(id); finish(id, state); }
   }
   function start(ids) {
     const P = pr();
     ids = (ids && ids.length ? ids : Array.from(pending)).map(String);
     if (!ids.length) return false;
     if (call(P, 'IsRenderingInProgress')) throw R.err('BUSY', 'IsRenderingInProgress', 'Resolve is already rendering.', 'Wait for that render to finish (or stop it on the Deliver page), then try again.');
+    settleUp();
     if (!took(P, 'StartRendering', ids)) throw R.err('RENDER_FAILED', 'StartRendering ' + ids.join(','), 'Resolve didn’t start rendering.', 'Open the Deliver page to see if a render is waiting for you, then try again.');
     ids.forEach(id => pending.delete(id));
     return true;

@@ -296,3 +296,15 @@ test('movPcmToWav: Resolve’s Audio Only .mov becomes the same sound as a WAV (
     assert.ok(require('fs').readFileSync(wav).equals(makeWav(48000, 2, 0.5, o)), 'identical to the WAV of the same sound ' + JSON.stringify(o));
   }
 });
+
+test('a render that has just ended is left alone for a moment, and while another is going: nothing done to the timeline or the queue (Resolve 21.2 closed itself, 23 Dec 2026)', async () => {
+  const S = withTimeline(), P = S.F.project, touched = []; S.F.resolve._settleMs = 60;
+  const id = await S.run('queueExport', { seqId: S.tl.GetUniqueId(), out: path.join(S.dir, 'Hook.mp4'), preset: 'resolve:h264', range: { start: 1, end: 3 }, start: 1, end: 3, workArea: 0 });
+  await S.run('startEncoderBatch', { ids: [id] });
+  for (const [o, k] of [[S.tl, 'ClearMarkInOut'], [S.tl, 'SetMarkInOut'], [P, 'DeleteRenderJob'], [S.F.pool || {}, 'DeleteTimelines']]) if (typeof o[k] === 'function') { const f = o[k]; o[k] = (...a) => { touched.push(k); return f.apply(o, a); }; }
+  const look = async () => (await S.run('renderJobStatus', { ids: [id] }))[0].status;
+  assert.strictEqual(await look(), 'rendering', 'ended, but not said yet'); assert.deepStrictEqual(touched, []);
+  let busy = true; P.IsRenderingInProgress = () => busy; await new Promise(r => setTimeout(r, 90));
+  assert.strictEqual(await look(), 'complete'); assert.deepStrictEqual(touched, [], 'another render is going: tidied up later');
+  busy = false; await look(); assert.ok(touched.includes('DeleteRenderJob'), touched.join());
+});

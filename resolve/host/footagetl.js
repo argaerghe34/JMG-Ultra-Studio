@@ -57,6 +57,7 @@ module.exports = (R, fns) => {
     /** An empty timeline with the cut's settings and tracks: a copy with every clip and marker taken off. a: {seqId, name, binPath} -> {id, name} */
     footageEmptyCopy(a) {
       const made = fns.cloneSequence({ seqId: a.seqId, name: a.name, binPath: a.binPath }), tl = R.needSeq(made.id);
+      R.open(tl);   // Resolve only deletes from the timeline that's open
       for (const type of ['video', 'audio', 'subtitle']) {
         const items = R.trackItems(tl, type).map(x => x.ti);
         if (items.length && !tryCall(() => tl.DeleteClips(items, false), false)) throw R.err('HOST_SCRIPT', 'DeleteClips refused on the copy', 'Resolve didn’t empty the new timeline.', 'Delete the timeline “' + made.name + '” and try again.');

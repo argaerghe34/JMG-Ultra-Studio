@@ -134,6 +134,10 @@ module.exports = (R, fns) => {
       const fps = R.fps(tl), targets = (a.targets || []).slice();
       // from the end: a ripple (delete, speed) doesn't move what's still to do
       if (a.op === 'remove' || a.op === 'speed') targets.sort((x, y) => y.start - x.start);
+      // Resolve only deletes from the timeline that's open (found in Resolve 21.2, 23 Dec 2026: “refused” for any other), so
+      // it is opened for it, and the one the editor was looking at put back
+      const front = a.op === 'remove' ? tryCall(() => R.project().GetCurrentTimeline(), null) : null, behind = front && R.id(front) !== R.id(tl);
+      if (behind) R.open(tl);
       let checked = false;
       for (const g of targets) {
         try {
@@ -213,6 +217,7 @@ module.exports = (R, fns) => {
           if (ok) out.done++; else out.skipped.push({ start: g.start, track: g.track, kind: g.kind, why });
         } catch (e) { out.skipped.push({ start: g.start, track: g.track, kind: g.kind, why: String(e.message || e) }); }
       }
+      if (behind) tryCall(() => R.project().SetCurrentTimeline(front), false);
       if (a.op === 'remove' || a.op === 'speed') R.forget && R.forget();
       return out;
     },
