@@ -20,7 +20,7 @@ test('the logo has the same two purples in the panel and in the files', () => {
 });
 test('the logo is in the top bar and on the opening screen, and the old letters are gone', () => {
   const app = read('js/core/app.js');
-  assert.ok(app.includes("h('div.brand-mark', { onclick: markClick }, US.logo(22))"), 'top bar, still clickable for the clapperboard');
+  assert.ok(app.includes("els.mark = h('div.brand-mark', US.logo(22))") && /wireLogo\(els\.mark/.test(app), 'top bar, still clickable');
   assert.ok(app.includes("h('div.brand-mark', US.logo(40))"), 'opening screen');
   for (const f of ['js/core/app.js', 'dev/docs/make-guide.js', 'dev/docs/Read me first.html']) assert.ok(!/'JU'|>JU</.test(read(f)), f + ' has no JU mark');
 });

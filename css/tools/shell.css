@@ -76,3 +76,15 @@ button.ctx-chip svg:last-child { transform: rotate(90deg); opacity: .6; }
 @keyframes clap-shut { to { transform: rotate(0); } }
 @keyframes clap-jolt { 25% { transform: translateY(5px) rotate(.7deg); } 60% { transform: translateY(-2px) rotate(-.4deg); } }
 @media (prefers-reduced-motion: reduce) { .clap, .clap-arm { animation: none; } .clap-arm { transform: none; } .game-card { transition: none; } }
+
+/* ---------- the logo's hidden extras (js/extra/logo.js) ---------- */
+.logo-stage { position: fixed; z-index: 85; width: 232px; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--border-2); box-shadow: 0 14px 34px rgba(0, 0, 0, .45); color: var(--text); pointer-events: none; transform-origin: 14px 0; overflow: hidden; }
+.logo-stage-art { height: 158px; display: grid; place-items: center; }
+.logo-stage.play svg { pointer-events: auto; cursor: pointer; }
+.logo-stage-text { display: flex; gap: 8px; padding: 10px 12px; border-top: 1px solid var(--border); min-height: 57px; font-size: 12px; line-height: 1.45; }
+.logo-stage-text b, .logo-note b { display: block; font-weight: 650; }
+.logo-stage-text div > span, .logo-note span { color: var(--text-2); }
+.logo-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--text-3); margin-top: 5px; }
+.logo-dot.on { background: var(--err); }
+.logo-big { position: fixed; z-index: 85; width: 400px; height: 400px; transform-origin: 0 0; transform: scale(.055); pointer-events: none; }
+.logo-note { position: fixed; z-index: 86; left: 50%; bottom: 18px; transform: translateX(-50%); padding: 8px 14px; border-radius: 9px; background: var(--surface-2); border: 1px solid var(--border-2); box-shadow: 0 8px 22px rgba(0, 0, 0, .4); color: var(--text); font-size: 12px; pointer-events: none; text-align: center; max-width: 90vw; }
