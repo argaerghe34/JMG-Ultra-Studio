@@ -8,7 +8,8 @@
   const US = window.US, h = US.h, NS = 'http://www.w3.org/2000/svg';
   const SPRING = 'cubic-bezier(.3,1.7,.5,1)', OUT = 'cubic-bezier(.2,.8,.3,1)';
   const X = x => `translateX(${x}px)`;
-  const still = () => !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  // Settings › Layout › Animations, or the computer’s own setting (js/core/motion.js)
+  const still = () => !!(US.motion ? !US.motion.wanted() || US.motion.reduced() : window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   const mark = () => document.querySelector('.header .brand-mark');
 
   /* ---------- the drawing ---------- */
