@@ -83,11 +83,21 @@ test('the rail in your own order: Up/Down, dragging, kept in this computer’s s
   assert.deepStrictEqual(s.reset, ['place:home', 'place:story', 'place:cut', 'place:deliver', 'tool:youtube', 'tool:markers', 'place:advanced', 'place:ask'], 'Back to the usual order keeps the stars');
 });
 
+test('Settings: four groups, one at a time, and every way in opens the right one', () => {
+  const g = shell().settings.groups;
+  assert.deepStrictEqual(g.nav, ['General', 'AI', 'Layout', 'Story & Markers']);
+  assert.deepStrictEqual(g.first, ['general']);
+  assert.deepStrictEqual(g.clicked, ['ai']);
+  assert.deepStrictEqual(g.stays, ['ai'], 'opened again from the gear, it is where you left it');
+  assert.deepStrictEqual(g.opened, { updates: 'general', quickstart: 'general', tour: 'general', notifications: 'general', files: 'general', ai: 'ai', 'ai-keys': 'ai', 'without-ai': 'ai', understand: 'ai', delivery: 'ai', mcp: 'ai', sent: 'ai', sidebar: 'layout', layout: 'layout', story: 'story', markers: 'story' });
+  assert.strictEqual(g.outside, 0, 'every card belongs to a group');
+});
+
 test('Settings: Updates first; the long parts are closed dropdowns; nothing removed', () => {
   const s = shell().settings;
   assert.strictEqual(s.firstCard, 'Updates');
   // Quick start sits just under Updates (note 57, js/tools/03-quickstart.js)
-  assert.deepStrictEqual(s.cardOrder.slice(0, 4), ['Updates', 'Quick start', 'AI (optional)', 'What was sent to AI']);
+  assert.deepStrictEqual(s.cardOrder.slice(0, 4), ['Updates', 'Quick start', 'Take the tour', 'Notifications']);
   assert.deepStrictEqual(s.text, [], 'missing from Settings: ' + s.text.join(', '));
   for (const t of ['API keys', 'Models', 'Cost', 'Questions about a clip', 'This computer or the cloud?', 'Choose the models yourself', 'Listening models for Story', 'Without AI – what still works', 'Show the requests', 'Keeping and previewing']) assert.ok(s.sections.includes(t), 'no dropdown “' + t + '”');
   assert.deepStrictEqual(s.openSections, ['API keys'], 'only API keys is open (there is no key yet) – open: ' + s.openSections.join(', '));

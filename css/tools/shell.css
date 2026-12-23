@@ -44,6 +44,13 @@
 .bar-menu-text small { color: var(--text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 button.ctx-chip svg:last-child { transform: rotate(90deg); opacity: .6; }
 
+/* ---------- Settings: four groups, the row that picks one always in reach ---------- */
+.settings-nav { position: sticky; top: 0; z-index: 4; box-shadow: 0 0 0 6px var(--bg); }
+.settings-group { display: flex; flex-direction: column; gap: 14px; }
+.settings-group.hidden { display: none; }
+.settings-group [data-section] { scroll-margin-top: 48px; }   /* a section opened from elsewhere stops below that row */
+.settings-extra { display: flex; flex-direction: column; gap: 14px; }
+
 /* ---------- Settings › Sidebar: the same order as a list, with Up and Down ---------- */
 .sidebar-list .list-row { gap: 8px; }
 .sidebar-list .list-title { display: flex; align-items: center; gap: 7px; }
