@@ -62,7 +62,7 @@ On **Home**, open **Overnight prep – get this project ready while you're away*
 
 - **Read Premiere's transcripts** (the project is saved first – unless the Premiere MCP reads them live, see *Settings › Premiere MCP*)
 - **Find themes**, **Find moments**, **Write the interview log** (with AI, a short summary of each interview), **Make the beat map**, **Find clips for social**
-- **Describe the footage** – a few small stills of each clip are described in words so Ask can find shots. *May send stills* to Claude or Gemini, only if you switched stills on for this project in **Settings › AI › Footage**; a model on this computer sends nothing.
+- **Describe the footage** – a few small stills of each clip are described in words so Ask can find shots. *May send stills* to Claude or Gemini, only if you switched stills on for this project in **Settings › Vision & listening models › Questions about a clip**; a model on this computer sends nothing.
 - **Look at and listen to all the footage** – what each clip shows and what can be heard. *May send sound and video* to a cloud model, only if you chose **Cloud** for this project in **Settings › Vision & listening models**; otherwise it runs on this computer.
 - **Listen to the delivery of the interviews** – only for a project with Listen to delivery switched on. *May send the interviews' sound* to Gemini, only if you chose **Cloud** for it, and costs money then; it stops before going over the night's limit.
 - **Translate interviews with no usable transcript, by listening** – the words and their English made from the sound, with the model chosen in **Settings › Listening models for Story**. *May send sound* to Gemini, only if you chose the cloud there.

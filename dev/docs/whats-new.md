@@ -1,3 +1,22 @@
+## What's new in 1.3.52
+
+**One button for the models that see and hear your footage.** *Settings › Vision & listening models* now opens with **Download all 4 (3.6 GB)**. It gets the recommended models and starts using them, after one question about their licence. They run on your own computer and nothing leaves it. You never need to choose between them, but **Choose the models yourself** is there if you want to.
+
+| What it does for you | Model | Size |
+|---|---|---|
+| Sees what's in your shots | LFM3-VL 2B | 1.3 GB |
+| Checks quality, and listens for laughing, clapping and crying | d1-Omni 2B | 1.4 GB |
+| Finds shots when you type | EmbeddingGemma 2 | 865 MB |
+| Tells voices apart | Nemotron 3 | 107 MB |
+
+**Finding shots in Ask is free.** “Find shots of a red bus” is now searched on your computer and uses no AI credits. A button lets you ask the AI instead. A request that also wants something done, such as “…and put them on the timeline”, still goes to the AI. Only clips that have been looked at can be found by what's in them.
+
+**“Footage – what the AI may see” is now “Questions about a clip”**, in the same section as the models. It uses your computer when it has the model, unless you chose Claude or Gemini. Stills still never leave your computer unless you switch that on for a project.
+
+**Gemma 4:** the smaller one is now an optional extra, for dictation in Ask and for correcting misheard words. The larger one is no longer offered, but keeps working where you have it.
+
+**Licence:** LFM3-VL and d1-Omni are free for organisations with less than US$10 million in yearly revenue.
+
 ## What's new in 1.3.51.1
 
 **Clips for social (Story’s clip finder) works with Claude again.** Claude turned down every request because of a mistake in how Ultra Studio asked it to remember the transcript. Gemini and the version without AI were not affected.
