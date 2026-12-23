@@ -222,7 +222,7 @@
         saveIn(st, [x.round]); await sweep(seqId, n); saveIn(st, [x.round]); read();
       } catch (e) {
         if (x) { try { await sweep(seqId, x.note); } catch (e2) { /* it stays on the note for the next Move or Delete */ } saveIn(st, [x.round]); }
-        ui.showError(e);
+        ui.showError(e); read();   // a refused change can leave the marker with a new id (Resolve puts the old one back)
       }
     }); };
 
@@ -556,11 +556,16 @@
     }
     /** A checklist left half-way, its notes then put on as plain markers: the round is still there. Only the user takes it away; its markers stay, as plain ones. */
     function offerRemoval(half, st, seqId, kind) {
-      ui.toast({ type: 'info', timeout: 0, title: 'The half-added round is still in the checklist', text: h('span', keep(`“${half.name}”`), ' was begun before you chose “Just markers”. Removing it keeps all the markers.'), action: { label: 'Remove the round', fn: () => inTurn(async () => {
-        const r = roundNow(half.id, st); if (!r) return;
-        for (const note of r.notes.filter(n => n.seqId === seqId)) { await sweep(seqId, note); if (marked(note)) await setMarker({ round: r, note }, { comment: N.plainMarker(Object.assign({}, note, { who: note.who || r.from }), kind).comment }, seqId, st); }
-        N.save(list(st).filter(y => y.id !== r.id), st); if (isNow(st) && onCount) onCount(); read();
-      }).catch(e => ui.showError(e)) } });
+      ui.toast({ type: 'info', timeout: 0, title: 'The half-added round is still in the checklist', text: h('span', keep(`“${half.name}”`), ' was begun before you chose “Just markers”. Removing it keeps all the markers.'), action: { label: 'Remove the round', fn: async () => {
+        // the offer may be pressed much later: what would go is what's in the round by then
+        const now = roundNow(half.id, st); if (!now) return;
+        const n = f => now.notes.filter(f).length, some = (k, one, many) => (k ? `${k} ${k === 1 ? one : many}` : ''), lost = [some(n(x => x.reply), 'reply you wrote', 'replies you wrote'), some(n(x => x.status !== 'todo'), 'tick or skip', 'ticks and skips'), some(n(x => x.start == null), 'note without a time', 'notes without a time')].filter(Boolean);
+        if (!(await ui.confirm({ title: `Remove “${now.name}” from the checklist?`, text: `Its markers stay, as plain ones. The message and the checklist go${lost.length ? `, with ${lost.join(', ')}` : ''}. This can’t be undone here.`, ok: 'Remove', danger: true }))) return;
+        inTurn(async () => {
+          const r = roundNow(half.id, st); if (!r) return;
+          for (const note of r.notes.filter(n => n.seqId === seqId)) { await sweep(seqId, note); if (marked(note)) await setMarker({ round: r, note }, { comment: N.plainMarker(Object.assign({}, note, { who: note.who || r.from }), kind).comment }, seqId, st); }
+          N.save(list(st).filter(y => y.id !== r.id), st); if (isNow(st) && onCount) onCount(); read();
+        }).catch(e => ui.showError(e)); } } });
     }
     function addRound() {
       const d = draft, words = box.value, st = N.store(), REMOVED = {}; if (!d) return null;

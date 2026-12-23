@@ -216,6 +216,18 @@ const T = {
     assert.strictEqual(N.rounds().length, 1); const t = Array.from(w.document.querySelectorAll('.toast')).find(x => /half-added round is still in the checklist/.test(x.textContent)); assert.ok(t && /Round 1/.test(t.textContent)); btn(/^Remove the round$/, t).click(); await wait(300);
     eq([N.rounds(), marks(s1), marks(A)], [[], ALL3, CLIP3]); for (const o of [s1, A]) assert.ok(Object.values(o._markers).every(m => !/Round/.test(m.note)), 'plain ones now');
   },
+  // a move Resolve refuses puts the old marker back under a new id: Delete still takes it
+  async refusedThenDelete() {
+    await three('sequence'); await openRow(/too dark/); refuse('sequence', 1); btn(/Move it to/, row(/too dark/)).click(); await wait(400);
+    await openRow(/too dark/); btn(/^Delete…/, row(/too dark/)).click(); await wait(400); eq([marks(s1), notes().length], [ALL3.slice(1), 2]);
+  },
+  // … and says what goes with it first, as the round is when it's pressed; No keeps it all
+  async offerAsks() {
+    US.settings.set('markers.where', 'both'); await paste(THREE + '\n\n- Make the logo bigger'); failOn('addSequenceMarkers', 2); btn(/^Add 4 notes/).click(); await wait(250); before = null; btn(/^Just markers$/).click(); await wait(); btn(/^Add 3 markers/).click(); await wait(300);
+    const t = Array.from(w.document.querySelectorAll('.toast')).find(x => /still in the checklist/.test(x.textContent)), n = notes().find(x => x.start === 10); n.status = 'done'; n.reply = 'Graded it'; N.save(N.rounds());
+    const was = JSON.stringify(N.rounds()); let asked = ''; US.ui.confirm = async o => { asked = o.text; return false; }; btn(/^Remove the round$/, t).click(); await wait(300);
+    assert.ok(/1 reply you wrote, 1 tick or skip, 1 note without a time/.test(asked), asked); eq([JSON.stringify(N.rounds()), marks(s1)], [was, ALL3], 'No changes nothing');
+  },
   // H: plain markers taken into a checklist: one that couldn't be told whose it is, is told by the next Add
   async adoptFails() {
     US.settings.set('markers.where', 'both'); await plainOn(THREE, /^This sequence$/); failOn('addSequenceMarkers', 3); btn(/^Add 3 markers/).click(); await wait(250); btn(/^A checklist$/).click(); await wait(); failOn('updateMarkers', 3); btn(/^Add 3 notes/).click(); await wait(300); before = null; assert.ok(!/Round 1/.test(s1._markers[500].note));
