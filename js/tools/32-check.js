@@ -145,6 +145,7 @@
     job.set({ who: 'studio', msg: 'Checking' }).progress(0.6);
     let ownMarkers = [];
     try { ownMarkers = (US.projectStore(US.ctx.project && US.ctx.project.path).get('checkMarkers', {}) || {})[id] || []; } catch (e) { /* no project store: the 'Check: ' names still tell */ }
+    if (US.markerNotes) ownMarkers = ownMarkers.concat(US.markerNotes.closedGuids(id));   // client notes ticked off aren't open notes
     const issues = scan(seq, Object.assign(opts(), { ownMarkers }));
     const n = s => issues.filter(i => i.sev === s).length;
     return { seq, issues, summary: issues.length ? `${n('error')} to fix, ${n('warn')} to look at, ${n('info')} for info` : 'No problems found' };

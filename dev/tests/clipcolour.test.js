@@ -5,7 +5,7 @@ const assert = require('assert');
 const { load, test } = require('./harness');
 global.addEventListener = global.addEventListener || (() => {});
 global.ResizeObserver = global.ResizeObserver || function () { return { observe() {} }; };
-const US = load(['time', 'ui', 'app', 'js/tools/11-audio-kit.js', 'js/tools/35-markers.js', 'js/tools/36-clipcolour.js']);
+const US = load(['time', 'ui', 'app', 'js/tools/11-audio-kit.js', 'js/tools/35-markers-notes.js', 'js/tools/35-markers.js', 'js/tools/36-clipcolour.js']);
 const C = US.clipColour;
 const Fake = require('./resolve-fake'), HOST = require('../../resolve/host');
 

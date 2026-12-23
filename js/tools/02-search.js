@@ -38,6 +38,7 @@
       s('Without AI – what still works', 'Settings', 'without-ai', 'no ai offline'),
       s('Layout and Classic rail', 'Settings › Layout', 'layout', 'rail classic tabs places layout'),
       s('Markers go on the timeline, clips or both', 'Settings › Markers', null, 'markers clips timeline'),
+      { kind: 'setting', id: 'setting:client-notes', title: 'Client notes from an email', detail: 'Markers › Client notes', icon: 'target', words: 'client feedback email notes review comments frame.io checklist round whatsapp', run: () => US.tools.open('markers', { view: 'notes' }) },
       s('Updates', 'Settings › check for a new version', 'updates', 'update version install')
     ];
   }

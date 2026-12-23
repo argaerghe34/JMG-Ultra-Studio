@@ -44,3 +44,57 @@
 .pad-edit .pad-secs { width: 64px; }
 .pad-edit .pad-key { width: 44px; text-align: center; }
 .pad-colour.on { outline: 2px solid var(--text); outline-offset: 1px; }
+/* Markers: the views (Markers, Client notes, More) and the gear */
+.marker-views { display: flex; align-items: center; gap: 6px; }
+.marker-views .segmented { flex: 1 1 auto; min-width: 0; }
+.marker-views .icon-btn { flex: none; }
+.marker-views .icon-btn.on { background: var(--accent-soft); }
+.marker-pane { display: flex; flex-direction: column; gap: 14px; }
+.marker-pane.hidden, .marker-pane > div:empty, .marker-views + div:empty { display: none; }
+.marker-row.now { border-color: var(--accent); }
+.marker-tools { gap: 6px; margin: 6px 0; align-items: center; }
+.marker-tools select.input { width: auto; }
+/* Client notes: the checklist */
+.note-bar { height: 6px; border-radius: 3px; background: var(--surface-2); overflow: hidden; margin: 6px 0 10px; }
+.note-bar i { display: block; height: 100%; background: var(--ok); }
+.note-go { display: grid; grid-template-columns: 44px 1fr auto 44px; gap: 6px; margin-bottom: 8px; }
+.note-go .btn { min-height: 40px; justify-content: center; }
+.note-filters { flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
+.note-filters select.input { flex: 1 1 130px; width: auto; min-width: 0; }
+.note-list { display: flex; flex-direction: column; gap: 4px; }
+.note-row { border: 1px solid var(--border); border-left: 5px solid; border-radius: var(--radius-s); padding: 6px 8px; }
+.note-row.now { background: var(--accent-soft); border-top-color: var(--accent); border-right-color: var(--accent); border-bottom-color: var(--accent); }
+.note-row.closed .note-text { opacity: .6; text-decoration: line-through; }
+.note-top { display: flex; align-items: flex-start; gap: 8px; }
+.note-top .note-tick { width: 18px; height: 18px; flex: none; margin: 3px 0 0; }
+.note-whole { flex: none; font-size: 11px; color: var(--text-3); padding-top: 4px; }
+.note-text { flex: 1; min-width: 0; text-align: left; background: none; border: none; padding: 3px 0; color: var(--text); font: inherit; line-height: 1.35; cursor: pointer; overflow-wrap: anywhere; white-space: pre-line; }
+.note-meta, .note-near { font-size: 11.5px; color: var(--text-3); padding-left: 26px; overflow-wrap: anywhere; }
+.note-near { color: var(--warn); margin-top: 2px; }
+.note-more { padding: 6px 0 2px 26px; display: flex; flex-direction: column; gap: 6px; }
+.note-source { border-left: 2px solid var(--border); padding-left: 8px; color: var(--text-3); font-size: 12px; overflow-wrap: anywhere; user-select: text; }
+.note-source .own { color: var(--text); font-weight: 600; }
+.note-source.whole { white-space: pre-wrap; max-height: 55vh; overflow-y: auto; color: var(--text-2); }
+.note-acts { flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 8px; }
+.note-else { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius-s); }
+.note-round { padding: 8px 0; border-top: 1px solid var(--border); }
+.note-round .row { flex-wrap: wrap; gap: 6px; }
+.note-round input { flex: 1 1 100px; min-width: 0; }
+/* Client notes: adding a round */
+.note-paste { width: 100%; resize: vertical; }
+.note-details { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin-top: 8px; }
+.note-details .field { margin: 0; min-width: 0; }
+.note-ai { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; margin: 8px 0; }
+.note-draft { display: flex; flex-direction: column; gap: 2px; margin-top: 8px; }
+.nd-row { display: flex; gap: 8px; align-items: flex-start; padding: 6px 0; border-top: 1px solid var(--border); }
+.nd-row > input { margin-top: 7px; flex: none; }
+.nd-row.off .grow { opacity: .55; }
+.nd-row > .grow { flex: 1; min-width: 0; }
+.nd-line { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-bottom: 4px; }
+.nd-line .nd-time { width: 104px; flex: none; font-family: var(--mono); }
+.nd-line .nd-who { flex: 1 1 80px; min-width: 60px; max-width: 160px; }
+.nd-text { width: 100%; }
+.nd-theirs { font-style: italic; }
+.note-tag { font-size: 11px; color: var(--text-3); }
+.note-tag.warn { color: var(--warn); }
+.note-hit { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; width: 100%; text-align: left; background: none; border: 1px solid var(--border); border-left: 5px solid; border-radius: var(--radius-s); padding: 6px 8px; color: var(--text); font: inherit; cursor: pointer; }

@@ -78,6 +78,7 @@
     markers: [
       { target: 'text:Marker pad', title: 'Marker pad', text: 'Each pad adds a marker at the playhead – press its number key for speed.' },
       { target: 'text:Add markers', title: 'Add markers in bulk', text: 'From pasted notes, at every cut, or every so often.' },
+      { target: '.marker-views', title: 'Client notes, and more', text: 'Paste a client’s email: each note becomes a marker you can tick off, with who said it and when. More carries markers to a new cut. The gear chooses which of these you see.' },
       { target: 'text:Export and tidy up', title: 'Export and tidy up', text: 'Save the markers as a list, a spreadsheet or YouTube chapters, and remove duplicates.' },
       { target: 'text:Colour the selected clips', title: 'Colour the selected clips', text: 'Select clips in the Timeline, then press a colour – or “A different colour” for the next one along. This changes the clips themselves, in your sequence.', tip: 'In Premiere it uses Premiere’s own Edit › Label, so Undo takes it back.' }
     ],
