@@ -149,7 +149,7 @@ test('the hidden game: “game” in the code box opens it; loaded only then; sm
     if (id !== 'rough-cut') assert.ok(x.idle.lives === 0 && x.idle.t < 60, 'doing nothing loses: ' + said);
   }
 });
-test('the clapperboard: five quick clicks on the JU mark, not four; the open sequence on it, the next take each time', () => {
+test('the clapperboard: five quick clicks on the logo, not four; the open sequence on it, the next take each time', () => {
   const c = shell().clap;
   assert.deepStrictEqual(c.claps, [0, 1]);
   assert.ok(/Main Cut/.test(c.text) && /Take2/.test(c.text), c.text);

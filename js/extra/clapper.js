@@ -1,4 +1,4 @@
-/* JMG Ultra Studio – the clapperboard: click the JU mark five times (js/core/app.js) and it snaps shut on the sequence
+/* JMG Ultra Studio – the clapperboard: click the logo five times (js/core/app.js) and it snaps shut on the sequence
    that's open. Read only when that happens. Nothing is added to the project; the take number is kept in settings. */
 (function () {
   'use strict';

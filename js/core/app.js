@@ -378,7 +378,7 @@
   US.bus.on('secrets', drawAIChip);
   US.bus.on('settings', k => { if (/^(aiProvider|claudeModel|geminiModel|ai\.localModel|ai\.offlineProjects)$/.test(k)) drawAIChip(); });
   US.bus.on('context', US.debounce(() => drawAIChip(), 300));   // another project may be set to keep everything on this computer
-  /* five quick clicks on the JU mark: the clapperboard (js/extra/clapper.js, read only then) */
+  /* five quick clicks on the logo: the clapperboard (js/extra/clapper.js, read only then) */
   let markClicks = [];
   function markClick() {
     const now = Date.now(); markClicks = markClicks.filter(t => now - t < 2500).concat(now);
@@ -391,7 +391,7 @@
     els.ctxProject = h('button.ctx-chip', { title: 'The project the tools work on', 'aria-haspopup': 'menu', 'aria-expanded': 'false', onclick: () => projectMenu() }, US.icon('folder', 13), h('span', '…'), US.icon('chevron', 11));
     els.ctxSeq = h('div.ctx-chip', { title: 'Active sequence' }, US.icon('film', 13), h('span', '…'));
     const header = h('div.header',
-      h('div.brand', h('div.brand-mark', { onclick: markClick }, 'JU'), h('div.brand-name', 'JMG Ultra Studio', h('small', { title: 'Version' }, `v${US.version}`),
+      h('div.brand', h('div.brand-mark', { onclick: markClick }, US.logo(22)), h('div.brand-name', 'JMG Ultra Studio', h('small', { title: 'Version' }, `v${US.version}`),
         US.build ? h('span.unpublished-tag', { title: `Not a released version – ${US.build.dev ? 'running straight from the source folder' : `a test copy${US.build.at ? ' from ' + new Date(US.build.at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : ''}${US.build.from ? ` (${US.build.from})` : ''}`}. Install a release to go back.` }, 'unpublished') : null)),
       h('div.ctx', els.ctxProject, els.ctxSeq),
       els.aiChip = h('button.ai-chip', { 'aria-haspopup': 'menu', 'aria-expanded': 'false', onclick: () => aiMenu() }),
@@ -675,7 +675,7 @@
   function bootScreen(msg, err) {
     const app = US.$('#app'); US.clear(app);
     app.appendChild(h('div.boot', h('div',
-      h('div.brand-mark', 'JU'), h('div', { style: { fontWeight: 650, color: 'var(--text)', fontSize: '14px' } }, 'JMG Ultra Studio'),
+      h('div.brand-mark', US.logo(40)), h('div', { style: { fontWeight: 650, color: 'var(--text)', fontSize: '14px' } }, 'JMG Ultra Studio'),
       h('div', { style: { marginTop: '6px' } }, msg),
       err ? h('div', { style: { marginTop: '12px', display: 'flex', gap: '8px', justifyContent: 'center' } },
         US.ui.button('Try again', { kind: 'primary', onClick: boot }),
