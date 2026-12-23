@@ -63,7 +63,7 @@
   M.enter = function (els, o = {}) {
     if (!M.on()) return;
     const d = o.by || 8, at = { below: `0,${d}px`, above: `0,${-d}px`, left: `${-d}px,0`, right: `${d}px,0` }[o.from || 'below'];
-    M.wave(els && els.length === undefined ? [els] : els, (e, delay) => M.play(e, [{ opacity: 0, transform: `translate(${at})` }], { t: o.t || 'move', delay, key: 'enter' }), o);
+    M.wave(els && els.nodeType ? [els] : els || [], (e, delay) => M.play(e, [{ opacity: 0, transform: `translate(${at})` }], { t: o.t || 'move', delay, key: 'enter' }), o);
   };
   /** Something leaving: it is removed at once, and a picture of it fades on its own (nobody can press the picture). */
   M.leave = function (el, frames, o = {}) {
