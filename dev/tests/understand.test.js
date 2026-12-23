@@ -482,7 +482,7 @@ test('with no vision model: the built-in listener still works, the status says w
     U.queue.items = [item]; U.queue.listed = true; U.queue.project = '/p/No model film.prproj';
     const st = U.status();
     assert.deepStrictEqual([st.state, st.offers[0]], ['needs-model', 'settings']);
-    assert.ok(/download a vision model/.test(st.note));
+    assert.ok(/download the recommended models/.test(st.note));
     assert.strictEqual(US.selects.known({ clipId: 'zz', start: 0, end: 4 }, null), null, 'Selects: nothing known – the picture analysis alone, as before');
   } finally { R.restore(); US.ctx = CTX0; }
 });
@@ -602,17 +602,59 @@ test('Selects reads the understanding: what’s in a select, a shot size for sho
   assert.deepStrictEqual(US.selects.searchSelects([a, b], 'helicopter', [rec]), []);
 });
 
+test('the recommended set: one model a job; one download brings what is missing and uses it; stopped half-way it carries on; a program that won’t run costs only its own model', async () => {
+  // the real list first: four jobs, nothing retired, Gemma an optional extra
+  { const S = M.theSet(); assert.deepStrictEqual(S.items.map(x => [x.job, x.model.id]), [['look', 'lfm3-vl-2b'], ['decide', 'd1-omni-2b'], ['find', 'embeddinggemma-2'], ['speakers', 'nemotron-3-diarization']]);
+    assert.ok(S.bytes > S.total && S.total === S.items.reduce((n, x) => n + M.totalBytes(x.model), 0) && !S.here && !S.used, 'nothing here: the size counts both programs too');
+    assert.ok(M.get('gemma-4-e4b').retired && !M.get('gemma-4-e2b').retired && !M.get('gemma-4-e2b').best); }
+  const T = tinyCatalogue('old', 'Old'), key = M.platformKey(), body = id => Buffer.from('bytes of ' + id), got = [];
+  const srv = require('http').createServer((q, r) => { const id = q.url.slice(1); got.push(id); if (id === srv.down) { r.writeHead(500); return r.end(); } r.end(body(id)); }); await new Promise(r => srv.listen(0, '127.0.0.1', r));
+  const at = 'http://127.0.0.1:' + srv.address().port + '/', model = (id, use, more) => Object.assign({ id, name: id.toUpperCase(), use: [use], version: '1', licence: 'MIT', source: 'https://huggingface.co/x/y', memory: 'little', best: [use], what: 'test', files: [{ role: 'model', name: id + '.gguf', url: 'https://huggingface.co/x/y/resolve/main/' + id, bytes: body(id).length, sha256: crypto.createHash('sha256').update(body(id)).digest('hex') }] }, more);
+  const man = JSON.parse(JSON.stringify(T.man));
+  man.models.push(model('eye', 'vision'), model('judge', 'decide'), model('finder', 'find'), model('ears', 'speakers', { runtime: 'hear' }));
+  man.runtimes = { hear: { id: 'hear', version: 'h1', builds: { [key]: { name: 'hear.tar.gz', url: 'https://github.com/x/hear', bytes: 9, sha256: 'a'.repeat(64), exe: 'bin/hear' } } } };
+  const K = ['understand.decideModel', 'understand.findModel', 'understand.speakersModel', 'footage.with', 'footage.localModel'], keep = K.map(k => US.settings.get(k));
+  const said = [], marks = [], J = { cancelled: false, set() { return J; }, busy() { return J; }, check() {}, range() { return J; }, progress(f, m) { marks.push(f); if (m) said.push(m); return J; } };
+  const ear = M.runtimeOf('hear'), inst = ear.install, https = require('https'), keepGet = https.get;
+  try {
+    assert.ok(M.validManifest(man)); US.settings.set('understand.catalogue', man);
+    https.get = (u, o, cb) => http.get(at + String(u).split('/').pop(), o, cb);   // Hugging Face is the server above
+    for (const k of K) US.settings.set(k, undefined); US.settings.set('footage.with', 'cloud'); US.settings.set('understand.listenModel', 'old');
+    let S = M.theSet();
+    assert.deepStrictEqual([S.items.map(x => [x.job, x.here, x.other]), S.bytes], [[['look', false, 'us:old'], ['decide', false, ''], ['find', false, ''], ['speakers', false, '']], ['eye', 'judge', 'finder', 'ears'].reduce((n, i) => n + body(i).length, 0) + 9], 'another model chosen for a job is said; the helper is here, the other program counted');
+    // the third one's server is down: the first two are here and in use, and the size left is only what is missing
+    srv.down = 'finder'; await assert.rejects(() => M.downloadSet(J));
+    S = M.theSet(); assert.deepStrictEqual([S.items.map(x => x.used), M.jobs().look, M.jobs().decide, M.jobs().listen], [[true, true, false, false], 'us:eye', 'judge', 'builtin']);
+    assert.strictEqual(US.settings.get('footage.with'), '', 'questions about a clip follow: this computer');
+    // carrying on: only what is missing is asked for. The speakers' program won't run here: said, and the rest is fine
+    srv.down = ''; got.length = 0; said.length = 0; marks.length = 0;
+    ear.install = async () => { const e = new US.UserError('AI_FAILED', { title: 'won’t run' }); e.wontRun = true; throw e; };
+    const r = await M.downloadSet(J);
+    assert.deepStrictEqual([got, r.left], [['finder'], ['EARS']]); assert.ok(/except EARS/.test(r.summary) && said.every(x => /^1 of 2 · Downloading FINDER/.test(x)), said.join(' | '));
+    assert.ok(marks.every((x, i) => x >= 0 && x <= 1 && (!i || x >= marks[i - 1])), 'one bar, only forwards: ' + marks);
+    // later it does run: all here, all used. Then a job changed by hand, and back
+    ear.install = async () => { const exe = path.join(M.dir(), 'hear-h1', 'bin', 'hear'); fs.mkdirSync(path.dirname(exe), { recursive: true }); fs.writeFileSync(exe, '#!'); return true; };
+    await M.downloadSet(J); S = M.theSet(); assert.deepStrictEqual([S.here, S.used, S.bytes], [true, true, 0]);
+    M.setJob('look', 'us:old'); M.setJob('find', ''); S = M.theSet(); assert.deepStrictEqual([S.here, S.used, S.items[0].other, S.items[2].used], [true, false, 'us:old', false]);
+    M.useSet(); assert.ok(M.theSet().used);
+    // the list of choices marks the recommended one
+    const P2 = M.pickers(M.inventoryFrom()); assert.deepStrictEqual(P2.look.options.map(o => o.label), ['Off', 'Old', 'EYE (recommended)']);
+  } finally { ear.install = inst; https.get = keepGet; srv.close(); K.forEach((k, i) => US.settings.set(k, keep[i])); T.undo(); }
+});
+
 test('Settings › Vision & listening models in jsdom: both routes with pros, cons and this project’s estimate; sizes on the Download buttons; Cloud asks first', () => {
   const r = require('child_process').spawnSync(process.execPath, [path.join(__dirname, 'understand-ui.js')], { encoding: 'utf8', timeout: 120000 });
   const last = (r.stdout || '').trim().split('\n').pop();
   let o; try { o = JSON.parse(last); } catch (e) { throw new Error('understand-ui.js gave no result:\n' + (r.stdout || '').slice(-1500) + (r.stderr || '').slice(-1500)); }
   assert.deepStrictEqual(o.errors, []);
-  assert.deepStrictEqual([o.title, o.section, o.routes], ['Vision & listening models', 'understand', ['On this computer', 'Cloud', 'Off']]);
+  assert.deepStrictEqual([o.title, o.section, o.routes], ['Vision & listening models', 'understand', ['On this computer', 'Cloud', 'Off', 'This computer', 'Claude or Gemini']]);
+  assert.deepStrictEqual(o.set, { button: 'Download all 4 (3.6 GB)', rows: ['Sees what’s in your shots', 'Checks quality and listens for reactions', 'Finds shots when you type', 'Tells voices apart'], sizes: true, first: true, open: 0 }, 'one button with the whole size on it, what each is for, and nothing that has to be opened');
+  assert.ok(o.licence && /3\.6 GB/.test(o.licence.title) && /LFM3-VL 2B and d1-Omni 2B: .*US\$10 million/.test(o.licence.text) && o.licence.started === false, 'the licence is asked once, before anything is fetched: ' + JSON.stringify(o.licence));
   assert.ok(o.inSettings && /Vision & listening models/.test(o.inSettings.title) && o.inSettings.closed, 'in Settings as a closed dropdown: ' + JSON.stringify(o.inSettings));
   assert.deepStrictEqual([o.inSettings.ownCards, o.inSettings.cardTitles], [0, []], 'no cards inside Settings’ card (they would break Settings’ order)');
   assert.ok(o.prosCons.pros >= 6 && o.prosCons.cons >= 6, 'pros and cons for both');
   assert.deepStrictEqual(o.estimate, { footage: true, local: true, cloud: true, assumed: true }, 'the estimate is for this project, and says what is assumed');
-  assert.ok(o.downloads.length === 6 && o.downloads.some(t => /107 MB \+ \d+ MB helper/.test(t)) && o.downloads.every(t => /\d (MB|GB)/.test(t)) && o.deleteButtons === 0, 'nothing downloaded; each size is on its button: ' + o.downloads);
+  assert.ok(o.downloads.length === 5 && o.downloads.some(t => /107 MB \+ \d+ MB helper/.test(t)) && o.downloads.every(t => /\d (MB|GB)/.test(t)) && o.deleteButtons === 0, 'nothing downloaded; each size is on its button: ' + o.downloads);
   assert.ok(o.kept && o.autoUpdate && o.status && o.statusText);
   assert.ok(o.confirm && /see and hear/.test(o.confirm.title) && o.confirm.says && /Keep it on this computer/.test(o.confirm.buttons[0]) && /Yes – up to about/.test(o.confirm.buttons[1]), JSON.stringify(o.confirm));
   assert.deepStrictEqual(o.afterNo, { route: 'local', mediaOn: false }, 'cloud stays off on “no”');
@@ -729,8 +771,8 @@ test('models on this computer: with Qwen 3.5 in Ollama and Gemma 4 E2B from Ultr
     const count = (job, re) => P[job].options.filter(o => re.test(o.label)).length;
     for (const job of ['text', 'look']) { assert.strictEqual(count(job, /Qwen/i), 1, job + ': Qwen once'); assert.strictEqual(count(job, /Gemma/), 1, job + ': Gemma once'); assert.strictEqual(count(job, /llama3/), 1, job + ': llama once'); }
     assert.deepStrictEqual(P.text.options.map(o => [o.label, !!o.disabled]), [['None chosen', false], ['Qwen 3.5 (4B) – from Ollama', false], ['llama3.2:latest – from Ollama', false], ['Gemma 4 E2B – from Ultra Studio (looks and listens only)', true]]);
-    assert.deepStrictEqual(P.look.options.map(o => [o.label, !!o.disabled]), [['None chosen', false], ['Gemma 4 E2B – from Ultra Studio', false], ['Qwen 3.5 (4B) – from Ollama', false], ['llama3.2:latest – from Ollama (text only – can’t look)', true]]);
-    assert.deepStrictEqual(P.listen.options.map(o => o.label), ['Built-in listening – part of Ultra Studio, no model', 'Built-in + Gemma 4 E2B – from Ultra Studio (experimental)']);
+    assert.deepStrictEqual(P.look.options.map(o => [o.label, !!o.disabled]), [['Off', false], ['Gemma 4 E2B', false], ['Qwen 3.5 (4B) – from Ollama', false], ['llama3.2:latest – from Ollama (text only – can’t look)', true]]);
+    assert.deepStrictEqual(P.listen.options.map(o => o.label), ['Built-in listening (recommended)', 'Built-in, then Gemma 4 E2B (slow, experimental)']);
     assert.deepStrictEqual([P.text.value, P.look.value, P.listen.value], ['qwen3.5:4b', 'own:qwen3.5:4b', 'builtin'], 'what is chosen now is shown as chosen, however the setting spelt it');
     // one setting per job: the picker's choice is what every tool uses – the looking plan and the older stills describer alike
     assert.deepStrictEqual([U.plan().vision.kind, U.plan().vision.own], ['own', 'qwen3.5:4b']);
@@ -764,22 +806,23 @@ test('the older stills describer looks with Ultra Studio’s own model through t
   } finally { M.start = keepStart; US.ai.localAt = keepAt; US.footage.grab = keepGrab; US.settings.set('footage.with', keepWith); T.undo(); }
 });
 
-test('Settings in jsdom with Qwen 3.5 in Ollama and Ultra Studio’s Gemma 4 E2B: each model once per picker and once in the one list; Footage keeps only the permission; the AI card shares the reading-and-writing picker', () => {
+test('Settings in jsdom with Qwen 3.5 in Ollama and Ultra Studio’s Gemma 4 E2B: each model once per picker and once in the one list; the writing model is chosen in the AI card only; questions about a clip say who looks', () => {
   const r = require('child_process').spawnSync(process.execPath, [path.join(__dirname, 'models-ui.js')], { encoding: 'utf8', timeout: 120000 });
   const last = (r.stdout || '').trim().split('\n').pop();
   let o; try { o = JSON.parse(last); } catch (e) { throw new Error('models-ui.js gave no result:\n' + (r.stdout || '').slice(-1500) + (r.stderr || '').slice(-1500)); }
   assert.deepStrictEqual(o.errors, []);
   // every picker that names a model names it once
-  assert.deepStrictEqual(o.selects.map(s => [s.section, s.job, s.qwen, s.gemma, s.llama]), [['ai', '', 1, 1, 1], ['understand', 'text', 1, 1, 1], ['understand', 'look', 1, 1, 1], ['understand', 'listen', 0, 1, 0], ['delivery', '', 0, 1, 0]]);   // the last: Story › Listen to delivery chooses its own listening model, per project
-  assert.ok(o.selects.slice(0, 3).every(s => s.chosen === 'Qwen 3.5 (4B) – from Ollama'), 'the model in use is shown as chosen, with where it comes from');
+  assert.deepStrictEqual(o.selects.map(s => [s.section, s.job, s.qwen, s.gemma, s.llama]), [['ai', '', 1, 1, 1], ['und-choose', 'look', 1, 1, 1], ['und-choose', 'listen', 0, 1, 0], ['delivery', '', 0, 1, 0]]);   // the last: Story › Listen to delivery chooses its own listening model, per project
+  assert.ok(o.selects.slice(0, 2).every(s => s.chosen === 'Qwen 3.5 (4B) – from Ollama'), 'the model in use is shown as chosen, with where it comes from');
   // one list, in one section: each model a single row (in 1.3.40 Qwen had a row and a dropdown entry in Footage, and another in Vision & listening models)
-  assert.deepStrictEqual(o.rows.map(x => x.section), ['understand', 'understand', 'understand', 'understand']);
-  assert.deepStrictEqual(o.rows.map(x => x.title), ['Gemma 4 E2Bfrom Ultra Studio', 'Qwen 3.5 (4B)from Ollamain use for reading and writing and looking', 'llama3.2:latestfrom Ollama', 'SmolVLM2 500M']);
+  assert.deepStrictEqual(o.rows.map(x => x.section), ['und-choose', 'und-choose', 'und-choose', 'und-choose']);
+  assert.deepStrictEqual(o.rows.map(x => x.title), ['Gemma 4 E2Bnot used', 'Qwen 3.5 (4B)from Ollamaused for reading and writing and looking', 'llama3.2:latestfrom Ollamanot used', 'SmolVLM2 500Moptional extra']);
   assert.ok(o.mac.shown === o.mac.here && o.mac.on === o.mac.here, 'the switch for this Mac’s own hearing: on a Mac only, and on as it comes');
-  assert.deepStrictEqual(o.jobs, ['Reading and writing', 'Looking at footage', 'Listening', 'Quick checks', 'Finding shots', 'Who is speaking']);
-  assert.deepStrictEqual(o.explains, { why: true, ways: true, two: true, app: true }, 'the three questions are answered on screen');
+  assert.deepStrictEqual(o.jobs, ['Seeing', 'Quick checks', 'Finding shots', 'Who is speaking', 'Listening']);
+  assert.deepStrictEqual(o.explains, { what: true, optional: true, writing: true, app: true }, 'what it is, that nothing here needs choosing, and where the writing model is');
   assert.deepStrictEqual(o.buttons, { here: ['Delete', 'Remove', 'Remove'], more: ['Download (437 MB)'] }, 'nothing is lost: Ultra Studio’s can be deleted, Ollama’s removed, the rest downloaded');
-  assert.deepStrictEqual(o.footage, { link: true, downloads: 0, permission: true, who: true });
+  assert.deepStrictEqual(o.footage, { downloads: 0, who: true, now: true, permission: [false, true] });
   assert.deepStrictEqual(o.aiCard, { label: true, points: true, offline: true, address: true, find: true });
-  assert.deepStrictEqual(o.oneSetting, { setting: 'llama3.2:latest', sectionShows: 'llama3.2:latest – from Ollama' }, 'chosen in the AI card, shown in the section: one setting');
+  assert.deepStrictEqual(o.stays, [true, true], 'a dropdown stays open, or closed, when the section is drawn again – also one opened by a link from another screen');
+  assert.deepStrictEqual(o.oneSetting, { setting: 'llama3.2:latest', listed: 'llama3.2:latestfrom Ollamaused for reading and writing' }, 'chosen in the AI card, shown in the list: one setting');
 });

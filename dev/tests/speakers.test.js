@@ -160,7 +160,7 @@ test('running the program: always with the model file and the measured preset, f
 
 test('the catalogue: the model and its program for each computer, from their makers with sizes and checksums; a list whose program doesn’t check out is never believed', () => {
   const m = M.BUILTIN.models.find(x => x.use.includes('speakers')), rt = M.BUILTIN.runtimes[m.runtime];
-  assert.ok(m.runtime === 'nemo-speech' && /resolve\/[0-9a-f]{40}\//.test(m.files[0].url) && M.BUILTIN.version === 2 && M.recommended('speakers') === m);
+  assert.ok(m.runtime === 'nemo-speech' && /resolve\/[0-9a-f]{40}\//.test(m.files[0].url) && M.BUILTIN.version === 3 && M.recommended('speakers') === m);
   assert.deepStrictEqual(Object.keys(rt.builds).sort(), ['darwin-arm64', 'darwin-x64', 'win32-x64']);
   for (const [k, b] of Object.entries(rt.builds)) assert.ok(b.url.includes('/NVIDIA/NeMo-Speech.cpp/releases/download/v' + rt.version + '/') && b.url.endsWith(b.name) && b.exe.startsWith(b.name.replace(/\.(zip|tar\.gz)$/, '/bin/')) && /\.exe$/.test(b.exe) === /^win/.test(k), k);
   const spoil = f => { const x = JSON.parse(JSON.stringify(M.BUILTIN)); f(x, x.runtimes['nemo-speech'].builds['win32-x64']); return M.validManifest(x); };
@@ -210,11 +210,11 @@ test('Settings: a picker of its own – Built-in, or the model; never offered fo
   const S = stage();
   try {
     const p = M.pickers(M.inventoryFrom({ chosen: M.jobs() }));
-    assert.deepStrictEqual([p.speakers.value, p.speakers.options.map(o => o.label)], ['ears', ['Built-in – no model', 'Ears – from Ultra Studio']]);
+    assert.deepStrictEqual([p.speakers.value, p.speakers.options.map(o => o.label)], ['ears', ['Built-in way, no model', 'Ears']]);
     assert.ok(![p.look, p.listen, p.decide, p.find].some(x => x.options.some(o => /Ears/.test(o.label))) && p.text.options.some(o => o.disabled && /tells speakers apart only/.test(o.label)));
     M.setJob('speakers', ''); assert.deepStrictEqual([US.settings.get('understand.speakersModel'), M.jobs().speakers, K.on()], ['off', '', null]);
     M.setJob('speakers', 'ears'); assert.strictEqual(K.on().id, 'ears');
-    const ui = fs.readFileSync(path.join(ROOT, 'js', 'tools', '99-understand.js'), 'utf8'); assert.ok(/'Who is speaking'/.test(ui) && /pick\('speakers'\)/.test(ui));
+    const ui = fs.readFileSync(path.join(ROOT, 'js', 'tools', '99-understand.js'), 'utf8'); assert.ok(/'Who is speaking'/.test(ui) && /job\('speakers'/.test(ui));
   } finally { S.undo(); }
 });
 

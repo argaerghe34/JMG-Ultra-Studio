@@ -286,7 +286,7 @@
       offline: ['This project is set to “nothing leaves this computer”.', 'Listen on this computer instead (Settings › Listening models for Story), or change the project’s setting in Settings › AI.'],
       consent: ['Listening in the cloud isn’t switched on for this project on this computer.', 'Choose “By listening” again and say yes to the estimate – or listen on this computer (Settings › Listening models for Story).'],
       key: ['Cloud listening needs a Gemini key.', 'Add one in Settings › AI (Claude can’t hear), or listen on this computer.'],
-      model: ['There’s no listening model on this computer yet.', 'Download one in Settings › Vision & listening models (Gemma 4 listens), or choose Cloud in Settings › Listening models for Story.'],
+      model: ['There’s no listening model on this computer yet.', 'Download Gemma 4 E2B in Settings › Vision & listening models › Choose the models yourself, or choose Cloud in Settings › Listening models for Story.'],
       deaf: [`${D().DEAF}.`, 'So what it wrote down couldn’t be trusted. Choose another listening model, or Cloud, in Settings › Listening models for Story.']
     }[P.why] || ['Nothing can listen yet.', 'Settings › Listening models for Story.'];
     return new US.UserError(P.why === 'key' ? 'AI_KEY' : 'NOTHING_FOUND', { title: T[0], action: T[1] });

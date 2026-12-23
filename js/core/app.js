@@ -150,7 +150,7 @@
 
   /* ---------- Settings sections other files add (the user's notes, 19 Nov 2026): a file registers a section and
      Settings shows it as a closed dropdown, so nobody else edits 99-settings.js.
-     US.settingsSections.register({ id, title, order, create(): HTMLElement }) ---------- */
+     US.settingsSections.register({ id, title, order, within?: the id of the section it belongs in (one listed before it), create(): HTMLElement }) ---------- */
   const settingsSections = [];
   US.settingsSections = {
     register(sec) {

@@ -909,7 +909,7 @@
       const u = use ? US.ai.resolveUse(use) : { provider: provider(), model: '' }, p = u.provider, model = u.model || undefined;
       if (p === 'none') throw noAIError();
       // pictures only leave this computer when the editor has said so for this project; a local model may always look
-      if (p !== 'local' && imagesOf(user).length && !stillsOn()) throw new US.UserError('AI_FAILED', { title: 'Stills from this project aren’t allowed to leave this computer.', action: 'Settings › AI › Footage: switch on “Small stills may be sent” for this project, or choose a model on this computer to look at footage.' });
+      if (p !== 'local' && imagesOf(user).length && !stillsOn()) throw new US.UserError('AI_FAILED', { title: 'Stills from this project aren’t allowed to leave this computer.', action: 'Settings › Vision & listening models › Questions about a clip: switch on “Small stills may be sent” for this project, or choose a model on this computer to look at footage.' });
       const r = p === 'claude' ? await claude({ system, user, turns, schema, maxTokens, effort, feature, as, model, onUsage }) : p === 'local' ? await local({ system, user, turns, schema, maxTokens, feature, as, onUsage, model }) : await gemini({ system, user, turns, schema, maxTokens, fast, feature, as, model, onUsage });
       return parseJSON(r.text);
     },

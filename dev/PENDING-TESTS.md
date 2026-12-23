@@ -186,6 +186,16 @@ running; a small watcher now stops it (gone 2 s after, checked in Resolve again)
   `llama-server.exe` must go when the editor is quit in the middle of an answer); Download a model from nothing (the helper is now unpacked in
   `helper-<version>.new\out` and tried with `--version` before it is used).
 
+## Not in a version yet – one button for the models, and free footage search in Ask (23 Dec 2026)
+Checked with unit and jsdom tests, in the browser preview, and on 23 Dec 2026 in Resolve Studio 21.2 on the Mac with the real
+models: the button pressed in Settings, stopped during the second model, pressed again (it carried on from the part already
+here; 3.6 GB in about 45 s), all four ticked and in use. There 71, 74, 75, 14, 58-understand, 58-shell and 10c pass, and Ask found
+the right shot in half a second with nothing sent. The same tests pass in Premiere 27.0.1 (14 and 58-understand in a fresh
+bin: the test project's own bin held the clips twice, from two checkouts), and changing “Seeing” by hand and back works. Still to run:
+- **By hand, Ask with a Claude key** (it costs a little): after a search on this computer, “put the second one on the timeline”
+  knows which is meant.
+- **Windows:** the same button from an empty models folder (two helper programs are unpacked).
+
 ## Not in a version yet – finding shots by meaning (js/core/find.js)
 Tested on the Mac on 22 Dec 2026 with the real model and helper b12359 outside the editors, and with unit and jsdom tests.
 Still to do, in the test project, with EmbeddingGemma 2 downloaded and chosen (Settings › Vision & listening models › Finding shots):

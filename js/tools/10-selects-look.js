@@ -206,7 +206,7 @@
    */
   async function check(job, { list = null, how = settings().how, force = false, plan: given = null } = {}) {
     const P = given || local();
-    if (P.kind === 'none') throw new US.UserError('NOTHING_FOUND', { title: 'There’s no vision model on this computer yet.', action: 'Download one in Settings › Vision & listening models (Gemma 4 E2B is a good start), or choose your own model in Ollama or LM Studio there. Nothing is sent anywhere.' });
+    if (P.kind === 'none') throw new US.UserError('NOTHING_FOUND', { title: 'There’s no vision model on this computer yet.', action: 'Settings › Vision & listening models: one button downloads the recommended models. Nothing is sent anywhere.' });
     const r = SEL().state.result;
     if (!list && !r) throw new US.UserError('NOTHING_FOUND', { title: 'There are no selects yet.', action: 'Press “Find selects” first.' });
     // every select the screen has, left-out ones too: the opinion is about the moment, not the grade
@@ -264,7 +264,7 @@
       h('div.card-title', P.kind === 'decide' ? 'Check usability with quick checks' : 'Check usability with a vision model', h('span.right', 'on this computer')),
       h('div.muted', P.kind === 'decide' ? 'The model for quick checks looks at two or three small frames of each select and says what is wrong with it, if anything: blurred, too dark, too bright, smeared by movement, something in the way. It judges nothing else – not framing, and not whether anything happens. Nothing leaves this computer.' : 'A vision model running on this computer looks at two or three small frames of each select and judges it as B-roll: sharp or soft, exposure, shake, framing, something in the way, the camera still adjusting, anything happening. It doesn’t label what’s in the shot. Nothing leaves this computer.'),
       P.kind === 'none'
-        ? h('div', ui.note('There’s no vision model on this computer yet. Download one in Settings › Vision & listening models (nothing downloads until you press Download there), or choose your own model in Ollama or LM Studio.', 'info'),
+        ? h('div', ui.note('There’s no vision model on this computer yet. One button in Settings › Vision & listening models downloads the recommended models (nothing downloads until you press it).', 'info'),
           h('div.row', ui.button('Vision & listening models', { small: true, onClick: () => US.tools.open('settings', { section: 'understand' }) })))
         : h('div',
           h('div.field-hint', `Model: ${P.label}`, ' · ', h('button.link-btn', { onclick: () => US.tools.open('settings', { section: 'understand' }) }, 'change')),

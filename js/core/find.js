@@ -135,7 +135,7 @@
     const key = idOf(m) + '|' + US.models.runtime.info().version; if (US.settings.get('understand.findProved', '') === key) return;
     const at = async x => routes.embed(url, x, o), dot = (a, b) => a.reduce((s, x, i) => s + x * b[i], 0);
     const red = await at(asPicture(RED)), green = await at(asPicture(GREEN)), r = await at(asText('a plain red picture')), g = await at(asText('a plain green picture'));
-    if (!(dot(red, r) > dot(red, g) + 0.02 && dot(green, g) > dot(green, r) + 0.02)) throw new US.UserError('AI_FAILED', { title: `${m.name} doesn’t work properly on this computer, so it isn’t used.`, action: 'Search by words still works. Settings › Vision & listening models › Finding shots: choose “Words only”.', detail: `red ${dot(red, r).toFixed(3)}/${dot(red, g).toFixed(3)}, green ${dot(green, g).toFixed(3)}/${dot(green, r).toFixed(3)}` });
+    if (!(dot(red, r) > dot(red, g) + 0.02 && dot(green, g) > dot(green, r) + 0.02)) throw new US.UserError('AI_FAILED', { title: `${m.name} doesn’t work properly on this computer, so it isn’t used.`, action: 'Search by words still works. Settings › Vision & listening models › Choose the models yourself › Finding shots: choose Off.', detail: `red ${dot(red, r).toFixed(3)}/${dot(red, g).toFixed(3)}, green ${dot(green, g).toFixed(3)}/${dot(green, r).toFixed(3)}` });
     US.settings.set('understand.findProved', key);
   }
   // tests put a stand-in here

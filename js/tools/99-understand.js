@@ -1,10 +1,9 @@
 /* JMG Ultra Studio – Settings › Vision & listening models: who looks at and listens to the footage.
 
-   For the open project: on this computer, or the cloud (a deliberate choice, asked with the estimate; off until
-   then), or off – with what each means, how long it would take and what it would cost for this project's footage.
-   For this computer: which vision model and which listening model, each downloaded only when Download is pressed
-   (size shown first), deleted with one button, and where they are kept; whether they update by themselves; and what
-   the background work is doing right now.
+   One button downloads the recommended models, one for each job, and puts them to use (US.models.theSet). Then the open
+   project: what is being done, and where – on this computer, in the cloud (a deliberate choice, asked with the
+   estimate; off until then), or not at all. Closed underneath: the two compared, who answers Ask's questions about a
+   clip, and every choice of model for whoever wants one. Nothing is downloaded before its size has been shown.
 
    The screen registers itself with US.settingsSections (99-settings.js); US.understandUI also gives the status line
    other screens show (Selects) and the cloud confirmation (Overnight prep). */
@@ -98,36 +97,102 @@
     return el;
   }
 
-  /* ---------- the Settings section ---------- */
+  /* ---------- the Settings section ----------
+     In the order someone new needs it: what this is; one button that installs everything; what it is doing with this
+     project; where it happens. Everything that asks for a choice between models is in closed dropdowns underneath, and
+     nothing in them has to be opened. */
+  // what each of the recommended models is for, in words that need no knowledge of models
+  const FOR = {
+    look: ['Sees what’s in your shots', 'Describes each shot, and spots ones that are soft, too dark or blown out. Used by Selects, Ask and Story.'],
+    decide: ['Checks quality and listens for reactions', 'Is this shot usable? Is someone laughing, clapping or crying? Used by Selects and Story.'],
+    find: ['Finds shots when you type', 'Type “a red bus” or “people hugging” and see the moments that match. Used by Ask, Selects, Story and the B-roll finder.'],
+    speakers: ['Tells voices apart', 'Who is speaking when, up to eight people. Used by Story.']
+  };
+  const openAI = () => US.tools.open('settings', { section: 'ai' });
+
   function create() {
     const box = h('div.und-settings');
     let counting = false;
+    const open = {};   // which dropdowns are open, however they were opened: they stay so when the section is drawn again
     const set = (k, v) => { US.settings.set('understand.' + k, v); US.bus.emit('models', {}); draw(); };
-
-    function routeCard() {
-      const off = US.ai.projectOffline(), r = U().route(), n = numbers(), t = n ? estimateText(n) : null, name = (US.ctx.project && US.ctx.project.name) || '';
-      const seg = ui.segmented({ options: [{ value: 'local', label: 'On this computer', title: 'Nothing leaves this computer' }, { value: 'cloud', label: 'Cloud', title: 'Stills and sound are sent to Gemini (or stills to Claude) – asked first, with the cost' }, { value: 'off', label: 'Off' }], value: r,
-        onChange: async x => { if (x === 'cloud') { if (!(await confirmCloud())) { draw(); return; } } else U().setRoute(x); draw(); } });
-      const pros = (title, good, bad, est) => h('div.und-route', h('div.list-title', title), h('ul', good.map(g => h('li.und-pro', g)), bad.map(b => h('li.und-con', b))), est ? h('div.field-hint', est) : null);
-      return h('div.und-block', h('div.und-head', 'This project', name ? h('span.right', US.keep(name)) : null),
-        h('div.field-hint', 'Ultra Studio can look at your footage and listen to it, so Ask, Story and Selects know what’s in it – what each shot shows over time, reactions and gestures no transcript has, and what can be heard: music, applause, laughter, wind, a raised voice. Choose where that happens for this project.'),
-        US.ctx.project ? ui.field('Where it happens', seg, off ? 'This project is set to “nothing leaves this computer” (Settings › AI): the cloud can’t be chosen for it.' : r === 'cloud' ? `Cloud is on for this project: ${US.ai.mediaModel().label}. Switch back any time.` : 'Cloud is off until you choose it here, and you’re shown the cost first.') : ui.note('Open a project to choose.', 'info'),
-        h('div.grid2',
-          pros('On this computer', ['Nothing leaves this computer – right for client work under NDA', 'Free, and works offline', 'Listening is built in: nothing to download'], ['Looking needs a model downloaded once (0.5–5 GB)', 'Slower, and uses this computer while it works – big jobs wait for a quiet moment or Overnight prep', 'Small models describe more plainly; naming laughter needs the cloud or the experimental listening model'], t ? t.local : null),
-          pros('Cloud', ['The best descriptions, and it hears laughter, applause, music and tone of voice properly', 'Nothing to download; this computer stays free for editing', 'Quick: minutes for most projects'], ['Stills and sound of your footage leave this computer (to Google; stills only to Anthropic)', 'Costs money beyond Google’s free allowance – and on the free allowance Google may use what’s sent', 'Needs the internet, and your own key'], t ? t.cloud : null)),
-        h('div.row', h('span.field-hint.grow', t ? `For this project: ${t.footage}${n.footage.at ? `, counted ${new Date(n.footage.at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}` : ''}.` : 'The estimates need this project’s footage counted (a quick look through the project’s bins – nothing is analysed).'),
-          US.ctx.project ? ui.button(counting ? 'Counting…' : t ? 'Count again' : 'Count this project’s footage', { small: true, disabled: counting, onClick: async () => { counting = true; draw(); try { await U().listProject(); } finally { counting = false; draw(); } } }) : null,
-          ui.button('Measure this computer', { small: true, kind: 'ghost', title: 'A few seconds: how fast this computer listens and, when a vision model is here, looks', onClick: () => US.jobs.run({ title: 'Measuring this computer', tool: 'settings' }, job => U().benchmark(job)).then(draw) })),
-        US.ai.mediaModel().provider !== 'none' && !off ? ui.field('Cloud model', ui.select({ options: [{ value: '', label: 'Automatic – the quick, cheap Gemini (or Claude Haiku without a Gemini key)' }].concat((US.ai.choices() || []).filter(c => c.provider === 'gemini' || c.provider === 'claude').map(c => ({ value: c.provider + ':' + c.model, label: c.label + (c.provider === 'claude' ? ' – stills only' : ' – sees and hears') }))), value: US.settings.get('understand.cloudModel', ''), onChange: x => set('cloudModel', x) })) : null);
+    function drop(id, title, kids, hint) {
+      return h('div', { dataset: { section: id } }, ui.section(title, kids, { open: !!open[id], hint }));
     }
 
-    function statusCard() {
-      const o = U().route() === 'local' ? U().others() : { clips: 0 }, now = U().plan().vision.label;
-      return h('div.und-block', h('div.und-head', 'What it’s doing'), chip(),
+    /* ----- 1. the models: one button ----- */
+    async function getSet() {
+      const Mo = M(), S = Mo.theSet(), lic = S.items.filter(x => !x.here && x.model.licenceNote);
+      if (lic.length && !(await ui.confirm({ title: `Download the recommended models (${Mo.fmtSize(S.bytes)})?`, text: `One thing to agree to first. ${lic.map(x => x.model.name).join(' and ')}: ${lic[0].model.licenceNote} (${lic[0].model.licence})`, ok: 'I agree – download' }))) return;
+      await US.jobs.run({ title: 'Downloading the recommended models', tool: 'settings' }, job => Mo.downloadSet(job)).catch(() => {});   // the job has said what went wrong
+      lookAgain();
+    }
+    function setCard() {
+      const Mo = M(), S = Mo.theSet(), missing = S.items.filter(x => !x.here), some = S.items.length - missing.length, size = Mo.fmtSize(S.bytes);
+      if (!S.items.length) return h('div.und-block', h('div.und-head', 'The AI models'), ui.note('The recommended models can’t run on this kind of computer. A model you have in Ollama or LM Studio still works (Choose the models yourself, below), and so does the cloud.', 'warn'));
+      const state = S.used ? ['Installed and in use', 'var(--ok)'] : S.here ? ['Installed', 'var(--ok)'] : some ? [`${some} of ${S.items.length} installed`, 'var(--warn)'] : ['Not installed', 'var(--text-2)'];
+      const name = x => (/^own:/.test(x.other) ? x.other.slice(4) : (Mo.get(x.other.replace(/^us:/, '')) || { name: x.other }).name);
+      const rows = S.items.map(x => h('div.list-row', { dataset: { set: x.job } },
+        h('span.und-tick' + (x.used ? '.on' : ''), { title: x.used ? 'Installed and in use' : x.here ? 'Installed, not in use' : 'Not installed' }, x.used ? '✓' : ''),
+        h('div.list-main', h('div.list-title', FOR[x.job][0], x.other ? ui.pill('now: ' + name(x), 'var(--warn)') : null), h('div.list-sub', FOR[x.job][1]), h('div.list-sub.und-model', `${x.model.name} · ${Mo.fmtSize(Mo.totalBytes(x.model))}`))));
+      const extra = S.used ? Mo.list().filter(m => Mo.installed(m.id) && !S.items.some(x => x.model.id === m.id)) : [];
+      return h('div.und-block', { dataset: { set: 'card' } }, h('div.und-head', 'The AI models', h('span.right', ui.pill(state[0], state[1]))),
+        h('div.field-hint', S.used ? 'Ultra Studio picked these for you and switches between them by itself. There is nothing else to set.' : `Ultra Studio has picked the best small models for footage, one for each job. One button installs ${missing.length === 1 ? 'what’s missing' : 'them all'} and sets everything up.`),
+        missing.length ? h('div.row.und-get', ui.button(some ? `Download the ${missing.length === 1 ? 'missing model' : `${missing.length} missing models`} (${size})` : `Download all ${missing.length} (${size})`, { kind: 'primary', onClick: getSet })) : null,
+        missing.length ? h('div.field-hint', 'Downloaded once, then free to use, with no AI credits and no internet needed. You can stop it and carry on later. Nothing else needs installing.') : null,
+        !missing.length && !S.used ? h('div.row.und-get', ui.button('Use the recommended models', { kind: 'primary', onClick: () => { Mo.useSet(); lookAgain(); } })) : null,
+        h('div.list.und-set', rows),
+        extra.map(m => h('div.row', { dataset: { spare: m.id } }, h('span.field-hint.grow', m.use.includes('listening') && !m.retired ? `You also have ${m.name}. It isn’t needed for any of this: only for dictation in Ask, and for putting right words an interview’s transcript got wrong.` : `You also have ${m.name}, which isn’t needed any more.`),
+          ui.button(`Delete it (frees ${Mo.fmtSize(Mo.totalBytes(m))})`, { small: true, kind: 'ghost', onClick: () => deleteModel(m) }))));
+    }
+    async function deleteModel(m) {
+      if (!(await ui.confirm({ title: `Delete ${m.name} from this computer?`, text: `It frees ${M().fmtSize(M().totalBytes(m))}. You can download it again later.`, ok: 'Delete', danger: true }))) return;
+      M().remove(m.id); lookAgain();
+    }
+
+    /* ----- 2. this project: what it's doing, and where ----- */
+    function projectCard() {
+      const off = US.ai.projectOffline(), r = U().route(), name = (US.ctx.project && US.ctx.project.name) || '';
+      const o = r === 'local' ? U().others() : { clips: 0 }, now = U().plan().vision.label;
+      const seg = ui.segmented({ options: [{ value: 'local', label: 'On this computer', title: 'Nothing leaves this computer' }, { value: 'cloud', label: 'Cloud', title: 'Stills and sound are sent to Gemini (or stills to Claude) – asked first, with the cost' }, { value: 'off', label: 'Off' }], value: r,
+        onChange: async x => { if (x === 'cloud') { if (!(await confirmCloud())) { draw(); return; } } else U().setRoute(x); draw(); } });
+      return h('div.und-block', h('div.und-head', 'This project', name ? h('span.right', US.keep(name)) : null),
+        h('div.field-hint', 'Each clip is looked at and listened to once. After that, it can be searched and sorted.'),
+        chip(),
         o.clips ? h('div.row', { dataset: { again: '1' } }, h('span.field-hint.grow', `${US.plural(o.clips, 'clip')} looked at by ${o.by}: kept as ${o.clips === 1 ? 'it is' : 'they are'}. ${now} can look again${o.secs ? ` – ${durRange(o.secs)}` : ''}.`), ui.button('Look again', { small: true, kind: 'ghost', title: `Replaces what ${o.by} said about these clips with what ${now} sees. What was heard stays.`, onClick: () => lookAgainNow().then(draw) })) : null,
-        ui.toggle({ label: 'Work in the background while the computer is quiet', hint: 'Small slices, only when no job is running, the processor is free, the panel is responsive and the battery isn’t low. It stops the moment you start something. Nothing opens Media Encoder or any window.', value: U().backgroundOn(), onChange: x => set('background', x) }),
-        ui.toggle({ label: 'Let big jobs run in the background too', hint: 'Off: looking at more than about 20 minutes’ worth of work is scheduled (Overnight prep, or Run now) instead of started while you edit. On: it works through it in quiet moments.', value: US.settings.get('understand.heavyInBackground', false) === true, onChange: x => set('heavyInBackground', x) }),
-        US.macSenses && US.macSenses.supported() ? ui.toggle({ label: 'Use this Mac’s own hearing and face finding', hint: 'macOS can already tell laughter, clapping, cheering, crying, music and singing, and see faces, so nothing is downloaded and nothing leaves this computer.', value: US.macSenses.on(), onChange: x => { set('macSenses', x); if (!x) US.macSenses.stop(); } }) : null);
+        US.ctx.project ? ui.field('Where it happens', seg, off ? 'This project is set to “nothing leaves this computer” (Settings › AI): the cloud can’t be chosen for it.' : r === 'cloud' ? `Cloud is on for this project: ${US.ai.mediaModel().label}. Switch back any time.` : r === 'off' ? 'Off: new clips aren’t looked at or listened to.' : 'Recommended: free, and nothing leaves this computer. Choosing Cloud asks first and shows the cost.') : ui.note('Open a project to choose.', 'info'),
+        ui.toggle({ label: 'Work in the background while the computer is quiet', hint: 'A little at a time, only when nothing else is running. It stops the moment you start something.', value: U().backgroundOn(), onChange: x => set('background', x) }));
+    }
+
+    /* ----- 3. for whoever wants to know more, or choose ----- */
+    function compareCard() {
+      const off = US.ai.projectOffline(), n = numbers(), t = n ? estimateText(n) : null;
+      const pros = (title, good, bad, est) => h('div.und-route', h('div.list-title', title), h('ul', good.map(g => h('li.und-pro', g)), bad.map(b => h('li.und-con', b))), est ? h('div.field-hint', est) : null);
+      return drop('und-compare', 'This computer or the cloud?', [
+        h('div.grid2',
+          pros('On this computer', ['Nothing leaves this computer – right for client work under NDA', 'Free, and works offline', 'Finds shots by what they look or sound like'], ['Needs the models above, downloaded once', 'Uses this computer while it works – big jobs wait for a quiet moment or Overnight prep', 'Plainer descriptions than the cloud’s'], t ? t.local : null),
+          pros('Cloud', ['The fullest descriptions, and the better ear for tone of voice', 'Nothing to download; this computer stays free for editing', 'Quick: minutes for most projects'], ['Stills and sound of your footage leave this computer (to Google; stills only to Anthropic)', 'Costs money beyond Google’s free allowance – and on the free allowance Google may use what’s sent', 'Needs the internet, and your own key'], t ? t.cloud : null)),
+        h('div.field-hint', t ? `For this project: ${t.footage}${n.footage.at ? `, counted ${new Date(n.footage.at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}` : ''}.` : 'Time and cost need this project’s footage counted (a quick look through the project’s bins – nothing is analysed).'),
+        h('div.row', US.ctx.project ? ui.button(counting ? 'Counting…' : t ? 'Count again' : 'Count this project’s footage', { small: true, disabled: counting, onClick: async () => { counting = true; draw(); try { await U().listProject(); } finally { counting = false; draw(); } } }) : null,
+          ui.button('Measure this computer', { small: true, kind: 'ghost', title: 'A few seconds: how fast this computer listens and, when the models are here, looks', onClick: () => US.jobs.run({ title: 'Measuring this computer', tool: 'settings' }, job => U().benchmark(job)).then(draw) })),
+        US.ai.mediaModel().provider !== 'none' && !off ? ui.field('Cloud model', ui.select({ options: [{ value: '', label: 'Automatic – the quick, cheap Gemini (or Claude Haiku without a Gemini key)' }].concat((US.ai.choices() || []).filter(c => c.provider === 'gemini' || c.provider === 'claude').map(c => ({ value: c.provider + ':' + c.model, label: c.label + (c.provider === 'claude' ? ' – stills only' : ' – sees and hears') }))), value: US.settings.get('understand.cloudModel', ''), onChange: x => set('cloudModel', x) })) : null
+      ], 'time, cost and privacy');
+    }
+
+    /** Ask looking at a particular clip to answer a question, and “Describe the footage”: who does it, and may stills leave. */
+    function clipCard() {
+      const F = US.footage; if (!F) return null;
+      const put = (k, x) => { US.settings.set(k, x); draw(); };
+      const proj = US.ctx && US.ctx.project ? US.ctx.project.name : '', L = F.looker(), off = US.ai.projectOffline(), cloud = US.ai.choices().filter(c => c.provider === 'claude' || c.provider === 'gemini');
+      const where = off ? 'local' : US.settings.get('footage.with', '') || (L.where === 'cloud' ? 'cloud' : 'local');
+      return drop('footage', 'Questions about a clip', [
+        h('div.field-hint', 'Ask can look at one clip to answer a question about it (“is the logo in shot?”), and Overnight prep’s “Describe the footage” writes a line or two about each clip. Both look at a few small stills, never video or sound.'),
+        ui.field('Who looks', ui.segmented({ options: [{ value: 'local', label: 'This computer', title: 'Free. Nothing leaves this computer.' }, { value: 'cloud', label: 'Claude or Gemini', title: 'Small stills leave this computer – only for projects you allow it for.' }], value: where, onChange: x => put('footage.with', x) }),
+          off ? `“${proj}” is set to “nothing leaves this computer”, so only a model on this computer can look.` : L.where === 'none' ? L.why : `Now: ${L.label}.${L.where === 'local' ? ' Free, and nothing leaves this computer.' : ''}`),
+        where === 'cloud' && !off && proj ? ui.toggle({ label: `“${proj}”: small stills may be sent to Claude or Gemini`, hint: 'Off until you switch it on, project by project. Ask still asks you before it sends any. Settings › What was sent to AI lists every still that went.', value: US.ai.stillsOn(), onChange: x => { US.ai.setStills(x); draw(); } }) : null,
+        where === 'cloud' && !off && cloud.length ? ui.field('Which one', ui.select({ options: [{ value: '', label: 'The cheapest that does it well (automatic)' }].concat(cloud.map(c => ({ value: c.id, label: c.label }))), value: US.settings.get('footage.model', ''), onChange: x => put('footage.model', x) }),
+          L.where === 'cloud' && L.provider === 'claude' ? `About ${US.ai.fmtUSD(F.costFor(100, 2, L.model))} for 100 clips with ${L.label}.` : L.where === 'cloud' ? 'Within Google’s free allowance for most projects.' : '') : null,
+        ui.field('Stills from a long clip', ui.select({ options: [1, 2, 3, 4].map(n => ({ value: String(n), label: n === 1 ? 'One' : `Up to ${n}` })), value: String(US.settings.get('footage.stills', 4)), onChange: x => put('footage.stills', +x) }))
+      ], L.where === 'none' ? 'needs the models' : where === 'cloud' ? 'Claude or Gemini' : 'on this computer');
     }
 
     // what is on this computer (Ultra Studio's own models, and Ollama's or LM Studio's): asked for when the section is
@@ -135,79 +200,71 @@
     let inv = M() ? M().inventoryFrom({ chosen: M().jobs() }) : { server: { running: false, app: '' }, models: [] }, asked = false;
     async function lookAgain() { try { inv = await M().inventory(); } catch (e) { /* as it was */ } asked = true; draw(); }
 
-    function modelsCard() {
-      const Mo = M(), rt = Mo.runtime, now = Mo.jobs(), P = Mo.pickers(inv, now);
-      const pick = (job, hint) => ui.select({ options: P[job].options, value: P[job].value, onChange: x => { Mo.setJob(job, x); draw(); } });
-      const using = m => [now.text && Mo.sameId(now.text) === Mo.sameId(m.id) && m.from !== 'Ultra Studio' ? 'reading and writing' : '', now.look === m.key || (m.from !== 'Ultra Studio' && /^own:/.test(now.look) && Mo.sameId(now.look.slice(4)) === Mo.sameId(m.id)) ? 'looking' : '', now.listen === m.id && m.from === 'Ultra Studio' ? 'listening' : '', now.decide === m.id && m.from === 'Ultra Studio' ? 'quick checks' : '', now.find === m.id && m.from === 'Ultra Studio' ? 'finding shots' : '', now.speakers === m.id && m.from === 'Ultra Studio' ? 'who is speaking' : ''].filter(Boolean);
-      const can = m => [m.can.text ? 'reads and writes' : '', m.can.look ? 'looks' : m.can.look === null ? 'looks, if it is a vision model' : '', m.can.listen ? 'listens' : '', m.can.decide ? 'quick checks' : '', m.can.find ? 'finds shots' : '', m.can.speakers ? 'tells speakers apart' : ''].filter(Boolean).join(' · ');
-      // every model that is here, once
+    function chooseCard() {
+      const Mo = M(), rt = Mo.runtime, now = Mo.jobs(), P = Mo.pickers(inv, now), S = Mo.theSet();
+      const job = (id, name, hint) => h('div.und-job', h('div.und-job-name', name, h('div.field-hint', hint)), h('div.und-job-pick', { dataset: { job: id } }, ui.select({ options: P[id].options, value: P[id].value, onChange: x => { Mo.setJob(id, x); draw(); } })));
+      const using = m => { const us = m.from === 'Ultra Studio'; return [!us && now.text && Mo.sameId(now.text) === Mo.sameId(m.id) ? 'reading and writing' : '', now.look === m.key || (!us && /^own:/.test(now.look) && Mo.sameId(now.look.slice(4)) === Mo.sameId(m.id)) ? 'looking' : '', us && now.listen === m.id ? 'listening' : '', us && now.decide === m.id ? 'quick checks' : '', us && now.find === m.id ? 'finding shots' : '', us && now.speakers === m.id ? 'who is speaking' : ''].filter(Boolean); };
       const here = inv.models.filter(m => m.here).map(m => {
         const u = using(m), cat = m.from === 'Ultra Studio' ? Mo.get(m.id) : null;
         return h('div.list-row', { dataset: { model: m.key } },
-          h('span.swatch', { style: { background: u.length ? 'var(--ok)' : 'var(--text-3)' }, title: u.length ? 'In use' : 'On this computer, not in use' }),
-          h('div.list-main',
-            h('div.list-title', US.keep(m.name), ui.pill('from ' + m.from, m.from === 'Ultra Studio' ? 'var(--accent)' : 'var(--text-2)'), u.length ? ui.pill('in use for ' + u.join(' and '), 'var(--ok)') : null),
-            h('div.list-sub', `Can do: ${can(m)}${m.size ? ' · ' + m.size : ''}${cat ? ` · needs ${cat.memory}` : ''}${m.tag && m.tag !== m.name ? ` · ${m.tag}` : ''}`),
-            m.can.look === false && m.can.text ? h('div.list-sub', 'A text-only model: it can’t look at pictures.') : null,
-            cat && cat.retired ? h('div.list-sub', `Still works, but there are better ones now${Mo.get(cat.retired.use) && !Mo.installed(cat.retired.use) ? `: ${Mo.get(cat.retired.use).name}, below` : ''}.`) : null),
+          h('div.list-main', h('div.list-title', US.keep(m.name), cat ? null : ui.pill('from ' + m.from, 'var(--text-2)'), u.length ? ui.pill('used for ' + u.join(' and '), 'var(--ok)') : ui.pill('not used', 'var(--text-3)')),
+            h('div.list-sub', [m.size, cat ? `needs ${cat.memory} of memory` : '', cat ? cat.licence : '', !cat && m.can.look === false ? 'text only' : ''].filter(Boolean).join(' · ')),
+            cat && cat.retired ? h('div.list-sub', 'Still works, but the recommended models are better.') : null),
           h('div.sel-right',
-            m.removable === 'us' ? ui.button('Delete', { small: true, kind: 'ghost', title: `Frees ${m.size} on this computer`, onClick: async () => { if (await ui.confirm({ title: `Delete ${m.name} from this computer?`, text: `It frees ${m.size}. You can download it again later.`, ok: 'Delete', danger: true })) { Mo.remove(m.id); lookAgain(); } } })
+            m.removable === 'us' ? ui.button('Delete', { small: true, kind: 'ghost', title: `Frees ${m.size} on this computer`, onClick: () => deleteModel(cat) })
               : m.removable === 'ollama' ? ui.button('Remove', { small: true, kind: 'ghost', title: 'Removes it from Ollama on this computer', onClick: async () => { if (!(await ui.confirm({ title: `Remove ${m.name} from Ollama?`, text: `${m.size ? 'It frees ' + m.size + '. ' : ''}It goes from Ollama itself, for every app that uses it. You can get it again in Ollama.`, ok: 'Remove', danger: true }))) return; try { await US.ai.removeLocal(m.tag); if (Mo.sameId(now.text) === Mo.sameId(m.tag)) Mo.setJob('text', ''); if (Mo.sameId(now.lookOwn) === Mo.sameId(m.tag)) US.settings.set('footage.localModel', ''); } catch (e) { ui.showError(e); } lookAgain(); } })
                 : null));
       });
-      // Ultra Studio's own, not downloaded yet
-      const best = m => (m.best === true ? 'recommended' : Array.isArray(m.best) && m.best.length ? `recommended for ${m.best.map(b => ({ listening: 'listening', decide: 'quick checks', find: 'finding shots', speakers: 'who is speaking' }[b] || 'looking')).join(' and ')}` : '');
       const get = async m => {
-        if (m.licenceNote && !(await ui.confirm({ title: `Download ${m.name}?`, text: `${m.licenceNote} (${m.licence})`, ok: 'That’s fine – download' }))) return;
+        if (m.licenceNote && !(await ui.confirm({ title: `Download ${m.name}?`, text: `${m.licenceNote} (${m.licence})`, ok: 'I agree – download' }))) return;
         await US.jobs.run({ title: `Downloading ${m.name}`, tool: 'settings' }, job => Mo.download(m.id, job)); lookAgain();
       };
+      const rec = m => S.items.find(x => x.model.id === m.id);
       const more = Mo.list().filter(m => !Mo.installed(m.id) && !m.retired).map(m => {
         const rt = Mo.runtimeOf(m.runtime), size = Mo.fmtSize(Mo.totalBytes(m)), extra = (!rt.installed() || Mo.tooOld(m)) && rt.supported() ? ` + ${Mo.fmtSize(rt.bytes())} helper, once` : '';
-        return h('div.list-row',
-          h('span.swatch', { style: { background: 'var(--surface-3)' }, title: 'Not downloaded' }),
-          h('div.list-main',
-            h('div.list-title', m.name, best(m) ? ui.pill(best(m)) : null),
-            h('div.list-sub', `${[m.use.includes('vision') ? (m.use.includes('listening') ? 'Looks and listens' : 'Looks') : '', m.use.includes('decide') ? 'Quick checks' : '', m.use.includes('find') ? 'Finds shots' : '', m.use.includes('speakers') ? 'Tells speakers apart' : ''].filter(Boolean).join(' · ')} · ${size} · needs ${m.memory} · ${m.licence}`),
+        return h('div.list-row', { dataset: { more: m.id } },
+          h('div.list-main', h('div.list-title', m.name, ui.pill(rec(m) ? 'recommended' : 'optional extra', rec(m) ? 'var(--ok)' : 'var(--text-2)')),
             h('div.list-sub', m.what),
-            m.licenceNote ? h('div.list-sub', m.licenceNote) : null,
-            h('div.list-sub', h('a', { href: '#', onclick: e => { e.preventDefault(); US.app.openUrl ? US.app.openUrl(m.source) : US.host.openUrl(m.source); } }, 'Where it comes from'))),
-          h('div.sel-right', ui.button(`Download (${size}${extra})`, { small: true, kind: 'primary', disabled: !rt.supported(), title: rt.supported() ? `From ${new URL(m.files[0].url).hostname}, checked before it’s used` : 'The helper that runs models isn’t available for this kind of computer', onClick: () => get(m) })));
+            h('div.list-sub', `Needs ${m.memory} of memory · ${m.licence} · `, h('a', { href: '#', onclick: e => { e.preventDefault(); US.app.openUrl ? US.app.openUrl(m.source) : US.host.openUrl(m.source); } }, 'where it comes from'))),
+          h('div.sel-right', ui.button(`Download (${size}${extra})`, { small: true, disabled: !rt.supported(), title: rt.supported() ? `From ${new URL(m.files[0].url).hostname}, checked before it’s used` : 'The program that runs it isn’t available for this kind of computer', onClick: () => get(m) })));
       });
-      const appLine = inv.server.running ? `${inv.server.app} is running on this computer – its models are listed here too.` : asked ? 'Ollama or LM Studio isn’t running, so only Ultra Studio’s own models are listed. Start it and press Look again to see yours.' : 'Looking for Ollama or LM Studio…';
       const p = Mo.pendingUpdates(), chk = US.settings.get('understand.updateCheck', null);
-      return h('div.und-block', h('div.und-head', 'Models on this computer'),
-        h('div.und-explain',
-          h('p', h('b', 'What this is. '), 'A model on this computer is an AI that runs here, so nothing it reads, sees or hears leaves. Ultra Studio has six jobs for one, and each job has its own picker below – that is why you may have more than one model: a model that is good at story work can’t necessarily look at pictures, and listening is different again. Small ones are quick and plain; larger ones are better and slower.'),
-          h('p', h('b', 'Two ways to get one. '), h('i', 'Downloaded by Ultra Studio'), ' – press Download below and that’s all; there is nothing else to install (they run in a small helper Ultra Studio starts hidden and stops when idle). ', h('i', 'Your own, from Ollama or LM Studio'), ' – free apps that run models; anything you have in them is listed here as well. Story work (reading and writing) needs one of those, because Ultra Studio’s own models are for looking and listening.'),
-          h('p', h('b', 'If two could do the same job. '), 'Only the one chosen in that job’s picker is used. Nothing runs twice, and a model that isn’t chosen for anything just sits on the disk until you delete it. Each model is listed once, with where it came from.')),
+      return drop('und-choose', 'Choose the models yourself', [
+        h('div.field-hint', 'You don’t need anything here: the recommended models are chosen for you. Change one if you’d like to try another, or use a model you already have in Ollama or LM Studio.'),
+        S.here && !S.used ? h('div.row', h('span.field-hint.grow', 'You’ve changed what was recommended.'), ui.button('Back to the recommended models', { small: true, onClick: () => { Mo.useSet(); lookAgain(); } })) : null,
         h('div.und-jobs',
-          h('div.und-job', h('div.und-job-name', 'Reading and writing', h('div.field-hint', 'Story’s themes and narratives, Ask, Producer – when you choose “On this computer” in AI (optional), or for a project set to “nothing leaves this computer”.')), h('div.und-job-pick', { dataset: { job: 'text' } }, pick('text'))),
-          h('div.und-job', h('div.und-job-name', 'Looking at footage', h('div.field-hint', 'What’s in each shot, for Selects, Ask and Story – and the older “Describe the footage”.')), h('div.und-job-pick', { dataset: { job: 'look' } }, pick('look'))),
-          h('div.und-job', h('div.und-job-name', 'Listening', h('div.field-hint', 'Built in: music, applause, silence, wind, noise, a raised voice. A listening model adds laughter and tone of voice, and dictation in Ask.')), h('div.und-job-pick', { dataset: { job: 'listen' } }, pick('listen'))),
-          h('div.und-job', h('div.und-job-name', 'Quick checks', h('div.field-hint', 'Answers yes-or-no questions about your footage: whether each select is usable, and where people laugh, clap or cry.')), h('div.und-job-pick', { dataset: { job: 'decide' } }, pick('decide'))),
-          h('div.und-job', h('div.und-job-name', 'Finding shots', h('div.field-hint', 'Lets Ask and Selects find a shot by what it looks or sounds like – “a red bus” – even when nobody has described it.')), h('div.und-job-pick', { dataset: { job: 'find' } }, pick('find'))),
-          h('div.und-job', h('div.und-job-name', 'Who is speaking', h('div.field-hint', 'Tells the voices in an interview apart, for Story’s “Tell the voices apart”.')), h('div.und-job-pick', { dataset: { job: 'speakers' } }, pick('speakers')))),
-        h('div.row', h('span.field-hint.grow', appLine), ui.button('Look again', { small: true, kind: 'ghost', onClick: lookAgain })),
+          job('look', 'Seeing', 'What’s in each shot.'),
+          job('decide', 'Quick checks', 'Usable or not; laughing, clapping, crying.'),
+          job('find', 'Finding shots', 'Matching what you type to pictures and sound.'),
+          job('speakers', 'Who is speaking', 'Telling voices apart in an interview.'),
+          job('listen', 'Listening', 'Music, silence, wind and noise are built in. Another model only adds a plainer, slower opinion.')),
+        h('div.field-hint', 'The model that writes (Story, Ask, Producer) is a different choice: ', h('a', { href: '#', onclick: e => { e.preventDefault(); openAI(); } }, 'AI (optional)'), '.'),
         h('div.field-label', 'On this computer now'),
-        here.length ? h('div.list.und-here', here) : h('div.field-hint', 'No models yet. Listening works without one; download one below to look at footage.'),
-        more.length ? h('div.field-label', 'More from Ultra Studio – downloaded only when you press Download') : null,
-        more.length ? h('div.field-hint', 'The size is on the button. Each comes straight from its makers’ page over HTTPS and is only used once its checksum matches.') : null,
+        here.length ? h('div.list.und-here', here) : h('div.field-hint', 'No models yet.'),
+        h('div.row', h('span.field-hint.grow', inv.server.running ? `${inv.server.app} is running, so its models are listed too.` : asked ? 'Ollama or LM Studio isn’t running. Start it and press Look again to list its models.' : 'Looking for Ollama or LM Studio…'), ui.button('Look again', { small: true, kind: 'ghost', onClick: lookAgain })),
+        more.length ? h('div.field-label', 'Download one at a time') : null,
         more.length ? h('div.list.und-more', more) : null,
-        rt.supported() ? null : ui.note('The helper isn’t published for this kind of computer, so models can’t be run by Ultra Studio here. A vision model you have in Ollama or LM Studio still works (it is listed above when the app is running), and so does the cloud.', 'warn'),
-        h('div.row', h('span.field-hint.grow', `Kept in: ${US.fsx.pretty(Mo.dir())}${rt.installed() ? ` · helper ${rt.info().version}` : ''}`),
-          ui.button(US.fsx.isWin ? 'Open folder' : 'Show in Finder', { small: true, kind: 'ghost', onClick: () => (US.app.reveal ? US.app.reveal(Mo.dir()) : require('child_process').exec((US.fsx.isWin ? 'explorer "' : 'open "') + Mo.dir() + '"')) }),
-          ui.button('Move…', { small: true, kind: 'ghost', title: 'Keep the models on another disk', onClick: async () => { const d = await ui.promptText({ title: 'Folder for the models', label: 'A folder on a disk with room (models already downloaded stay where they are – move them by hand or download again)', value: Mo.dir() }); if (d && require('fs').existsSync(d)) set('modelsDir', d); else if (d) ui.toast({ type: 'warn', title: 'That folder doesn’t exist', text: d }); } })),
-        ui.toggle({ label: 'Update models automatically', hint: 'Off (as it comes): a newer model is a big download, and nothing big downloads unasked – you’re told here when one is available. On: new versions of the models you have are downloaded by themselves, only when the computer is quiet and plugged in, and the old ones are removed.', value: Mo.autoUpdate(), onChange: x => set('autoUpdate', x) }),
+        h('div.field-label', 'Housekeeping'),
+        ui.toggle({ label: 'Let big jobs run in the background too', hint: 'Off: more than about 20 minutes’ worth of looking waits for Overnight prep, or for you to press Run now. On: it works through it in quiet moments.', value: US.settings.get('understand.heavyInBackground', false) === true, onChange: x => set('heavyInBackground', x) }),
+        US.macSenses && US.macSenses.supported() ? ui.toggle({ label: 'Use this Mac’s own hearing and face finding', hint: 'macOS can already tell laughter, clapping, crying, music and singing, and see faces. Nothing to download; nothing leaves this computer.', value: US.macSenses.on(), onChange: x => { set('macSenses', x); if (!x) US.macSenses.stop(); } }) : null,
+        ui.toggle({ label: 'Update models automatically', hint: 'Off: you’re told here when a newer one is available. On: new versions of the models you have are downloaded when the computer is quiet and plugged in.', value: Mo.autoUpdate(), onChange: x => set('autoUpdate', x) }),
         p.length ? ui.note(`Updates available: ${p.map(u => `${u.name} (${Mo.fmtSize(u.bytes)})`).join(', ')}.`, 'info') : null,
-        h('div.row', h('span.field-hint.grow', chk ? `Last checked ${new Date(chk.at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}${chk.ok ? (p.length ? '' : ' – up to date') : ' – couldn’t be reached'}.` : 'Not checked yet. Checking reads a short list from Ultra Studio’s page on GitHub; nothing about you is sent.'),
-          p.length ? ui.button(`Download ${US.plural(p.length, 'update')}`, { small: true, kind: 'primary', onClick: () => US.jobs.run({ title: 'Updating the models', tool: 'settings' }, job => Mo.applyUpdates(job)).then(draw) }) : null,
-          ui.button('Check for updates', { small: true, onClick: async () => { const r = await Mo.checkUpdates(); if (!r.checked) ui.toast({ type: 'warn', title: 'Couldn’t check for model updates', text: 'Check the internet connection and try again.', detail: r.why }); draw(); } })));
+        h('div.field-hint', chk ? `Last checked ${new Date(chk.at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}${chk.ok ? (p.length ? '' : ' – up to date') : ' – couldn’t be reached'}.` : 'Not checked yet. Checking reads a short list from Ultra Studio’s page on GitHub; nothing about you is sent.'),
+        h('div.row', p.length ? ui.button(`Download ${US.plural(p.length, 'update')}`, { small: true, kind: 'primary', onClick: () => US.jobs.run({ title: 'Updating the models', tool: 'settings' }, job => Mo.applyUpdates(job)).then(draw) }) : null,
+          ui.button('Check for updates', { small: true, onClick: async () => { const r = await Mo.checkUpdates(); if (!r.checked) ui.toast({ type: 'warn', title: 'Couldn’t check for model updates', text: 'Check the internet connection and try again.', detail: r.why }); draw(); } })),
+        h('div.field-hint', `Kept in: ${US.fsx.pretty(Mo.dir())}${rt.installed() ? ` · helper ${rt.info().version}` : ''}`),
+        h('div.row', ui.button(US.fsx.isWin ? 'Open folder' : 'Show in Finder', { small: true, kind: 'ghost', onClick: () => (US.app.reveal ? US.app.reveal(Mo.dir()) : require('child_process').exec((US.fsx.isWin ? 'explorer "' : 'open "') + Mo.dir() + '"')) }),
+          ui.button('Move…', { small: true, kind: 'ghost', title: 'Keep the models on another disk', onClick: async () => { const d = await ui.promptText({ title: 'Folder for the models', label: 'A folder on a disk with room (models already downloaded stay where they are – move them by hand or download again)', value: Mo.dir() }); if (d && require('fs').existsSync(d)) set('modelsDir', d); else if (d) ui.toast({ type: 'warn', title: 'That folder doesn’t exist', text: d }); } }))
+      ], 'optional');
     }
 
     function draw() {
+      box.querySelectorAll('.und-drops > [data-section]').forEach(d => { open[d.dataset.section] = !d.firstElementChild.classList.contains('closed'); });
       US.clear(box);
       if (!U() || !M()) { box.append(ui.note('Seeing and hearing isn’t available in this copy.', 'warn')); return; }
-      box.append(routeCard(), statusCard(), modelsCard());
+      US.append(box, [
+        h('div.field-hint', 'Ultra Studio can look at your footage and listen to it, so you can search it in plain words, sort good shots from bad, and find where people laugh or clap. It happens on this computer with small free AI models. It’s separate from “AI (optional)” above, which does the writing and thinking.'),
+        setCard(), projectCard(), h('div.und-block.und-drops', compareCard(), clipCard(), chooseCard())]);
     }
     draw();
     if (M()) lookAgain();

@@ -71,7 +71,7 @@ try {
       US.tools.open('selects');
       await T.sleep(400);
       const card = document.querySelector('.sel-look');
-      T.assert(card && /Check usability with a vision model/.test(card.textContent) && /on this computer/.test(card.textContent) && card.textContent.includes(P.label), 'the card shows, with the model: ' + (card && card.textContent.slice(0, 200)));
+      T.assert(card && /Check usability with (a vision model|quick checks)/.test(card.textContent) && /on this computer/.test(card.textContent) && card.textContent.includes(P.label), 'the card shows, with the model: ' + (card && card.textContent.slice(0, 200)));
       info.B = { model: P.label, looked: res.looked, seconds: +lsecs.toFixed(1), perSelect: +(lsecs / Math.max(1, res.looked)).toFixed(1), counts: res.counts,
         verdicts: looked.map(s => `${s.clipName.replace('.mp4', '')} ${US.fmtDur(s.start, true)}: ${s.look.usable} ${s.look.score}/5 ${s.look.problems.join('/')}`),
         probe: probe.map((p, i) => `${p.clipName.replace('.mp4', '')}: ${op[i].usable} ${op[i].score}/5 ${op[i].problems.join('/')} – ${op[i].note}`),

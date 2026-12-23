@@ -89,7 +89,7 @@ test('Settings: Updates first; the long parts are closed dropdowns; nothing remo
   // Quick start sits just under Updates (note 57, js/tools/03-quickstart.js)
   assert.deepStrictEqual(s.cardOrder.slice(0, 4), ['Updates', 'Quick start', 'AI (optional)', 'What was sent to AI']);
   assert.deepStrictEqual(s.text, [], 'missing from Settings: ' + s.text.join(', '));
-  for (const t of ['API keys', 'Models', 'Cost', 'Footage – what the AI may see', 'Without AI – what still works', 'Show the requests', 'Keeping and previewing']) assert.ok(s.sections.includes(t), 'no dropdown “' + t + '”');
+  for (const t of ['API keys', 'Models', 'Cost', 'Questions about a clip', 'This computer or the cloud?', 'Choose the models yourself', 'Listening models for Story', 'Without AI – what still works', 'Show the requests', 'Keeping and previewing']) assert.ok(s.sections.includes(t), 'no dropdown “' + t + '”');
   assert.deepStrictEqual(s.openSections, ['API keys'], 'only API keys is open (there is no key yet) – open: ' + s.openSections.join(', '));
   assert.ok(s.sentClosed && s.sentRows > 0);
   assert.ok(s.sentOpensWhenAsked, 'Search › What was sent to AI opens the dropdown');
@@ -106,9 +106,9 @@ test('Settings › What was sent to AI: no “null” above Refresh (Element.app
 test('US.settingsSections.register: another file’s section shows in Settings as a closed dropdown, in order', () => {
   const s = shell().settings;
   // the panel's own sections are there too (Vision & listening models, order 35): every one in order, the test ones where they belong
-  assert.deepStrictEqual(s.extra, ['test-early', 'test-late', 'understand', 'delivery', 'mcp', 'test-broken']);
+  assert.deepStrictEqual(s.extra, ['test-early', 'test-late', 'understand', 'mcp', 'test-broken']);
   assert.ok(s.extraClosed && s.extraBody);
-  assert.deepStrictEqual(s.extraAfter, ['test-early', 'test-late', 'test-live', 'understand', 'delivery', 'mcp', 'test-broken'], 'one registered while Settings is open shows too');
+  assert.deepStrictEqual(s.extraAfter, ['test-early', 'test-late', 'test-live', 'understand', 'mcp', 'test-broken'], 'one registered while Settings is open shows too');
   assert.ok(s.sections.includes('Added by another file') && s.sections.includes('Broken one'), 'a section that fails to draw doesn’t take Settings down');
 });
 

@@ -34,12 +34,13 @@
        stillsPerAsk  stills in one request (LFM3-VL: one – with several it is no quicker and its wording gets poor, 22 Dec 2026)
        framesPerCheck  frames of a select it judges at once, when that isn't the same
        langs      the speech it understands; none = its makers don't say
+       best       what it is the recommended model for: those models together are the set one button downloads (theSet)
        licenceNote  who may use it, when that isn't everyone: shown on its row and asked before Download
        extraFiles come with the model but it works without them (a speed-up)
        retired    { since, use }: no longer offered; one that is here keeps working and says what is better now
      known: names and sizes of models the editor may have in Ollama – labels, and what is offered there. */
   const BUILTIN = {
-    version: 2, date: '2026-12-22',
+    version: 3, date: '2026-12-23',
     // the helper: one archive per kind of computer; `exe` is where the program is inside it
     runtime: {
       id: 'llama-server', name: 'The helper that runs models (llama.cpp)', version: 'b12359', licence: 'MIT', source: 'https://github.com/ggml-org/llama.cpp',
@@ -81,14 +82,14 @@
           { role: 'model', name: 'SmolVLM2-2.2B-Instruct-Q4_K_M.gguf', url: HF('ggml-org/SmolVLM2-2.2B-Instruct-GGUF', 'SmolVLM2-2.2B-Instruct-Q4_K_M.gguf'), bytes: 1112602656, sha256: '0cf76814555b8665149075b74ab6b5c1d428ea1d3d01c1918c12012e8d7c9f58' },
           { role: 'mmproj', name: 'mmproj-SmolVLM2-2.2B-Instruct-Q8_0.gguf', url: HF('ggml-org/SmolVLM2-2.2B-Instruct-GGUF', 'mmproj-SmolVLM2-2.2B-Instruct-Q8_0.gguf'), bytes: 592523200, sha256: 'ae07ea1facd07dd3230c4483b63e8cda96c6944ad2481f33d531f79e892dd024' }
         ] },
-      { id: 'gemma-4-e2b', name: 'Gemma 4 E2B', oneLine: true, use: ['vision', 'listening'], version: '1', licence: 'Apache-2.0', source: 'https://huggingface.co/ggml-org/gemma-4-E2B-it-GGUF', memory: 'about 4.5 GB', stillsPerAsk: 4, chunkSec: 30, assume: [3, 15], best: ['listening'],
-        what: 'The recommended one: sees shots well (reads writing in the picture too) and can also listen, 30 seconds at a time. Listening with it is experimental – Google describes it for speech; how well it names laughter, applause or music is not proven.',
+      { id: 'gemma-4-e2b', name: 'Gemma 4 E2B', oneLine: true, use: ['vision', 'listening'], version: '1', licence: 'Apache-2.0', source: 'https://huggingface.co/ggml-org/gemma-4-E2B-it-GGUF', memory: 'about 4.5 GB', stillsPerAsk: 4, chunkSec: 30, assume: [3, 15],
+        what: 'An optional extra for spoken words: dictation in Ask, and putting right words an interview’s transcript got wrong. Weaker than the recommended models at looking, and at telling sounds apart.',
         files: [
           { role: 'model', name: 'gemma-4-E2B-it-Q4_0.gguf', url: HF('ggml-org/gemma-4-E2B-it-GGUF', 'gemma-4-E2B-it-Q4_0.gguf'), bytes: 2841481184, sha256: '8e30dff3ac4c8434c49a7036fa15564bdbb6044e42bf04550bf1a096ad7e6a52' },
           { role: 'mmproj', name: 'mmproj-gemma-4-E2B-it-Q8_0.gguf', url: HF('ggml-org/gemma-4-E2B-it-GGUF', 'mmproj-gemma-4-E2B-it-Q8_0.gguf'), bytes: 557368096, sha256: '042cc2561806cd3b5cb5efb25cab76911e3100c43cc09d854904f921924b1429' }
         ] },
-      { id: 'gemma-4-e4b', name: 'Gemma 4 E4B', oneLine: true, use: ['vision', 'listening'], version: '1', licence: 'Apache-2.0', source: 'https://huggingface.co/ggml-org/gemma-4-E4B-it-GGUF', memory: 'about 6.5 GB (a computer with 16 GB or more)', stillsPerAsk: 4, chunkSec: 30, assume: [5, 25],
-        what: 'The strongest here: more careful descriptions, slower. Listening is experimental, as with E2B.',
+      { id: 'gemma-4-e4b', name: 'Gemma 4 E4B', oneLine: true, use: ['vision', 'listening'], version: '1', licence: 'Apache-2.0', source: 'https://huggingface.co/ggml-org/gemma-4-E4B-it-GGUF', memory: 'about 6.5 GB (a computer with 16 GB or more)', stillsPerAsk: 4, chunkSec: 30, retired: { since: '2026-12', use: 'lfm3-vl-2b' }, assume: [5, 25],
+        what: 'Large and slow. Looks, and listens to speech.',
         files: [
           { role: 'model', name: 'gemma-4-E4B-it-Q4_0.gguf', url: HF('ggml-org/gemma-4-E4B-it-GGUF', 'gemma-4-E4B-it-Q4_0.gguf'), bytes: 4590807392, sha256: 'a555b900214b477d8880e7832e0b8925e139b0159640036b09fe472b6f2097f2' },
           { role: 'mmproj', name: 'mmproj-gemma-4-E4B-it-Q8_0.gguf', url: HF('ggml-org/gemma-4-E4B-it-GGUF', 'mmproj-gemma-4-E4B-it-Q8_0.gguf'), bytes: 559874848, sha256: '9257f21a0f5358204b4a612cff83fad2e56412f4f607f0049331ce60c0cf9d34' }
@@ -555,7 +556,7 @@
     if (job && job.check) job.check();
     const m = get(id);
     if (!m || !installed(m)) throw new US.UserError('AI_FAILED', { title: 'That model isn’t on this computer.', action: 'Settings › Vision & listening models: press Download.' });
-    if (!runtime.installed()) throw new US.UserError('AI_FAILED', { title: 'The helper that runs models isn’t on this computer.', action: 'Settings › Vision & listening models: press Download next to the model – the helper comes with it.' });
+    if (!runtime.installed()) throw new US.UserError('AI_FAILED', { title: 'The helper that runs models isn’t on this computer.', action: 'Settings › Vision & listening models: press Download – the helper comes with it.' });
     if (tooOld(m)) throw new US.UserError('AI_FAILED', { title: `${m.name} needs a newer helper than the one here.`, action: 'Settings › Vision & listening models: press Download next to “Updates available”.', detail: `helper ${helperHere().version}, needs b${m.needs}` });
     if (helper.proc && helper.model === id && helper.url) { if (hold) helper.holds.add(hold); touch(); return helper.url; }
     await untilFree(job, id);
@@ -769,23 +770,82 @@
    * can't do the job is greyed with the reason. -> {text|look|listen|decide|find|speakers: {value, options: [{value, label, disabled}]}}
    */
   function pickers(inv, now = jobs()) {
-    const label = m => `${m.name} – from ${m.from}${m.here ? '' : ' (not found just now)'}`;
+    const top = new Set(list().filter(m => !m.retired && m.best).map(m => m.id));
+    const label = m => `${m.name}${m.from === 'Ultra Studio' ? (top.has(m.id) ? ' (recommended)' : '') : ` – from ${m.from}`}${m.here ? '' : ' (not found just now)'}`;
     const us = inv.models.filter(m => m.from === 'Ultra Studio'), own = inv.models.filter(m => m.from !== 'Ultra Studio');
     const text = [{ value: '', label: own.length ? 'None chosen' : 'None – this job needs a model from Ollama or LM Studio' }]
       .concat(own.map(m => ({ value: m.tag, label: label(m) })))
       .concat(us.map(m => ({ value: m.key, label: `${m.name} – from Ultra Studio (${m.can.look || m.can.listen ? 'looks and listens' : m.can.find ? 'finds shots' : m.can.speakers ? 'tells speakers apart' : 'quick checks'} only)`, disabled: true })));
-    const look = [{ value: '', label: inv.models.some(m => m.can.look !== false) ? 'None chosen' : 'None yet – download one below' }]
+    const look = [{ value: '', label: 'Off' }]
       .concat(us.filter(m => m.can.look).map(m => ({ value: m.key, label: label(m) })))
       .concat(own.map(m => (m.can.look === false ? { value: m.key, label: `${m.name} – from ${m.from} (text only – can’t look)`, disabled: true } : { value: m.key, label: label(m) + (m.can.look === null ? ' – must be a model that takes pictures' : '') })));
-    const listen = [{ value: 'builtin', label: 'Built-in listening – part of Ultra Studio, no model' }]
-      .concat(us.filter(m => m.can.listen).map(m => ({ value: m.id, label: `Built-in + ${m.name} – from Ultra Studio (experimental)` })));
-    const decide = [{ value: '', label: us.some(m => m.can.decide) ? 'Off' : 'Off – download a model for it below' }].concat(us.filter(m => m.can.decide).map(m => ({ value: m.id, label: label(m) })));
-    const find = [{ value: '', label: 'Words only – no model' }].concat(us.filter(m => m.can.find).map(m => ({ value: m.id, label: `Words, then ${m.name} – from Ultra Studio` })));
-    const speakers = [{ value: '', label: 'Built-in – no model' }].concat(us.filter(m => m.can.speakers).map(m => ({ value: m.id, label: label(m) })));
+    const listen = [{ value: 'builtin', label: 'Built-in listening (recommended)' }]
+      .concat(us.filter(m => m.can.listen).map(m => ({ value: m.id, label: `Built-in, then ${m.name} (slow, experimental)` })));
+    const decide = [{ value: '', label: 'Off' }].concat(us.filter(m => m.can.decide).map(m => ({ value: m.id, label: label(m) })));
+    const find = [{ value: '', label: 'Off – search by words only' }].concat(us.filter(m => m.can.find).map(m => ({ value: m.id, label: label(m) })));
+    const speakers = [{ value: '', label: 'Built-in way, no model' }].concat(us.filter(m => m.can.speakers).map(m => ({ value: m.id, label: label(m) })));
     // what is chosen now, as the list spells it (the setting may say “Qwen3.5:4b” where Ollama says “qwen3.5:4b”)
     const pickOf = (opts, v, d) => { const o = v ? opts.find(o => !o.disabled && sameId(o.value) === sameId(v)) : null; return o ? o.value : d; };
     return { text: { value: pickOf(text, now.text, ''), options: text }, look: { value: pickOf(look, now.look, ''), options: look }, listen: { value: pickOf(listen, now.listen, 'builtin'), options: listen }, decide: { value: pickOf(decide, now.decide, ''), options: decide }, find: { value: pickOf(find, now.find, ''), options: find }, speakers: { value: pickOf(speakers, now.speakers, ''), options: speakers } };
   }
 
-  US.models = { sameId, inventory, inventoryFrom, jobs, setJob, pickers, BUILTIN, MANIFEST_URL, manifest, validManifest, list, get, totalBytes, fmtSize, dir, modelDir, fileOf, installed, remove, oldVersions, fetchFile, sha256File, download, runtime, runtimeOf, track, recommended, known, tooOld, startArgs, start, use, ask, decide, decider, stop, helper, touch, watch, checkUpdates, pendingUpdates, applyUpdates, updatesIn, autoUpdate, platformKey };
+  /* ---------- the recommended set: one model a job, one button ----------
+     Nobody should have to know one model from another, so the catalogue's `best` picks for them. The pickers stay for
+     whoever wants something else. Listening needs no model of its own: it is built in, and the quick-checks model tells
+     laughter, clapping and crying (22 Dec 2026: 92% of everyday sounds right, Gemma 4 E2B 13%). */
+  const SET = [['vision', 'look'], ['decide', 'decide'], ['find', 'find'], ['speakers', 'speakers']];
+  const missingBytes = m => m.files.concat(m.extraFiles || []).reduce((n, f) => n + (US.fsx.size(path.join(modelDir(m), f.name)) === f.bytes ? 0 : f.bytes), 0);
+  /**
+   * The recommended models for this kind of computer, and how things stand.
+   * -> {items: [{job, model, here, used, other (the key or id of another model chosen for that job, '' = none)}], bytes: still to download, programs included, total: what they take, here: all of them, used: all of them, off: none is here and nothing else is chosen}
+   */
+  function theSet() {
+    const now = jobs(), items = [], programs = new Set();
+    for (const [use, job] of SET) {
+      const m = list().find(x => !x.retired && bestFor(x, use) && x.use.includes(use)), rt = m && runtimeOf(m.runtime);
+      if (!m || !rt.supported()) continue;
+      const ready = rt.installed() && !tooOld(m), here = installed(m) && ready, val = String(now[job] || '').replace(/^us:/, '');
+      if (!ready) programs.add(m.runtime || '');
+      items.push({ job, model: m, here, used: here && val === m.id, other: val && val !== m.id ? now[job] : '' });
+    }
+    return { items, bytes: items.reduce((n, x) => n + missingBytes(x.model), 0) + [...programs].reduce((n, rt) => n + runtimeOf(rt).bytes(), 0), total: items.reduce((n, x) => n + totalBytes(x.model), 0),
+      here: items.length > 0 && items.every(x => x.here), used: items.length > 0 && items.every(x => x.used) };
+  }
+  /** Use the recommended model for a job – and what goes with it, so nothing else needs setting. */
+  function useBest(x) {
+    if (x.job === 'look') US.settings.set('footage.with', '');   // Ask's questions about a clip follow: this computer when it can look
+    if (x.job === 'decide') setJob('listen', 'builtin');         // it tells sounds apart better than a listening model, and far quicker
+    setJob(x.job, (x.job === 'look' ? 'us:' : '') + x.model.id);
+  }
+  /** Use the whole set, as far as it is here. */
+  function useSet() { const S = theSet(); S.items.filter(x => x.here).forEach(useBest); return S; }
+  /** A job whose bar is the stretch a–b of another's, so a download with its own steps can be one of several. */
+  function partOf(job, a, b, say) {
+    let r = [0, 1]; const o = {};
+    for (const k of ['set', 'busy', 'check', 'log']) o[k] = (...x) => { if (job[k]) job[k](...x); return o; };
+    o.range = (x, y) => { r = [x, y]; return o; };
+    o.progress = (f, msg) => { job.progress(a + (r[0] + f * (r[1] - r[0])) * (b - a), msg ? say + msg : undefined); return o; };
+    Object.defineProperty(o, 'cancelled', { get: () => job.cancelled });
+    return o;
+  }
+  /**
+   * Download what is missing of the recommended set and use it. Each model is in use as soon as it is here, so one that
+   * was stopped half-way keeps what it had and carries on next time. A program that won't run on this computer costs
+   * only its own model.
+   */
+  async function downloadSet(job, opts = {}) {
+    const S = theSet(), todo = S.items.filter(x => !x.here), left = [];
+    if (freeSpace(dir()) < S.bytes * 1.05) throw new US.UserError('AI_FAILED', { title: 'There isn’t room for the models on this disk.', action: `They need ${fmtSize(S.bytes)}. Free some space, or move the models folder: Settings › Vision & listening models › Choose the models yourself.` });
+    let at = 0; const all = todo.reduce((n, x) => n + totalBytes(x.model), 0) || 1;
+    for (let i = 0; i < todo.length; i++) {
+      const x = todo[i], n = totalBytes(x.model); job && job.check && job.check();
+      try { await download(x.model.id, job && partOf(job, at / all, (at + n) / all, `${i + 1} of ${todo.length} · `), opts); useBest(x); }
+      catch (e) { if (!e || !e.wontRun || !x.model.runtime) throw e; left.push(x.model.name); }
+      at += n;
+    }
+    useSet();
+    return { summary: left.length ? `The models are here and in use, except ${left.join(' and ')}, which doesn’t run on this computer` : `${US.plural(S.items.length, 'model')} here and in use`, left };
+  }
+
+  US.models = { theSet, useSet, downloadSet, sameId, inventory, inventoryFrom, jobs, setJob, pickers, BUILTIN, MANIFEST_URL, manifest, validManifest, list, get, totalBytes, fmtSize, dir, modelDir, fileOf, installed, remove, oldVersions, fetchFile, sha256File, download, runtime, runtimeOf, track, recommended, known, tooOld, startArgs, start, use, ask, decide, decider, stop, helper, touch, watch, checkUpdates, pendingUpdates, applyUpdates, updatesIn, autoUpdate, platformKey };
 })();
