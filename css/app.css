@@ -13,6 +13,8 @@
   --accent-hi: #9284ff;
   --accent-ink: #ffffff;
   --accent-soft: rgba(124, 108, 240, 0.16);
+  --logo-before: #6656e6;   /* the logo's two purples, on dark and light alike (assets/logo.svg) */
+  --logo-after: #a89cff;
   --ok: #3ecf8e;
   --warn: #f2b84b;
   --err: #ff6363;
@@ -46,7 +48,10 @@ a { color: var(--accent-hi); }
 #app { display: grid; grid-template-rows: auto auto 1fr; grid-template-columns: minmax(0, 1fr); height: 100%; }
 .header { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-bottom: 1px solid var(--border); background: var(--surface); min-height: 40px; }
 .brand { display: flex; align-items: center; gap: 8px; font-weight: 650; letter-spacing: .2px; white-space: nowrap; }
-.brand-mark { width: 22px; height: 22px; border-radius: 6px; background: linear-gradient(135deg, var(--accent), #c45cff); display: grid; place-items: center; color: #fff; font-size: 11px; font-weight: 800; letter-spacing: -.5px; }
+.brand-mark { width: 22px; height: 22px; flex: none; }
+.logo { display: block; }
+.logo-before { fill: var(--logo-before); }
+.logo-after { fill: var(--logo-after); }
 .brand-name small { color: var(--text-3); font-weight: 500; margin-left: 4px; }
 .ctx { margin-left: auto; flex: 1 1 auto; justify-content: flex-end; display: flex; align-items: center; gap: 6px; min-width: 0; overflow: hidden; color: var(--text-2); font-size: 11.5px; }
 .ctx-chip { display: flex; align-items: center; gap: 5px; padding: 3px 8px; border-radius: 99px; background: var(--surface-2); border: 1px solid var(--border); max-width: 220px; min-width: 0; flex: 0 1 auto; }
@@ -259,7 +264,7 @@ canvas.timeline { display: block; width: 100%; cursor: crosshair; }
 
 /* boot */
 .boot { height: 100%; display: grid; place-items: center; text-align: center; color: var(--text-2); }
-.boot .brand-mark { width: 40px; height: 40px; border-radius: 11px; font-size: 18px; margin: 0 auto 10px; }
+.boot .brand-mark { width: 40px; height: 40px; margin: 0 auto 10px; }
 .spinner { width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--surface-3); border-top-color: var(--accent-hi); animation: spin .8s linear infinite; margin: 10px auto 0; }
 @keyframes spin { to { transform: rotate(360deg); } }
 

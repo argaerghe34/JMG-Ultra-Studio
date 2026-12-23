@@ -299,13 +299,19 @@
   US.understandUI = { jobPicker, chip, confirmCloud, numbers, estimateText, runNow, addToOvernight, create, autoUpdateTick };
   US.settingsSections.register({ id: 'understand', title: 'Vision & listening models', order: 35, create });
 
+  /** The cloud is never used without the estimate and a yes, whoever asks. Nobody there to ask (overnight): it doesn't run. */
+  async function yesToCloud(job) {
+    if (U().route() !== 'cloud') return;
+    if (job && job.alone) throw new US.UserError('BAD_INPUT', { title: 'Sending footage to the cloud needs your yes, so this step didn’t run.', action: 'Choose “Look at and listen to the footage” in Overnight itself: it asks before you leave.' });
+    if (!(await confirmCloud())) throw new US.UserError('CANCELLED');
+  }
   /* Ask, recipes and the offline parser: “look at and listen to my footage” */
   US.actions.register({
-    id: 'understand.run', tool: 'settings', title: 'Look at and listen to the footage', changes: false,
+    id: 'understand.run', tool: 'settings', title: 'Look at and listen to the footage', changes: false, cloudNow: () => U().route() === 'cloud',
     describe: 'Builds the footage understanding for every clip not yet done: what each shot shows over time, reactions and gestures, and what can be heard (music, applause, laughter, wind, a raised voice). On this computer or – only when chosen for this project in Settings › Vision & listening models – in the cloud.',
     examples: ['look at and listen to my footage', 'understand the footage'],
     match: t => (/\b(understand|listen to|watch|look at and listen)\b.*\b(footage|clips|rushes|project)\b/i.test(t) && !/\binterview/i.test(t) ? { _score: 2.4 } : null),
-    run: async (p, job) => { if (U().route() === 'cloud' && !US.ai.mediaOn()) throw new US.UserError('AI_FAILED', { title: 'The cloud isn’t switched on for this project.', action: 'Settings › Vision & listening models.' }); return U().runAll(job, { heavy: true }); }
+    run: async (p, job) => { if (U().route() === 'cloud' && !US.ai.mediaOn()) throw new US.UserError('AI_FAILED', { title: 'The cloud isn’t switched on for this project.', action: 'Settings › Vision & listening models.' }); await yesToCloud(job); return U().runAll(job, { heavy: true }); }
   });
   US.actions.register({
     id: 'understand.search', tool: 'settings', title: 'Find moments by what’s seen or heard', changes: false,

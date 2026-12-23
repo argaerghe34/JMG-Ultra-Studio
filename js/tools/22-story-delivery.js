@@ -257,13 +257,14 @@
 
   /* Ask, recipes and the offline parser: “listen to the delivery of my interviews” */
   US.actions.register({
-    id: 'delivery.run', tool: 'story', title: 'Listen to the delivery of the interviews', changes: false,
+    id: 'delivery.run', tool: 'story', title: 'Listen to the delivery of the interviews', changes: false, cloudNow: () => D().settings().where === 'cloud',
     describe: 'Listens to every interview not yet done and notes, per transcript line, what stands out in how it is said (on this computer: measured against the speaker’s usual, and a small model’s guesses, no score; in the cloud: a score 1–5 and a few words) and the words the transcript got wrong (Hebrew, Yiddish, names, sarcasm). Only when Listen to delivery is switched on for the project (Story › 1 Interviews); on this computer, or in the cloud only when that was chosen for the project.',
     examples: ['listen to the delivery of my interviews', 'judge how the lines are delivered'],
     match: t => (/\b(listen to|judge|score|rate)\b.*\b(delivery|delivered|how .* (said|sound))\b/i.test(t) ? { _score: 2.6 } : null),
     run: async (p, job) => {
       if (!D().settings().on) throw new US.UserError('NOTHING_FOUND', { title: 'Listen to delivery is switched off for this project.', action: 'Switch it on in Story › 1 Interviews.' });
       // the cloud is never used without the estimate and a yes, whoever asks (and US.ai.media checks the project's consent itself)
+      if (D().settings().where === 'cloud' && job && job.alone) throw new US.UserError('BAD_INPUT', { title: 'Sending the interviews’ sound to the cloud needs your yes, so this step didn’t run.', action: 'Choose Listen to delivery in Overnight itself: it asks before you leave.' });
       if (D().settings().where === 'cloud' && !(await confirmCloud())) throw new US.UserError('CANCELLED');
       return D().runAll(job, { heavy: true });
     }

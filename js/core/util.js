@@ -8,8 +8,8 @@
       const fs = require('fs'), path = require('path');
       let p = decodeURIComponent(location.pathname); if (/^\/[A-Za-z]:\//.test(p)) p = p.slice(1);
       const m = /ExtensionBundleVersion="([^"]+)"/.exec(fs.readFileSync(path.join(path.dirname(p), 'CSXS', 'manifest.xml'), 'utf8'));
-      return m ? m[1] : '1.3.54';
-    } catch (e) { return '1.3.54'; }
+      return m ? m[1] : '1.3.55';
+    } catch (e) { return '1.3.55'; }
   })();
   /** An unpublished copy – one copied in to try before a release (dev/try-in-premiere.sh leaves unpublished.json), or
       Premiere using the source folder itself (dev link) – or null for a released install. {from, at, dev} */
@@ -163,6 +163,24 @@
     svg.setAttribute('stroke-linecap', 'round'); svg.setAttribute('stroke-linejoin', 'round'); svg.classList.add('icon');
     const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
     path.setAttribute('d', P[name] || P.info); svg.appendChild(path);
+    return svg;
+  };
+  /* The logo: three tracks and one slice through them, before the cut and after it. The same shapes as assets/logo.svg and
+     logo-small.svg (dev/tests/logo.test.js checks); the small drawing has wider gaps, for 30 px and under. */
+  const LOGO = {
+    small: ['M64 54Q64 32 86 32L328 32L264 160L86 160Q64 160 64 138ZM0 214Q0 192 22 192L248 192L184 320L22 320Q0 320 0 298ZM0 374Q0 352 22 352L168 352L104 480L22 480Q0 480 0 458Z',
+      'M408 32L490 32Q512 32 512 54L512 138Q512 160 490 160L344 160ZM328 192L490 192Q512 192 512 214L512 298Q512 320 490 320L264 320ZM248 352L426 352Q448 352 448 374L448 458Q448 480 426 480L184 480Z'],
+    large: ['M96 52Q96 16 132 16L344 16L270 164L132 164Q96 164 96 128ZM16 218Q16 182 52 182L261 182L187 330L52 330Q16 330 16 294ZM16 384Q16 348 52 348L178 348L104 496L52 496Q16 496 16 460Z',
+      'M408 16L460 16Q496 16 496 52L496 128Q496 164 460 164L334 164ZM325 182L460 182Q496 182 496 218L496 294Q496 330 460 330L251 330ZM242 348L380 348Q416 348 416 384L416 460Q416 496 380 496L168 496Z'],
+  };
+  US.logo = function (size = 22) {
+    const NS = 'http://www.w3.org/2000/svg', svg = document.createElementNS(NS, 'svg');
+    svg.setAttribute('viewBox', '0 0 512 512'); svg.setAttribute('width', size); svg.setAttribute('height', size);
+    svg.setAttribute('aria-hidden', 'true'); svg.classList.add('logo');
+    LOGO[size <= 30 ? 'small' : 'large'].forEach((d, i) => {
+      const p = document.createElementNS(NS, 'path');
+      p.setAttribute('class', i ? 'logo-after' : 'logo-before'); p.setAttribute('d', d); svg.appendChild(p);
+    });
     return svg;
   };
 })();

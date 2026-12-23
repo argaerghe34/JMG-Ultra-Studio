@@ -431,7 +431,7 @@
         input.value = x.ask; input.focus();
         const a = x.ask.indexOf('['), b = x.ask.indexOf(']');
         if (a >= 0 && b > a && input.setSelectionRange) input.setSelectionRange(a, b + 1); else submit();
-      } }, x.name))), h('div.field-hint', 'Each is several steps: I plan them all, you approve the plan once, and I work through it – on copies.'));
+      } }, x.name))), h('div.field-hint', 'Each is several steps: I plan them all and work through them, on copies, stopping only as often as you chose in Ask settings.'));
     }
     const goTo = (m, t, seqId) => { if (t.seqId) US.host.call('openSequence', { seqId: t.seqId }).then(() => (t.start != null ? US.host.call('setPlayhead', { seqId: t.seqId, seconds: t.start }) : null)).catch(e => ui.showError(e)); else if (m && m.kind === 'timeline' && t.start != null) US.host.call('setPlayhead', { seqId: seqId || m.seq.id, seconds: t.start }).catch(e => ui.showError(e)); else if (t.itemId) US.host.call('revealItem', { id: t.itemId }).catch(() => {}); };
     const targetName = t => (t.line ? `${t.speaker ? t.speaker + ': ' : ''}${(t.text || '').slice(0, 40)}` : t.itemId || t.sequence ? t.name : t.seqName ? `${t.seqName}: ${t.kind === 'audio' ? 'A' : 'V'}${t.track + 1} ${US.fmtDur(t.start)}` : `${t.kind === 'audio' ? 'A' : 'V'}${t.track + 1} ${US.fmtDur(t.start)} ${t.name || ''}`.trim());
@@ -471,7 +471,7 @@
         const done = (r, text) => { c.pending = null; c.pendingKind = ''; box.classList.add('chat-card-done'); status.textContent = text; drawTabs(); res(r); };
         const box = bubble(c, 'bot wide chat-card chat-plan-card', h('div.plan',
           h('div.field-label', 'The whole plan – may I?'), h('ol.agent-plan-list', p.plan.map(x => h('li', US.say(x)))),
-          h('div.field-hint', 'Nothing has been changed yet. One yes covers every step of this request. I still stop and warn you before anything risky, and Undo all takes back what I make.'),
+          h('div.field-hint', (p.changed ? '' : 'Nothing has been changed yet. ') + 'One yes covers every step of this request. I still stop and warn you before anything risky, and Undo all takes back what I make.'),
           h('div.row.chat-card-btns', ui.button('Proceed with the plan', { kind: 'primary', small: true, icon: 'play', onClick: () => done({ ok: true }, 'Plan approved – working through it.') }),
             ui.button('Step by step', { small: true, title: 'Ask me before each step that changes something', onClick: () => done({ each: true }, 'I’ll ask before each step.') }),
             ui.button('Skip', { kind: 'ghost', small: true, onClick: () => done({}, 'Plan turned down – nothing ran.') })), status));
