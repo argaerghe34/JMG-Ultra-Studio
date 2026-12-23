@@ -446,10 +446,10 @@
     if (favs.length) { els.rail.appendChild(h('div.rail-sep')); favs.forEach(d => { add(d); starMark(els.rail.lastChild, d.id); }); }
     if (list.some(d => d.id === 'assistant')) els.rail.append(h('div.rail-spacer'), askButton({ id: 'assistant' }, () => open('assistant')));
   }
-  /** Ask: at the very bottom of the rail, and plainly the AI – a sparkle in a slowly turning ring (css: .rail-ask). */
+  /** Ask: at the very bottom of the rail, with Clappy, who shows what Ask is doing (js/tools/02-ask-icon.js). */
   function askButton(dataset, onclick) {
-    return h('button.rail-btn.rail-ask', { dataset, title: 'Ask – the AI: say what you want in plain English, or ask about your interviews', onclick },
-      h('span.ask-orb', US.icon('sparkle', 17)), h('span', 'Ask'));
+    if (US.askIcon) return US.askIcon.button(dataset, onclick);
+    return h('button.rail-btn.rail-ask', { dataset, title: 'Ask – the AI: say what you want in plain English, or ask about your interviews', onclick }, US.icon('sparkle', 19), h('span', 'Ask'));
   }
   /** A starred tool's rail button: a small star, and a right-click menu to move or remove it. */
   function starMark(b, id) {
@@ -547,7 +547,7 @@
     if (tools.length < 2) return;
     tools.forEach(d => els.placeTabs.appendChild(h('button.place-tab' + (d.id === id ? '.on' : ''), { dataset: { tool: d.id }, role: 'tab', title: (d.blurb || d.name) + (US.favs.has(d.id) ? ' (starred: on the sidebar)' : ''), onclick: () => open(d.id) }, US.icon(d.icon, 14), h('span', d.name), US.favs.has(d.id) ? h('span.pt-star', { 'aria-hidden': 'true' }, '★') : null)));
   }
-  US.rebuildRail = () => { if (els.rail) buildRail(); if (currentId) markRail(currentId); };
+  US.rebuildRail = () => { if (els.rail) buildRail(); if (currentId) markRail(currentId); if (US.askIcon) US.askIcon.draw('producer'); };
 
   function open(id, opts) {
     const def = US.tools.get(id) || US.tools.get('home');

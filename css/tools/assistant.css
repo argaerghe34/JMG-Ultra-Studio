@@ -176,11 +176,6 @@
 .chat-follow-clock { flex: none; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--accent-hi); }
 .chat-follow-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-2); }
 .bubble.chat-auto { color: var(--text-2); }
-.rail-btn.chat-busy::after { content: ""; position: absolute; top: 4px; right: 9px; width: 8px; height: 8px; border-radius: 50%; border: 2px solid var(--accent-hi); border-top-color: transparent; animation: chat-spin 0.9s linear infinite; }
-.rail-btn.chat-needs-you::after { content: ""; position: absolute; top: 5px; right: 10px; width: 7px; height: 7px; border-radius: 50%; background: var(--warn); }
-.rail-btn .chat-done-dot { position: absolute; top: 5px; left: 10px; width: 7px; height: 7px; border-radius: 50%; background: var(--ok); }
-@keyframes chat-spin { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) { .rail-btn.chat-busy::after { animation: none; border-top-color: var(--accent-hi); } }
 /* many chats: one row that scrolls sideways, so the pinned top stays thin */
 .chat-head .chat-tabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
 .chat-head .chat-tabs::-webkit-scrollbar { display: none; }

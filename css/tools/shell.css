@@ -1,20 +1,7 @@
 /* JMG Ultra Studio – the shell (the user's notes, 19 Nov 2026): Ask at the bottom of the rail, starred tools on the
    rail, the rail's own order, Settings › Sidebar, and the hidden game. Only the variables of css/app.css. */
 
-/* ---------- Ask: the last thing on the rail, and plainly the AI – a sparkle in a slowly turning ring ---------- */
-.rail-ask { color: var(--text); font-weight: 600; margin-top: 4px; padding-bottom: 8px; }
-.rail-btn .ask-orb { position: relative; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; color: var(--accent-hi); isolation: isolate; box-shadow: 0 0 10px var(--accent-soft); }
-.ask-orb::before { content: ""; position: absolute; inset: 0; border-radius: 50%; z-index: -2; background: conic-gradient(from 0deg, var(--accent), var(--info), var(--accent-hi), var(--ok), var(--accent)); animation: ask-turn 8s linear infinite; }
-.ask-orb::after { content: ""; position: absolute; inset: 2px; border-radius: 50%; z-index: -1; background: var(--surface); }
-.rail-ask:hover .ask-orb::after { background: var(--surface-2); }
-.rail-ask.on .ask-orb::after { background: linear-gradient(var(--accent-soft), var(--accent-soft)), var(--surface); }
-.rail-ask.on .ask-orb { box-shadow: 0 0 14px var(--accent); }
-.rail-ask .ask-orb .icon { animation: ask-glint 4s ease-in-out infinite; }
-.rail-btn.rail-ask.on::before { display: none; }   /* the ring says it's open */
-@keyframes ask-turn { to { transform: rotate(360deg); } }
-@keyframes ask-glint { 50% { transform: scale(1.12); } }
-@media (prefers-reduced-motion: reduce) { .ask-orb::before, .rail-ask .ask-orb .icon { animation: none; } }
-@media (max-height: 520px) { .rail-btn .ask-orb { display: grid; width: 24px; height: 24px; } .rail-btn .rail-star { display: block; } }
+@media (max-height: 520px) { .rail-btn .rail-star { display: block; } }
 
 /* ---------- starred tools on the rail, the star beside a tab's title ---------- */
 .rail-btn .rail-star { position: absolute; top: 3px; right: 7px; font-size: 8px; line-height: 1; color: var(--warn); }

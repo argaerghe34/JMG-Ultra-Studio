@@ -11,7 +11,13 @@ try {
   const rail = document.querySelector('.rail'), ask = rail.querySelector('.rail-ask'), adv = rail.querySelector('[data-place="advanced"]');
   const ra = ask.getBoundingClientRect(), rr = rail.getBoundingClientRect();
   T.assert(ra.top > adv.getBoundingClientRect().bottom - 1 && rr.bottom - ra.bottom < 16, `Ask sits at the bottom of the rail (${Math.round(rr.bottom - ra.bottom)} px from it)`);
-  T.assert(getComputedStyle(ask.querySelector('.ask-orb'), '::before').backgroundImage.includes('conic-gradient'), 'Ask has its ring');
+  const clappy = ask.querySelector('.askicon');
+  T.assert(clappy && clappy.dataset.state && getComputedStyle(clappy.querySelector('.body')).position === 'absolute', 'Clappy is drawn on the Ask button');
+  if (clappy.dataset.state === 'rest') T.assert(!clappy.getAnimations({ subtree: true }).some(a => a.effect.getTiming().iterations === Infinity), 'nothing keeps moving while Ask is resting');
+  ask.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })); await T.sleep(1300);
+  T.assert(document.querySelector('.ask-joke.told'), 'a right-click tells a joke');
+  document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+  T.assert(!document.querySelector('.ask-joke'), 'a click puts the joke away');
   notes.push(`rail ${Math.round(rr.height)} px high, Ask ${Math.round(rr.bottom - ra.bottom)} px from the bottom`);
 
   // the places' tabs
