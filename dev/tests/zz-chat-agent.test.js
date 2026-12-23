@@ -293,7 +293,7 @@ test('one approval for a whole plan: yes covers every step of that request only;
   try {
     const log = [];
     await C.send(C.newChat(), 'make three bins', hooksFor(log, { planApprove: async () => ({ note: 'only two' }) }), { mode: 'ask' });
-    assert.ok(!x.host.some(h => h[0] === 'ensureBin') && /did not approve your plan – nothing was changed\. Instead they say: “only two”/.test(x.res(0)));
+    assert.ok(!x.host.some(h => h[0] === 'ensureBin') && /did not approve your plan – nothing in it ran\. Instead they say: “only two”/.test(x.res(0)));
   } finally { x.restore(); }
   x = setup([T('broll.search', { requests: ['boats'], freeOnly: false }, '', { understood: 'x', plan: ['a', 'b', 'c'] }), T('broll.download', { ids: ['b1'] }), T('finish', { reply: 'ok' })]);
   x.web.found = { boats: [mk('y', { licence: STD })] };

@@ -320,7 +320,19 @@ Still to run:
 - **By hand:** the tour through Home, Markers and Settings.
 58-shell leaves the hidden games menu open; close it before looking at the panel.
 
-## Next version – one place to paste notes, and ticking off (branch claude/markers-one-notes-box)
+## 1.3.55 – Ask works by itself, Clappy, the new logo, one place to paste notes (pull requests 61 and 62)
+Released on 23 Dec 2026 without running in an editor, as the user asked. All of this is still to run, on the test projects:
+- **Everything together, Premiere and Resolve, Mac then Windows:** `node dev/e2e/run.js 58-shell`, `35`, `40-assistant`, `40b`,
+  `40e`, `75-ask-shots`, `22w` (and the same with `--resolve`).
+- **Ask, on “Ask only when it matters”:** “put a cross dissolve on every cut” runs without a question, on a copy, and the plan
+  ticks itself off; “add the TikTok safe zone guide to my sequence” stops first; “take Miriam's line out of this sequence
+  itself, not a copy” asks once. Then *Ask before changes*: one yes for the plan, and none for reading. Press Stop half-way:
+  the plan shows Stopped. Tried with Claude Opus 5.6 on made-up interviews and a stand-in Premiere only.
+- **Clappy** moves smoothly in both editors, in each state; a joke; the Classic sidebar in a short panel; Producer's button.
+- **The logo** in the top bar, on the opening screen and in Window › Extensions (Premiere) and Workspace › Workflow Integrations
+  (Resolve), dark and light. Five clicks on it still bring the clapperboard.
+
+### One place to paste notes, and ticking off
 Unit tests (the real Resolve commands with a stand-in Resolve) and the preview only. Nothing has run in an editor yet.
 In Premiere and Resolve, Mac then Windows, on the test projects:
 - `node dev/e2e/run.js 35` (and `--resolve 35`).

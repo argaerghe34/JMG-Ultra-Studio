@@ -48,13 +48,14 @@ function setup(answers) {
     if (fn === 'editRead' || fn === 'sequenceInfo') return { id: a.seqId, name: names[a.seqId], fps: 25, duration: 14, markers: [], video: [{ index: 0, clips: [clip(0, 6, 'RUTH.MP4'), clip(6, 14, 'SAM.MP4')] }], audio: [{ index: 0, clips: [clip(0, 6, 'RUTH.MP4'), clip(6, 14, 'SAM.MP4')] }] };
     if (fn === 'editProject') return { bins: ['Interviews'], sequences: Object.keys(names).map(id => ({ id, name: names[id], bin: '', duration: 14, video: 1, audio: 1 })), clips: [{ id: 'it-RUTH.MP4', name: 'RUTH.MP4', bin: 'Interviews', kind: 'video' }] };
     if (fn === 'cloneSequence') { const id = 'copy' + host.filter(x => x[0] === 'cloneSequence').length; names[id] = a.name; return { id, name: a.name }; }
-    if (fn === 'openSequence') { open = { id: a.seqId, name: names[a.seqId] }; return true; }
+    if (fn === 'listSequences') return Object.keys(names).map(id => ({ id, name: names[id] }));
+    if (fn === 'openSequence') { if (!names[a.seqId]) throw new Error('No such sequence'); open = { id: a.seqId, name: names[a.seqId] }; return true; }
     if (fn === 'editApply') return { done: a.targets.length, skipped: [], log: [] };
     return /^(list|bin|ask)/.test(fn) ? [] : {};
   };
   const list = answers.slice();
   US.ai = Object.assign({}, was.ai, { available: () => true, label: () => 'Claude', provider: () => 'claude', fmtUSD: x => '$' + x, json: async r => { ai.push(JSON.parse(JSON.stringify(Object.assign({}, r, { onUsage: undefined })))); if (!list.length) throw new Error('no more scripted answers'); return list.shift(); } });
-  return { host, ai, did: fn => host.filter(x => x[0] === fn).length, restore() { US.host.call = was.call; US.ai = was.ai; US.ctx = was.ctx; US.refreshContext = was.refresh; US.ui.toast = was.toast; } };
+  return { host, ai, names, click(id, name) { names[id] = name; open = { id, name }; }, did: fn => host.filter(x => x[0] === fn).length, restore() { US.host.call = was.call; US.ai = was.ai; US.ctx = was.ctx; US.refreshContext = was.refresh; US.ui.toast = was.toast; } };
 }
 const T = (tool, args = {}, doing = 0, extra = {}) => Object.assign({ say: '', understood: '', plan: [], doing, tool, argsJson: JSON.stringify(args) }, extra);
 const hooks = (log, o = {}) => ({ event: it => log.push(it.k), plan: it => log.push(`${it.now}/${it.plan.length} ${it.state}`), approve: async c => { log.push('CARD ' + c.risk); return o.approve || { ok: true }; }, warn: async () => { log.push('WARN'); return o.warn || 'continue'; }, planApprove: async p => { log.push('PLAN? ' + p.plan.length); return o.plan || { ok: true }; }, choose: async () => { log.push('QUESTION'); return 'Yes'; } });
@@ -99,7 +100,7 @@ test('Ask before changes: reading never waits; the plan is approved once, when i
   x = setup([T('timeline', {}, 1, PLAN), T('project', {}, 2), T('finish', { reply: 'It is 14 s.' }, 3)]);
   try { const log = []; await C.send(C.newChat(), 'how long is it?', hooks(log), { mode: 'ask' }); assert.deepStrictEqual(asked(log), [], 'only reading: nothing to approve'); } finally { x.restore(); }
   x = setup([T('edit', DISSOLVE, 1, PLAN), T('finish', { reply: 'What instead?' })]);
-  try { const log = []; await C.send(C.newChat(), 'dissolves', hooks(log, { plan: { note: 'only the first cut' } }), { mode: 'ask' }); assert.strictEqual(x.did('cloneSequence') + x.did('editApply'), 0); assert.ok(/nothing was changed\. Instead they say: “only the first cut”/.test(x.ai[1].turns[0].user)); } finally { x.restore(); }
+  try { const log = []; await C.send(C.newChat(), 'dissolves', hooks(log, { plan: { note: 'only the first cut' } }), { mode: 'ask' }); assert.strictEqual(x.did('cloneSequence') + x.did('editApply'), 0); assert.ok(/nothing in it ran\. Instead they say: “only the first cut”/.test(x.ai[1].turns[0].user)); } finally { x.restore(); }
 });
 
 test('the plan’s last look: something left over, stopped, or a newer plan', async () => {
@@ -107,6 +108,90 @@ test('the plan’s last look: something left over, stopped, or a newer plan', as
   assert.deepStrictEqual(await last([T('timeline', {}, 1, PLAN), T('finish', { reply: 'Some.', notDone: ['The dissolves'] }, 2)]), ['1/3 part']);
   assert.deepStrictEqual(await last([T('timeline', {}, 1, PLAN), T('timeline', {}, 2)], (c, it) => { if (it.now === 2) C.stop(c); }), ['2/3 stopped']);
   assert.deepStrictEqual(await last([T('timeline', {}, 1, PLAN), T('project', {}, 1, { plan: ['Just look'] }), T('finish', { reply: 'ok' }, 1)]), ['1/3 changed', '1/1 done']);
+});
+
+/* ---------- found by reading the code before 1.3.55 (23 Dec 2026): ways round the stops ---------- */
+/** Panel tools stood in for the time of a test: {id: {changes…, run}}. */
+async function withTools(tools, fn) {
+  const was = Object.keys(tools).map(id => [id, US.actions.get(id)]);
+  for (const [id, t] of Object.entries(tools)) US.actions.register(Object.assign({ id, tool: 'zz', title: id, describe: id, changes: true, params: {} }, t));
+  try { return await fn(); } finally { for (const [, a] of was) if (a) US.actions.register(a); }
+}
+const go = async (answers, { mode = 'smart', chat = C.newChat(), before = null, opts = {}, o = {} } = {}) => { const x = setup(answers), log = []; if (before) before(x); try { await C.send(chat, 'go', hooks(log, o), Object.assign({ mode }, opts)); return { x, log, chat, asked: asked(log), plans: log.filter(l => /^\d/.test(l)) }; } finally { x.restore(); } };
+
+test('a saved recipe is as risky as what is in it: one that exports stops first, also when Ask is working on its own copy', async () => {
+  const was = US.recipes; let ran = 0;
+  US.recipes = { find: n => (n === 'Out' ? { name: 'Out', steps: [{ action: 'check.run' }, { action: 'deliver.pack' }] } : n === 'Look' ? { name: 'Look', steps: [{ action: 'check.run' }] } : n === 'Titles' ? { name: 'Titles', steps: [{ action: 'mvfx.add' }] } : null) };
+  try {
+    await withTools({ 'check.run': { changes: false, run: async () => ({ summary: 'ok' }) }, 'deliver.pack': { run: async () => ({ summary: 'ok' }) }, 'mvfx.add': { onCopy: true, run: async () => ({ summary: 'ok' }) }, 'recipes.run': { params: { name: { type: 'string', default: '' } }, run: async () => { ran++; return { summary: 'Recipe done' }; } } }, async () => {
+      const risk = name => C.riskOf('action', { id: 'recipes.run', params: { name } }, { action: { changes: true } });
+      assert.deepStrictEqual([risk('Out'), risk('Look'), risk('Titles'), risk('nobody knows')], ['out', 'read', 'own', 'own'], 'a tool Ask would run on a copy isn’t, inside a recipe');
+      assert.ok(C.dangerOf('action', { id: 'recipes.run', params: { name: 'Out' } }, { action: {} }).reasons.map(r => r.id).join().includes('heavy'));
+      for (const mode of ['smart', 'own', 'never']) { ran = 0; const r = await go([T('edit', DISSOLVE), T('action', { id: 'recipes.run', params: { name: 'Out' } }), T('finish', { reply: 'ok' })], { mode, o: { warn: 'change' } }); assert.deepStrictEqual([r.asked, ran], [['WARN'], 0], mode); }
+    });
+  } finally { US.recipes = was; }
+});
+
+test('a timeline the editor clicks on while a tool runs stays theirs: the next change goes on a copy', async () => {
+  for (const changes of [false, true]) await withTools({ 'markers.add': { changes, run: async () => { cur.click('theirs', 'Client cut'); return { summary: 'ok' }; } } }, async () => {
+    const r = await go([T('action', { id: 'markers.add' }), T('edit', DISSOLVE), T('finish', { reply: 'ok' })], { before: x => { cur = x; x.names.theirs = 'Client cut'; } });
+    assert.deepStrictEqual(r.asked, []); assert.ok(r.x.did('editApply') > 0 && r.x.host.filter(h => h[0] === 'editApply').every(h => /^copy/.test(h[1].seqId)), 'never on theirs');
+  });
+  // what the tool itself made is Ask's, as before
+  await withTools({ 'silence.cut': { run: async () => { cur.click('fresh', 'My cut – tight'); return { summary: 'ok' }; } } }, async () => {
+    const r = await go([T('action', { id: 'silence.cut' }), T('edit', DISSOLVE), T('finish', { reply: 'ok' })], { before: x => { cur = x; } });
+    assert.ok(r.x.host.filter(h => h[0] === 'editApply').every(h => h[1].seqId === 'fresh') && r.x.did('cloneSequence') === 0);
+  });
+});
+let cur = null;
+
+test('Ask’s copy was deleted by hand: a tool that changes the open timeline asks again, and one that works on a copy makes a new one', async () => {
+  let on = [];
+  await withTools({ 'safezones.add': { run: async () => { on.push(US.ctx.sequence.id); return { summary: 'ok' }; } }, 'mvfx.add': { onCopy: true, run: async () => { on.push(US.ctx.sequence.id); return { summary: 'ok' }; } } }, async () => {
+    const work = () => Object.assign(C.newChat(), { work: { seqId: 'gone', name: 'My cut – Ask', ours: true } });
+    let r = await go([T('action', { id: 'safezones.add' }), T('finish', { reply: 'ok' })], { chat: work(), o: { approve: { ok: false } } });
+    assert.deepStrictEqual([r.asked, on], [['CARD own'], []]);
+    r = await go([T('action', { id: 'mvfx.add' }), T('finish', { reply: 'ok' })], { chat: work() });
+    assert.deepStrictEqual([r.asked, on], [[], ['copy1']]);
+  });
+});
+
+test('a step that was turned down or failed doesn’t end as “All done” – unless another way worked', async () => {
+  let fail = true;
+  await withTools({ 'safezones.add': { run: async () => ({ summary: 'ok' }) }, 'markers.add': { run: async () => { if (fail) { fail = false; throw new Error('no'); } return { summary: 'ok' }; } } }, async () => {
+    const end = async (answers, x) => (await go(answers, x)).plans.pop();
+    assert.strictEqual(await end([T('action', { id: 'safezones.add' }, 2, PLAN), T('finish', { reply: 'ok' }, 3)], { o: { approve: { ok: false } } }), '2/3 part');
+    assert.strictEqual(await end([T('edit', DISSOLVE, 1, PLAN), T('finish', { reply: 'ok' }, 3)], { mode: 'ask', o: { plan: {} } }), '1/3 part');
+    assert.strictEqual(await end([T('action', { id: 'markers.add' }, 2, PLAN), T('finish', { reply: 'ok' }, 3)]), '2/3 part');
+    fail = true; assert.strictEqual(await end([T('action', { id: 'markers.add' }, 2, PLAN), T('action', { id: 'markers.add' }, 2), T('finish', { reply: 'ok' }, 3)]), '3/3 done');
+  });
+});
+
+test('a yes covers the plan that was shown: other steps are asked about, the same ones aren’t; and it says when something has changed already', async () => {
+  let ran = 0; const said = [];
+  await withTools({ 'safezones.add': { run: async () => { ran++; return { summary: 'ok' }; } } }, async () => {
+    const guides = plan => [T('edit', DISSOLVE, 2, PLAN), T('action', { id: 'safezones.add' }, 1, { plan }), T('finish', { reply: 'ok' })];
+    const theirs = x => { x.names.theirs = 'Client cut'; };
+    let r = await go(guides(['Add the dissolves', 'Check them']), { mode: 'ask', before: theirs }); assert.deepStrictEqual(r.asked, ['PLAN? 3'], 'what is left of the same plan');
+    r = await go(guides(['Put guides on the original', 'Check them']), { mode: 'ask', before: theirs }); assert.deepStrictEqual(r.asked, ['PLAN? 3', 'CARD new'], 'a different one');
+    const x = setup([T('edit', DISSOLVE, 1, { plan: ['Dissolves'] }), T('version', { name: 'v' }, 1, PLAN), T('finish', { reply: 'ok' })]), h = hooks([]); h.planApprove = async p => { said.push(p.changed); return { ok: true }; };
+    try { await C.send(C.newChat(), 'go', h, { mode: 'ask' }); } finally { x.restore(); }
+    assert.deepStrictEqual(said, [true]);
+  });
+  assert.ok(ran >= 2);
+});
+
+test('footage for the cloud: never while Ask works on its own; and a changed choice of how often to ask is told to the AI', async () => {
+  let ran = 0;
+  await withTools({ 'understand.run': { changes: false, cloudNow: () => true, run: async () => { ran++; return { summary: 'ok' }; } } }, async () => {
+    const r = await go([T('action', { id: 'understand.run' }), T('finish', { reply: 'ok' })], { opts: { unattended: true } });
+    assert.strictEqual(ran, 0); assert.ok(r.chat.items.some(i => i.k === 'paused'), 'it waits for the editor');
+  });
+  const src = f => require('fs').readFileSync(path.join(ROOT, 'js', 'tools', f), 'utf8');
+  for (const [f, id] of [['99-understand.js', 'understand.run'], ['22-story-delivery.js', 'delivery.run']]) { const s = src(f), i = s.indexOf(`id: '${id}'`); assert.ok(i > 0 && /cloudNow:/.test(s.slice(i, i + 300)) && /job\.alone/.test(s) && /await confirmCloud\(\)/.test(s), id); }
+  const chat = C.newChat(); await go([T('finish', { reply: 'ok' })], { chat, mode: 'ask' });
+  const told = async mode => { const r = await go([T('finish', { reply: 'ok' })], { chat, mode }); return /PERMISSION: work through/.test(r.x.ai[0].turns.slice(-1)[0].user); };
+  assert.deepStrictEqual([await told('smart'), await told('smart')], [true, false], 'once');
 });
 
 test('on the screen (jsdom): the menu starts on “Ask only when it matters”, a saved choice is kept, and the plan ticks itself off', () => {

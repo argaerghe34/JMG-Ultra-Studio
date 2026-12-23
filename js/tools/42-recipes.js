@@ -62,6 +62,8 @@
   }
   function remove(id) { US.settings.set('recipes', mine().filter(r => r.id !== id)); }
   function rename(id, name) { US.settings.set('recipes', mine().map(r => (r.id === id ? Object.assign({}, r, { name: String(name).trim().slice(0, 60) || r.name }) : r))); }
+  /** A recipe by its name, or by part of it. */
+  function find(name) { const q = String(name || '').trim().toLowerCase(), l = list(); return l.find(x => x.name.toLowerCase() === q) || l.find(x => q && x.name.toLowerCase().includes(q)) || null; }
   /** "Read transcripts → Find themes → …" */
   function describe(r) {
     const say = US.say || (x => x);
@@ -105,12 +107,12 @@
     examples: ['run my interview prep recipe'],
     match: t => (/\brecipe\b/i.test(t) ? { name: t.replace(/.*\b(run|start|do|use)\s+(the|my)?\s*/i, '').replace(/\s*recipe\b.*/i, '').trim(), _score: 2.5 } : null),
     run: async (p, job) => {
-      const q = String(p.name || '').toLowerCase(), r = list().find(x => x.name.toLowerCase() === q) || list().find(x => q && x.name.toLowerCase().includes(q));
+      const r = find(p.name);
       if (!r) throw new US.UserError('NOTHING_FOUND', { title: `There’s no recipe called “${p.name}”.`, action: 'Open Ask › Recipes to see them.' });
       const out = await run(r, { job });
       return { summary: out.stoppedAt < 0 ? `Recipe “${r.name}”: all ${US.plural(out.of, 'step')} done` : `Recipe “${r.name}” stopped at step ${out.stoppedAt + 1} of ${out.of}${r.steps[out.stoppedAt].edit != null ? ' – an edit step: run it from Ask › Recipes' : ''}` };
     }
   });
 
-  US.recipes = { CHAINS, STARTERS, list, save, remove, rename, describe, run, cleanStep, missingSteps };
+  US.recipes = { CHAINS, STARTERS, list, find, save, remove, rename, describe, run, cleanStep, missingSteps };
 })();

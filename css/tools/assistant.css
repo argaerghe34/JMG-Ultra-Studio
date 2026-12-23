@@ -89,6 +89,7 @@
 .plan-check .p-now { font-weight: 600; }
 .plan-mark { position: relative; flex: none; width: 14px; height: 14px; margin-top: 2px; border-radius: 50%; border: 1.5px solid var(--border); box-sizing: border-box; }
 .p-now .plan-mark { border-color: var(--accent-hi); border-top-color: transparent; animation: chat-spin 1s linear infinite; }
+@keyframes chat-spin { to { transform: rotate(360deg); } }
 .p-stopped .plan-mark { border-color: var(--warn); }
 .p-stopped .plan-mark::after { content: ""; position: absolute; left: 2.5px; right: 2.5px; top: 4.75px; height: 1.5px; background: var(--warn); }
 .p-done .plan-mark { border-color: var(--ok); background: var(--ok); }

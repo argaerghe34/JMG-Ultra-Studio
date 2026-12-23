@@ -1,3 +1,30 @@
+## What's new in 1.3.55
+
+**Ask gets on with it.** Ask still shows its plan, but no longer waits for you to approve it. It works through the steps and ticks them off as it goes.
+
+- **It stops only when it matters:** before it changes one of your own timelines, deletes, exports, downloads or sends stills off your computer, and before heavy or costly work. If your request could mean two things, it asks one question first.
+- New sequences, copies, markers and bins go ahead. So do labels, names and bins of clips, which Undo can put back.
+- **This is the new way for everyone who hadn't chosen another.** To approve every change, choose **Ask before changes** in *Ask settings*. Producer has the same choice.
+- Captions, colour and safe zones on your open sequence now ask first. Ask used to treat them as making something new.
+- **Fixed: ways round the stops.** A saved recipe that exports now asks first. If you click another timeline while Ask is working, or delete the copy it was using, Ask no longer takes your own timeline for its copy.
+- Asking Ask to look at and listen to your footage in the cloud now always shows the estimate and needs your yes. It never happens while Ask or Overnight is working without you.
+
+**Meet Clappy,** the small clapperboard on the Ask button. He shows what Ask is doing, and the word under him changes too: Thinking, Working, Your turn, Done or Stopped. Right-click him for a joke. The jokes are built in and use no AI.
+
+- A chat that failed or was stopped no longer says it “has finished”.
+- The Ask button stays in sight at the bottom of the sidebar, even in a short panel.
+
+**One place to paste notes.** The paste box in *Markers › Add & export* is gone, and **Client notes** does everything it did. Choose **A checklist** to tick notes off, or **Just markers** for a quick list of times, on the sequence or on the selected clips.
+
+- **Ticking a note off** has a small animation, and so does finishing a round. With Reduce motion on, nothing moves.
+- If adding is stopped halfway, **Add** carries on from there and adds nothing twice.
+- With markers on both the timeline and the clip, the two now change, move and go together.
+- Notes timed after the end of the sequence start unticked, with a warning.
+
+**A new logo** in the top bar, on the opening screen, in the icons and in the guide. The icon in Premiere's *Window › Extensions* menu may need a restart to change.
+
+This version passed its automatic tests, but it hasn't been tried by hand in Premiere Pro or DaVinci Resolve yet, on Mac or Windows.
+
 ## What's new in 1.3.54
 
 **A tidier panel.** Four screens are laid out differently. No tool, button or setting has been removed.

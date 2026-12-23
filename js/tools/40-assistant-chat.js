@@ -81,6 +81,14 @@
   // until it is listed here (zz-chat-mode.test.js wants each one placed on purpose)
   const MAKES_NEW = new Set(['selects.sequence', 'silence.punch', 'silence.cut', 'beats.montage', 'story.bins', 'story.build', 'story.script', 'story.promo', 'broll.cover', 'cameras.cut', 'mcselects.make', 'subclips.make', 'takes.cut', 'podcast.switch', 'words.build', 'sound.duck', 'sound.fix', 'autosync.sync', 'footagetl.make',
     'songs.split', 'beats.markers', 'markers.add']);
+  /** The panel tools a saved recipe runs, when that is what this call does. Null: not a recipe (or not one we know). */
+  function recipeActs(args) {
+    if (String((args && args.id) || '') !== 'recipes.run' || !US.recipes || !US.recipes.find) return null;
+    const r = US.recipes.find((args.params || {}).name); if (!r) return null;
+    // run as they are: nothing in a recipe is put on a copy for it, as Ask does for a tool marked onCopy
+    return r.steps.filter(s => s.edit == null).map(s => US.actions.get(s.action)).filter(Boolean).map(x => Object.assign({}, x, { onCopy: false }));
+  }
+  const ORDER = ['read', 'ai', 'tidy', 'new', 'own', 'out'];
   const TIDY_OPS = new Set(['label', 'rename', 'move', 'marker', 'sequence']);
   function riskOf(tool, args = {}, { action = null } = {}) {
     if (READS.has(tool) || tool === 'open') return 'read';
@@ -97,7 +105,8 @@
       return args.inPlace ? 'own' : 'new';
     }
     if (tool === 'action') {
-      const id = String(args.id || '');
+      const id = String(args.id || ''), acts = recipeActs(args);
+      if (acts) return acts.map(x => riskOf('action', { id: x.id }, { action: x })).reduce((a, b) => (ORDER.indexOf(b) > ORDER.indexOf(a) ? b : a), 'read');   // a recipe is as risky as its riskiest step
       if (/^(deliver\.(?!chapters|text)|export|binexport|web\.|youtube|download|overnight|relink|tidy|encoder|archive)/i.test(id) || (action && action.writes)) return 'out';
       return !(action && action.changes) ? 'read' : MAKES_NEW.has(id) || action.onCopy ? 'new' : 'own';
     }
@@ -148,11 +157,11 @@
       if (steps.some(x => x.multi || (x.sequences && x.op !== 'append'))) add('noUndo', 'Undo in this chat can’t take it back – only Edit › Undo in the editor, one sequence at a time.');
       else if (inPlace) add('noUndo', 'Undo in this chat can’t put the sequence itself back – a copy from before is kept so nothing is lost.');
     } else if (tool === 'action') {
-      const id = String(args.id || ''), act = info.action || {};
-      if (act.deletes || DELETES.test(id)) add('deletes', 'It can delete, move or relink things in the project or on the disk.');
-      if (act.heavy || HEAVY.test(id)) add('heavy', 'It is long or heavy work – the editor may be slow, or busy, while it runs.');
+      const id = String(args.id || ''), act = info.action || {}, all = [Object.assign({}, act, { id })].concat(recipeActs(args) || []);
+      if (all.some(x => x.deletes || DELETES.test(x.id))) add('deletes', 'It can delete, move or relink things in the project or on the disk.');
+      if (all.some(x => x.heavy || HEAVY.test(x.id))) add('heavy', 'It is long or heavy work – the editor may be slow, or busy, while it runs.');
       if (riskOf('action', args, { action: act }) === 'out') add('noUndo', 'It writes files, which Undo can’t take back.');
-      if (act.sendsFootage) add('footage', 'It sends pictures or sound from your footage to a cloud AI.');
+      if (all.some(x => x.sendsFootage)) add('footage', 'It sends pictures or sound from your footage to a cloud AI.');
     }
     if ((tool === 'look' || tool === 'watch') && info.cloud) add('footage', `${tool === 'look' ? 'Small stills' : 'Pictures or sound'} from your footage leave this computer${info.label ? ` – they go to ${info.label}` : ''}.`);
     if (+info.estimateUsd >= lim.spend) add('spend', `It is expected to cost about $${(+info.estimateUsd).toFixed(2)} of AI.`);
@@ -168,6 +177,7 @@
   // the chat's own tools do these better
   const NOT_ACTIONS = new Set(['story.ask', 'edit.ask']);
   const actionsHere = () => (US.actions ? US.actions.list().filter(a => !NOT_ACTIONS.has(a.id)) : []);
+  const permission = mode => `PERMISSION: ${{ smart: 'work through your plan by yourself – the panel stops for the editor before their own sequences are changed and before deleting, exporting or downloading; ask only when the request can be read two ways', ask: 'the editor approves each step that changes something', own: 'the editor approves changes to their own sequences and clips, and exports; the rest just runs', never: 'the editor has asked not to be asked – work straight through' }[mode] || mode}.`;
   function rules({ resolve = RES(), actions = [], ops = { timeline: [], items: [] }, tools = TOOLS, opsInfo = (E() || {}).OPS || {}, persona = null } = {}) {
     const ed = resolve ? 'DaVinci Resolve' : 'Adobe Premiere Pro';
     const opLine = k => `- ${k}: ${(opsInfo[k] || {}).desc || ''} Settings: ${(opsInfo[k] || {}).params || ''}`;
@@ -189,7 +199,7 @@
         '- Do the work yourself instead of sending the editor to a tab or a button. Panel tools run in the background and their result comes back to you. B-roll from the web: broll.search, choose, then broll.download (the editor unticks on the card). A big project: bins, find and recent instead of reading all of it. Footage on the disk that is not in the project: files, then import. Clips into a sequence at given times: place. An empty bin: makebin. Never say you can’t press Find, tick, download, make a bin, import a folder or find new clips – you can.',
         '- The editor itself, beyond the panel’s tools: clips are changed with "edit" (trim, move in time, effects and their settings and keyframes, transitions, speed, volume, delete, cut), sequences, tracks, markers, the playhead and a saved frame with "editor". What no command exists for can’t be done from here – insert with ripple, lift, link or unlink, slip or slide, removing an effect, clip gain, soloing a track, changing a sequence’s size, deleting the editor’s clips, colouring a clip on a Premiere timeline: say so plainly and how to do it by hand; never pretend and never try another route.',
         '- Never tell the editor to come back and ask again. If something is still running or arriving (a job, a download, clips in a bin), call wait. For longer – “check again in 30 minutes”, “start at six” – call later with exactly what you will do then, and finish saying when you will be back; you then carry on by yourself.',
-        '- A request with several parts is one chain: plan every step on the first turn (the editor approves the whole plan once; risky steps still stop and warn), and pass results along – each result names what the next step needs (the sequence, the bin, the folder and files, ids f… b… s… c… l…, time ranges). If a step fails, try one sensible other way; if that fails too, stop and report what is done and what is not. Everything goes on copies, so Undo all takes the lot back.'
+        '- A request with several parts is one chain: plan every step on the first turn (where the editor’s yes is needed, the panel stops for it by itself), and pass results along – each result names what the next step needs (the sequence, the bin, the folder and files, ids f… b… s… c… l…, time ranges). If a step fails, try one sensible other way; if that fails too, stop and report what is done and what is not. Everything goes on copies, so Undo all takes the lot back.'
       ] : []),
       `- Questions about using ${resolve ? 'Resolve' : 'Premiere Pro'} or Ultra Studio itself: answer from what you know, briefly, as steps.${resolve ? ` In Resolve add-ons can’t make ${(US.resolveEdits && US.resolveEdits.cantList()) || 'keyframed zooms, text layers or cuts'}.` : ''}`,
       '', 'TOOLS:', ...Object.entries(tools).map(([k, d]) => `- ${k}: ${d}`),
@@ -214,7 +224,7 @@
       if (story.themes.length) out.push(`THEMES FOUND: ${story.themes.map(t => `${t.name} (${t.n})`).join(', ')}`);
       if (story.brief) out.push(`THE EDITOR’S BRIEF FOR THIS PROJECT: ${story.brief}`);
     }
-    out.push(`PERMISSION: ${{ smart: 'work through your plan by yourself – the panel stops for the editor before their own sequences are changed and before deleting, exporting or downloading; ask only when the request can be read two ways', ask: 'the editor approves each step that changes something', own: 'the editor approves changes to their own sequences and clips, and exports; the rest just runs', never: 'the editor has asked not to be asked – work straight through' }[mode] || mode}.`);
+    out.push(permission(mode));
     return out.join('\n');
   }
   /** The AI's turn → {say, understood, plan, tool, args, bad}. */
@@ -482,6 +492,8 @@
     return bits.length ? ` GIVES: ${bits.join('; ')}.` : '';
   }
 
+  /** What a step answers when it did not run. */
+  const NOT_RUN = /^(ERROR|Not run|Nothing to do)|^The editor (turned|did not approve)/;
   /** One tool call → the text the AI reads back. hooks: {event, status, approve, choose, warn, trace, journal}. */
   async function callTool(chat, st, hooks, opts) {
     const a = st.args || {}, ed = E(), tool = st.tool;
@@ -511,12 +523,12 @@
       const p = chat.planNow;
       if (!hooks.planApprove || opts.unattended || !p || p.lines.length < 3 || p.asked || !asksFirst('new', opts.mode, chat.always) || !asksFirst(risk, opts.mode, chat.always)) return true;
       p.asked = true; chat.status = 'asking'; hooks.status();
-      const pa = (await hooks.planApprove({ plan: p.lines, understood: p.understood })) || {};
+      const pa = (await hooks.planApprove({ plan: p.lines, understood: p.understood, changed: !!p.changed })) || {};
       if (chat.stop) throw new US.UserError('CANCELLED');
       trace('ask', pa.ok ? 'You approved the whole plan – its steps run without a card each' : pa.note ? `About the plan you said: “${clip(pa.note, 120)}”` : pa.each ? 'You chose to approve step by step' : 'You turned the plan down');
-      if (pa.ok) chat.planOk = chat.requests; else if (pa.each) chat.planEach = chat.requests;
+      if (pa.ok) { chat.planOk = chat.requests; chat.planLines = p.lines; } else if (pa.each) chat.planEach = chat.requests;
       if (pa.ok || pa.each) return true;
-      refusal = pa.note ? `The editor did not approve your plan – nothing was changed. Instead they say: “${pa.note}”. Plan again by that.` : 'The editor turned your plan down – nothing was changed. Finish, asking what they would like instead.';
+      refusal = pa.note ? `The editor did not approve your plan – nothing in it ran. Instead they say: “${pa.note}”. Plan again by that.` : 'The editor turned your plan down – nothing in it ran. Finish, asking what they would like instead.';
       return false;
     };
     // a risky step stops at a warning whatever the editor chose about being asked; Continue there is the approval
@@ -538,7 +550,7 @@
     };
     const journal = entry => journalAdd(chat, Object.assign({ step: title }, entry), hooks);
     // a step that changes something: what it made is found by comparing the project before and after
-    const withChanges = fn => withHands(async job => { const before = await snapshot(); try { return await fn(job); } finally { await noteChanges(chat, before, title, hooks); } });
+    const withChanges = fn => withHands(async job => { const before = await snapshot(); try { return await fn(job, before); } finally { await noteChanges(chat, before, title, hooks); } });
     let said = '', refusal = '';
     const REFUSED = 'The editor turned this step down – it did not run. Don’t repeat it unchanged: carry on without it, ask them what they’d like instead, or finish.';
     const refusedNow = () => refusal || (said ? `The editor did not approve this step – it did not run. Instead they say: “${said}”. Go by that.` : REFUSED);
@@ -749,12 +761,22 @@
         if (!act) return `ERROR: there is no panel tool “${id}”. Use an id from PANEL TOOLS.`;
         const params = US.actions.normalize(act, a.params || {});
         // on a sequence this chat made itself, a tool that changes the open sequence changes nothing of the editor's
-        const base = riskOf('action', a, { action: act }), risk = base === 'own' && chat.work && chat.work.ours ? 'new' : base;
+        // – if that sequence is really there and open: deleted by hand, the tool would run on the editor's own timeline
+        const openMine = async () => {
+          if (!chat.work || !chat.work.ours) return false;
+          const id = chat.work.seqId;
+          try { await US.host.call('openSequence', { seqId: id }); if (US.refreshContext) await US.refreshContext(); if (US.ctx && US.ctx.sequence && US.ctx.sequence.id === id) return true; } catch (e) { /* it has gone */ }
+          trace('retry', `“${chat.work.name}”, the sequence this chat was working in, isn’t there any more`); chat.work = null; return false;
+        };
+        const base = riskOf('action', a, { action: act }), cares = (base === 'own' && !recipeActs(a)) || !!act.onCopy;
+        const onMine = cares && chat.work && chat.work.ours ? await withHands(openMine) : false, risk = base === 'own' && onMine ? 'new' : base;
         const detail = Object.entries(params).filter(([k, v]) => v !== '' && v != null && act.params[k] && v !== act.params[k].default).map(([k, v]) => `${k}: ${typeof v === 'string' ? `“${clip(v, 60)}”` : v}`).join(' · ');
-        const ok = await guard(risk, { detail: [US.say ? US.say(act.describe || '') : act.describe || '', detail].filter(Boolean).join('\n') }, { action: act });
+        const ok = await guard(risk, { detail: [US.say ? US.say(act.describe || '') : act.describe || '', detail].filter(Boolean).join('\n') }, { action: act, extra: opts.unattended && act.cloudNow && act.cloudNow() ? [{ id: 'footage', text: 'It sends pictures or sound from your footage to a cloud AI.' }] : [] });
         if (!ok.ok) return refusedNow();
-        return (risk === 'read' ? withHands : withChanges)(async job => {
-          if (chat.work && chat.work.ours) { await US.host.call('openSequence', { seqId: chat.work.seqId }).catch(() => {}); if (US.refreshContext) await US.refreshContext(); }
+        return (risk === 'read' ? withHands : withChanges)(async (job, was) => {
+          const mineNow = await openMine();
+          if (!mineNow && base === 'own' && risk === 'new') throw new US.UserError('NOTHING_FOUND', { title: 'The copy this was meant for isn’t there any more, so it did not run.', action: 'Nothing was changed. Say whether to make a new copy.' });
+          if (mineNow) { /* it runs on the sequence this chat made */ }
           // a panel tool that changes the open sequence itself (act.onCopy) works on a copy when Ask runs it – made once, then the working sequence
           else if (act.onCopy && US.ctx && US.ctx.sequence) {
             const sq = US.ctx.sequence;
@@ -762,7 +784,7 @@
             const c = await US.host.call('cloneSequence', { seqId: sq.id, name: `${sq.name} – Ask`, binPath: 'JMG Ultra Studio/Ask' });
             chat.work = { seqId: c.id, name: c.name, ours: true }; chat.versions.push({ seqId: c.id, name: c.name, why: `copy of “${sq.name}”` });
             journal({ kind: 'seq', seqId: c.id, name: c.name });
-            await US.host.call('openSequence', { seqId: c.id }).catch(() => {}); if (US.refreshContext) await US.refreshContext();
+            if (!(await openMine())) throw new US.UserError('NOTHING_FOUND', { title: 'The copy couldn’t be opened, so it did not run.', action: 'Your own sequence wasn’t changed.' });
           }
           const before = US.ctx && US.ctx.sequence && US.ctx.sequence.id;
           job.set({ who: 'studio', msg: US.say ? US.say(act.title) : act.title });
@@ -772,7 +794,10 @@
           if (US.refreshContext) await US.refreshContext();
           const now = US.ctx && US.ctx.sequence;
           let moved = '';
-          if (now && before && now.id !== before) { chat.work = { seqId: now.id, name: now.name, ours: true }; chat.versions.push({ seqId: now.id, name: now.name, why: US.say ? US.say(act.title) : act.title }); moved = ` Its result is the sequence “${now.name}”, now your working sequence.`; }
+          // a sequence that is open now and wasn't there before is this step's result. One that was there already is only what
+          // the editor has clicked on meanwhile – theirs, unless this chat made it earlier
+          const made = now && before && now.id !== before && ((was && was.seqs && !was.seqs.some(x => x.id === now.id)) || (chat.journal || []).some(j => j.kind === 'seq' && j.seqId === now.id && !j.undone));
+          if (made) { chat.work = { seqId: now.id, name: now.name, ours: true }; chat.versions.push({ seqId: now.id, name: now.name, why: US.say ? US.say(act.title) : act.title }); moved = ` Its result is the sequence “${now.name}”, now your working sequence.`; }
           if (out && out.ask) hooks.event({ k: 'card', card: 'ask', askId: out.ask.id, keep: true });
           const sum = (out && out.summary) || 'Done.';
           if (out && out.file && risk === 'out') journal({ kind: 'cant', text: `The file “${US.basename ? US.basename(out.file) : out.file}” stays on the disk` });
@@ -875,6 +900,7 @@
     const aside = chat.aside ? `${chat.aside}\n\n` : ''; chat.aside = '';
     if (!chat.context) {
       const c = US.ctx || {}, story = US.story ? storySummary() : null;
+      chat.toldMode = o.mode;
       chat.context = brief({ editor: RES() ? 'DaVinci Resolve' : 'Premiere Pro', project: c.project && c.project.name, sequence: c.sequence ? { name: c.sequence.name, duration: c.sequence.duration } : null, selection: c.selection, story, mode: o.mode });
       chat.first = aside + (lone ? `YOUR OWN FOLLOW-UP (you set it; the editor may not be at the computer): “${text}”` : `The editor says: “${text}”`);
       // seeing and hearing (js/core/understand.js): a short digest of what's in the project's footage, when known. Without
@@ -883,7 +909,9 @@
       // Listen to delivery (js/core/delivery.js): one line saying the interviews have been listened to, so “best-delivered” means something
       if (US.delivery && typeof US.delivery.digestLine === 'function') { try { const d = US.delivery.digestLine(); if (d) chat.context += '\n\n' + d; } catch (e) { /* the chat works without it */ } }
     } else {
-      chat.turns.push({ assistant: chat.last || '{}', user: (lone ? `${chat.pendingResult || ''}\n\n${now()}\nIt is now the time you set yourself. YOUR OWN FOLLOW-UP: “${text}”\nThe editor may not be at the computer. Carry on with the plan; a step that needs their say will wait for them. Finish with what you found or did.` : `${chat.pendingResult || ''}\n\n${now()}\n${aside}The editor says: “${text}”\nSay what you understand by it and your plan, then carry on.`).trim() });
+      // the choice of how often to ask may have changed since the chat was told (or the chat is from an older version)
+      const told = chat.toldMode === o.mode ? '' : `\n${permission(o.mode)}`; chat.toldMode = o.mode;
+      chat.turns.push({ assistant: chat.last || '{}', user: (lone ? `${chat.pendingResult || ''}\n\n${now()}\nIt is now the time you set yourself. YOUR OWN FOLLOW-UP: “${text}”\nThe editor may not be at the computer. Carry on with the plan; a step that needs their say will wait for them. Finish with what you found or did.` : `${chat.pendingResult || ''}\n\n${now()}\n${aside}The editor says: “${text}”\nSay what you understand by it and your plan, then carry on.${told}`).trim() });
       chat.pendingResult = '';
     }
     const startSteps = chat.steps, startSpent = chat.spent, usd = x => (US.ai.fmtUSD ? US.ai.fmtUSD(x) : '$' + x.toFixed(2));
@@ -894,6 +922,7 @@
     const planAt = n => { if (planItem && n > planItem.now) { planItem.now = Math.min(n, planItem.plan.length); planTell(); } };
     const planEnd = state => { if (planItem && planItem.state === 'live') { planItem.state = state; if (state === 'done') planItem.now = planItem.plan.length; planTell(); } };
     chat.planNow = null;
+    let unmet = false;   // the last step that was to change something was turned down or failed, and nothing after it made up for it
     let fresh = true, done = false, stepsAllowed = o.maxSteps, moneyAllowed = o.budget, stepNo = 0, planLen = 0, changed = false, tokIn = 0, tokOut = 0;
     if (lone) tr({ kind: 'read', text: 'Working on its own – a follow-up it set itself', detail: aloneLine({ spend: (o.limits && +o.limits.spend) || DANGER.spend }, chat) });
     tr({ kind: 'read', text: 'Read your request and where things stand', detail: `${now()}\n${chat.requests === 1 ? 'Sent once and then read from the cache: what the project, the open sequence and the interviews are (as text).' : 'The conversation so far goes with it (older tool results shortened).'}` });
@@ -930,7 +959,10 @@
         const st = parseStep(r, tools);
         chat.steps++;
         if (fresh && st.understood) { show({ k: 'understood', text: st.understood }); tr({ kind: 'plan', text: 'What it understood', detail: st.understood }); }
+        // the yes was for the plan that was shown: one with other steps in it is asked about again
+        if (st.plan.length && chat.planOk === chat.requests && !st.plan.every(x => (chat.planLines || []).includes(x))) chat.planOk = 0;
         if (st.plan.length && (fresh || st.tool !== 'finish')) { planEnd('changed'); show({ k: 'plan', plan: st.plan, now: 0, state: 'live' }); planItem = chat.items[chat.items.length - 1]; chat.planNow = { lines: st.plan, understood: st.understood || (chat.planNow || {}).understood || '', asked: chat.planOk === chat.requests || chat.planEach === chat.requests }; planLen = st.plan.length; tr({ kind: 'plan', text: fresh ? 'The plan' : 'The plan changed', detail: st.plan.map((x, i) => `${i + 1}. ${x}`).join('\n') }); }
+        if (chat.planNow) chat.planNow.changed = changed;
         if (st.tool !== 'finish') planAt(st.doing);
         fresh = false;
         if (st.say && st.tool !== 'finish') show({ k: 'say', text: st.say });
@@ -941,7 +973,7 @@
           const a = st.args, list = x => (Array.isArray(x) ? x : []).map(String).map(s => s.trim()).filter(Boolean).slice(0, 10);
           tr({ kind: 'report', text: 'Wrote the report' });
           show({ k: 'end', turn: chat.requests, trace: chat.trace.slice(), tokensIn: tokIn, tokensOut: tokOut, total: chat.spent, reply: String(a.reply || st.say || '').trim(), done: list(a.done), notDone: list(a.notDone), check: list(a.check), next: list(a.next).slice(0, 3), versions: (chat.versions || []).slice(), work: chat.work, model: chat.usedModel || US.ai.label(), spent: chat.spent - startSpent, steps: chat.steps - startSteps });
-          planEnd(list(a.notDone).length ? 'part' : 'done');
+          planEnd(unmet || list(a.notDone).length ? 'part' : 'done');
           chat.pendingResult = ''; done = true; break;
         } else {
           const name = describeCall(st.tool, st.args), risk = riskOf(st.tool, st.args, { action: st.tool === 'action' && US.actions ? US.actions.get(st.args.id) : null });
@@ -956,12 +988,13 @@
           try {
             result = await callTool(chat, st, hk, o);
             if (st.tool !== 'ask') tr({ kind: /^ERROR|^Not run|^Nothing to do|did not run/.test(String(result)) ? 'retry' : 'result', text: /^ERROR|^Not run|^Nothing to do/.test(String(result)) ? 'That didn’t go through – the AI is told and tries another way' : 'What came back', detail: clip(result, 700) });
-            if (risk !== 'read' && risk !== 'ai' && risk !== 'sees') changed = true;
+            if (risk !== 'read' && risk !== 'ai') unmet = NOT_RUN.test(String(result));
+            if (risk !== 'read' && risk !== 'ai' && risk !== 'sees' && !unmet) changed = true;
           } catch (e) {
             if (cancelled(e)) throw e;
             if (e && e.pause) paused = e;
             else {
-              const x = explain(e);
+              const x = explain(e); if (risk !== 'read' && risk !== 'ai') unmet = true;
               result = `ERROR: ${x.title} ${x.action || ''}`.trim();
               show({ k: 'result', text: `didn’t work: ${x.title}` });
               tr({ kind: 'error', text: `That step failed: ${x.title}`, detail: `${x.action || ''}\nThe AI is told and carries on.`.trim() });

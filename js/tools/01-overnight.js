@@ -93,7 +93,8 @@
     async recipe(job, o) {
       const r = US.recipes && US.recipes.list().find(x => x.id === o.recipe);
       if (!r) throw new US.UserError('NOTHING_FOUND', { title: 'No recipe chosen.', action: 'Choose one in Overnight prep on Home.' });
-      const out = await US.recipes.run(r, { job });
+      job.alone = true; let out;   // nobody is there to say yes to sending footage: such a step stops instead of waiting all night
+      try { out = await US.recipes.run(r, { job }); } finally { job.alone = false; }
       if (out.stoppedAt >= 0) return { summary: `“${r.name}”: ${out.done} of ${out.of} steps done – step ${out.stoppedAt + 1} is an edit, left for you to check (Ask › Recipes)` };
       return { summary: `“${r.name}”: all ${US.plural(out.of, 'step')} done` };
     },
