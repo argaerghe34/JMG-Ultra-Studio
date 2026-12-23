@@ -1,3 +1,37 @@
+## What's new in 1.3.56
+
+**The whole panel moves.** Buttons press, lists glide into order, and screens come in from the side you went to. The change itself happens at once and the movement follows, so you never wait for it. Prefer it still? Switch off *Settings › Layout › Animations*. It also stays still when your computer is set to reduce motion.
+
+- **Markers:** the buttons press, and a marker drops in once it's really placed.
+- **Silence Cut** counts up what it found, and results glide in when they're ready.
+- **Story and Pro View** move when you sort, open or rearrange, and stay still while you type, tick and scroll.
+- **Ask:** finished steps tick themselves off.
+- **The logo** moves when you click it.
+
+**mVFX: titles for the whole film.** All three show you what they'll do before they start:
+
+- **Name everyone…** adds a name title for each person the first time they speak on screen, using Story's transcripts.
+- **Titles from markers…** makes a card at every named marker.
+- **Restyle every title** gives every animated title in the sequence the same style, and keeps its words, place and length.
+
+**mVFX: new looks.**
+
+- **Pictures and pages:** slow photos, photos on a table, a newspaper front page, a marked page and a route on a map.
+- **Numbers:** counts, percentages, bars, years and the dates of a life.
+- **Freeze frames that cut the person out** of the background, on a Mac with macOS 14 or later. It's done on your computer, and nothing is sent.
+- **Five styles** in one press, and three fonts that come with Ultra Studio.
+
+**Fixed:**
+
+- **Hebrew and Arabic in animated titles** were drawn backwards. Titles you've already made need making again: *Restyle every title* does them in one go.
+- **mVFX titles** stay on the sequence you started on, even if you open another while they're being added.
+- **Ask:** the newest answer no longer hides behind the chat box.
+- **Markers:** the list keeps its place when you delete a marker or read the markers again.
+- **Story:** the start and end marks show their colour in Premiere.
+- **The tour's** card no longer runs off the bottom of the panel.
+
+@@TESTED@@
+
 ## What's new in 1.3.55
 
 **Ask gets on with it.** Ask still shows its plan, but no longer waits for you to approve it. It works through the steps and ticks them off as it goes.

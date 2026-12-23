@@ -17,3 +17,17 @@ test('every animation the styles use has its @keyframes', () => {
   assert.ok(used > 20, 'found the animations (' + used + ')');
   assert.deepStrictEqual(missing, []);
 });
+test('what shrinks under the finger still takes the click where it was (23 Dec 2026: half the presses on a button’s edge did nothing)', () => {
+  const rules = files(path.join(ROOT, 'css'), '.css').map(f => fs.readFileSync(f, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')).join('\n').match(/[^{}]+\{[^{}]*\}/g).map(r => [r.slice(0, r.indexOf('{')).trim(), r.slice(r.indexOf('{'))]);
+  const catcher = rules.filter(([s, b]) => /:active::after/.test(s) && /position: absolute/.test(b) && /inset: -/.test(b) && /z-index: -1/.test(b)).map(r => r[0]).join();
+  // buttons that move themselves while pressed (not something inside them, like the rail's icon)
+  const moved = rules.filter(([s, b]) => /:active$|:active,/.test(s) && !/slider/.test(s) && /transform: (?!none)/.test(b)).flatMap(([s]) => s.match(/\.[a-z][\w-]*(?=[^,]*:active)/g) || []).filter(c => !['.still', '.down', '.block', '.primary', '.main-action'].includes(c));
+  assert.ok(moved.length >= 8, moved.join());
+  assert.deepStrictEqual([...new Set(moved)].filter(c => !catcher.includes(c) && !/rail-btn|toggle/.test(c)), [], 'add it to the ::after rule in css/app.css');
+  // laid over nothing but its own button: only where the press really gives it a transform
+  const app = fs.readFileSync(path.join(ROOT, 'css', 'app.css'), 'utf8'); assert.ok(/:where\(:root:not\(\.still\)\) :where\(\.btn, [^)]*\):not\(:disabled\):active \{ transform/.test(app) && /:where\(:root:not\(\.still\)\) :where\(\.btn, [^)]*\):not\(:disabled\):active::after/.test(app));
+});
+test('Animations off: mVFX’s tiles and the hidden games stand still too', () => {
+  const m = fs.readFileSync(path.join(ROOT, 'js', 'tools', '39-mvfx.js'), 'utf8'), g = fs.readFileSync(path.join(ROOT, 'js', 'extra', 'game.js'), 'utf8');
+  assert.ok(/if \(calm\(\) && !once\) \{ stand\(\); return; \}/.test(m) && /k === 'ui\.motion'/.test(m)); assert.ok(/US\.motion\.wanted\(\)/.test(g));
+});

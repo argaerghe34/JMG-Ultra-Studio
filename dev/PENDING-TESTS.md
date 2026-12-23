@@ -5,7 +5,7 @@ run each test below, record the result here, and remove the entry once it passes
 GitHub page). The user asked for this on 23 Nov 2026. Follow the usual rules: only the test project, and only when
 Premiere/Resolve isn't in use (ask first).
 
-## mVFX: pictures, numbers, cut-out freeze frames, whole-film tools (branch claude/mvfx-next, 23 Dec 2026; for the build after next)
+## 1.3.56 – mVFX: pictures, numbers, cut-out freeze frames, whole-film tools (pull request 63)
 - Premiere, Mac: `node dev/e2e/run.js 54` (54, 54b, 54c still pass; 54d-mvfx-pictures is new)
 - Resolve, Mac: `node dev/e2e/run.js --resolve 54`
 - By hand, on a real interview cut with speakers named in Story: Name everyone… – each name lands while that person is on

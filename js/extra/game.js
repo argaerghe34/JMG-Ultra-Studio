@@ -81,7 +81,7 @@
     const g = canvas.getContext && canvas.getContext('2d'); if (g && g.scale) g.scale(dpr, dpr);
     const cs = getComputedStyle(document.documentElement), v = (n, d) => (cs.getPropertyValue(n) || '').trim() || d;
     const css = { bg: v('--bg', '#1e1e1e'), surface: v('--surface-2', '#333'), text: v('--text', '#eee'), text2: v('--text-2', '#aaa'), ok: v('--ok', '#3ecf8e'), err: v('--err', '#ff6363'), accent: v('--accent', '#7c6cf0'), accentHi: v('--accent-hi', '#9284ff'), gold: '#f5b942', coffee: '#c49a6c' };
-    const still = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    const still = !!(US.motion ? !US.motion.wanted() || US.motion.reduced() : window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
     const kit = g && makeKit(g, css, H, dpr, still);
     // the keys go to a box nobody sees: Premiere leaves the keyboard alone while something in a panel is being typed in
     const box = h('input.game-keys', { type: 'text', autocomplete: 'off', spellcheck: false, 'aria-label': `${def.name}: ${def.how}`, oninput: () => { box.value = ''; } });

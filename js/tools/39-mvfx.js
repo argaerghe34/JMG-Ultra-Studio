@@ -651,24 +651,29 @@
       const loops = p => p.kind !== 'motion' && p.kind !== 'title' && p.kind !== 'freeze';   // these have no settled state worth holding: the large preview keeps playing
       const io = typeof IntersectionObserver === 'function' ? new IntersectionObserver(es => { for (const e of es) { if (e.target === preview) previewSeen = e.isIntersecting; else { const t = tiles.find(x => x.el === e.target); if (t) t.seen = e.isIntersecting; } } wake(); }) : null;
       if (io && io.observe) io.observe(preview);
+      // Settings › Layout › Animations off (or the computer set to reduce motion): pictures that stand still; only Play plays
+      const calm = () => !!US.motion && (!US.motion.wanted() || US.motion.reduced());
+      function stand() { for (const t of tiles) if (t.seen) { try { settled(t.p, t.c, t.st); } catch (e) { t.seen = false; } } if (!once) { try { settled(preset, preview, pst, true); } catch (e) { /* keeps the last picture */ } } }
+      US.bus.on('settings', k => { if (k === 'ui.motion') wake(); });
       function tick(now) {
         raf = null;
         if (!shown || document.hidden) return;   // costs nothing while the tab or the panel is hidden
-        if (now - last >= 80) {                  // about 12 pictures a second is plenty at tile size
+        if (calm() && !once) { stand(); return; }
+        if (now - last >= 80 && !calm()) {       // about 12 pictures a second is plenty at tile size
           last = now;
           const sec = (now - t0) / 1000;
           for (const t of tiles) if (t.seen) { try { live(t.p, t.c, sec, t.st); } catch (e) { t.seen = false; } }
           if (previewSeen && !once && loops(preset)) { try { live(preset, preview, sec, pst, true); } catch (e) { /* keeps the last picture */ } }
         }
         if (once && previewSeen) { const t = (now - once.t0) / 1000; if (t >= once.len) { once = null; settled(preset, preview, pst, true); } else live(preset, preview, t, pst, true); }
-        if (tiles.some(t => t.seen) || once || (previewSeen && loops(preset))) raf = requestAnimationFrame(tick);
+        if (once || calm() || tiles.some(t => t.seen) || (previewSeen && loops(preset))) raf = requestAnimationFrame(tick);
       }
       function wake() { if (shown && !raf && !document.hidden) raf = requestAnimationFrame(tick); }
       document.addEventListener('visibilitychange', wake);
       function drawPreview() { if (!once) settled(preset, preview, pst, true); }
       /** Play the chosen preset once through in the large preview (titles), or start its loop again. */
       function play() {
-        if (loops(preset)) { t0 = performance.now(); once = null; wake(); return; }
+        if (loops(preset) && !calm()) { t0 = performance.now(); once = null; wake(); return; }
         const total = preset.kind === 'motion' ? Number(values.duration || preset.duration || 5) : preset.kind === 'freeze' ? 4.2 : 4.4;
         once = { t0: performance.now(), len: total }; wake();
         if (!shown) { once = null; drawPreview(); }

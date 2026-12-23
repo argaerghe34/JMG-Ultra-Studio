@@ -178,9 +178,14 @@ input.slider:focus::-webkit-slider-thumb { box-shadow: 0 0 0 4px var(--accent-so
 
 /* every button gives a little under the finger: the small ones more, the wide ones hardly. :where() so any rule wins */
 :where(button, .toggle, .chip, .tile, .input, .list-row.clickable) { transition: transform var(--t-settle) var(--e-out), background-color var(--t-quick) var(--e-out), border-color var(--t-quick) var(--e-out), color var(--t-quick) var(--e-out); }
-:where(.btn, .chip, .tile, .icon-btn, .ctx-chip, .ai-chip):not(:disabled):active { transform: scale(.96); transition-duration: var(--t-tap); }
-.btn.block:not(:disabled):active, .btn.main-action:not(:disabled):active { transform: scale(.988); }
-.icon-btn:not(:disabled):active { transform: scale(.88); }
+:where(:root:not(.still)) :where(.btn, .chip, .tile, .icon-btn, .ctx-chip):not(:disabled):active { transform: scale(.96); transition-duration: var(--t-tap); }
+:where(:root:not(.still)) .btn.block:not(:disabled):active, :where(:root:not(.still)) .btn.main-action:not(:disabled):active { transform: scale(.988); }
+:where(:root:not(.still)) .icon-btn:not(:disabled):active { transform: scale(.88); }
+/* …but it still takes the finger where it was: shrunk away from a pointer on its edge, the click would go to what's behind.
+   Under its contents (z-index), so a × inside a chip still gets its own click. Only for what really has a transform while
+   it's pressed: without one this would be laid over the whole box around the button */
+:where(:root:not(.still)) :where(.btn, .chip, .tile, .icon-btn, .ctx-chip):not(:disabled):active::after, :where(.marker-chip, .pad-btn, .pad-colour, .colour-thumb, .colour-shot):active::after { content: ""; position: absolute; z-index: -1; inset: -3px -2.6%; }
+:where(:root:not(.still)) .icon-btn:not(:disabled):active::after { inset: -8%; }
 input.slider::-webkit-slider-thumb { transition: transform var(--t-quick) var(--e-out); }
 input.slider:hover::-webkit-slider-thumb { transform: scale(1.1); }
 input.slider:active::-webkit-slider-thumb { transform: scale(1.3); }

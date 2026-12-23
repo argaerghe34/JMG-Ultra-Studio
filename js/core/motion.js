@@ -86,10 +86,11 @@
   M.box = el => (el && el.isConnected ? el.getBoundingClientRect() : null);
   M.slide = function (box, from, to, o = {}) {
     if (!box || !to || !M.on()) return;
-    const now = thumbs.get(box); if (now) { from = now.getBoundingClientRect(); now.remove(); thumbs.delete(box); box.classList.remove('sliding'); }
+    const now = thumbs.get(box), here = !!now && now.isConnected;   // the box may have been drawn afresh, and the mark on its way gone with it
+    if (now) { if (here) from = now.getBoundingClientRect(); now.remove(); thumbs.delete(box); box.classList.remove('sliding'); }
     const b = box.getBoundingClientRect(); let r = to.getBoundingClientRect();
     if (!from || !from.width || !r.width) return;
-    if (o.part) { r = o.part(r); if (!now) from = o.part(from); }   // the bar or underline inside the button
+    if (o.part) { r = o.part(r); if (!here) from = o.part(from); }   // the bar or underline inside the button
     if (Math.abs(from.left - r.left) < 1 && Math.abs(from.top - r.top) < 1) return;
     const i = document.createElement('i'); i.className = 'thumb ' + (o.cls || ''); i.setAttribute('aria-hidden', 'true');
     Object.assign(i.style, { left: (r.left - b.left - box.clientLeft + box.scrollLeft) + 'px', top: (r.top - b.top - box.clientTop + box.scrollTop) + 'px', width: r.width + 'px', height: r.height + 'px' });
