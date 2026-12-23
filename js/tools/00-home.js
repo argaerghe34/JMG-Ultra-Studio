@@ -166,7 +166,7 @@
       US.bus.on('overnight-report', drawNight);
       drawNight();
       // the guided Home's own parts: the project's stages with the next step, and what you did last
-      const guide = h('div'), recentBox = h('div');
+      const guide = h('div'), recentBox = h('div.home-recents');
       function renderGuide() {
         US.clear(guide); US.clear(recentBox);
         if (classic()) return;
@@ -178,11 +178,11 @@
           h('div.group-title', 'Next step'), h('div.tile-name.home-next-title', nx.title), h('div.muted', nx.text),
           nx.go ? h('div.row', ui.button(nx.go[0], { kind: 'primary', onClick: nx.go[1] }), nx.also ? ui.button(nx.also[0], { onClick: nx.also[1] }) : null) : null));
         const rs = recent().slice(0, 3).filter(x => US.tools.get(x.tool));
-        if (rs.length) recentBox.append(h('div.group-title', 'Pick up where you left off'), h('div.list', rs.map(x => {
+        if (rs.length) recentBox.append(h('div.group-title', 'Pick up where you left off'), ...rs.map(x => {
           const d = US.tools.get(x.tool);
           return h('button.tile.home-recent', { dataset: { tool: x.tool }, onclick: () => US.tools.open(x.tool) }, h('div.tool-icon', US.icon(d.icon, 15)),
             h('div', h('div.tile-name', d.name, ' ', h('span.pill' + (x.ok ? '.okp' : '.warnp'), x.ok ? 'done' : 'didn’t finish')), h('div.tile-blurb', US.keep(`${x.title} – ${x.summary}`)), h('div.field-hint', ago(x.t))));
-        })));
+        }));
       }
       const classic = () => !!(US.classicRail && US.classicRail());
       /** Guided: the stages and next step first, the tools, then this computer's checks. Classic: as before. */

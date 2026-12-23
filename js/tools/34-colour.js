@@ -4,7 +4,6 @@
   'use strict';
   const US = window.US, h = US.h, ui = US.ui;
   const fs = require('fs'), path = require('path');
-  US.addIcon('palette', 'M10 3a7 7 0 1 0 0 14c1 0 1.5-.7 1.5-1.4 0-.9-.8-1.2-.8-2 0-.7.6-1.1 1.3-1.1H14a3 3 0 0 0 3-3C17 5.8 14 3 10 3zM6.5 9.5h.01M8.5 6.5h.01M12 6.5h.01M14 9.5h.01');
 
   /* ---------- colour maths (pure, unit-tested) ---------- */
   function srgbToLinear(c) { c /= 255; return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); }

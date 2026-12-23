@@ -149,15 +149,16 @@
     card.style.left = left + 'px'; card.style.top = top + 'px';
   }
 
-  /** A short offer, once, the first time the new layout opens. */
+  /** A short offer, once, on the first run: a strip above the tab, so it never covers a button or a message. */
   function offerOnce() {
     if (US.settings.get('tour.offered', false)) return;
     US.settings.set('tour.offered', true);
-    const el = h('div.tour-offer', h('div.tour-title', 'A new, simpler layout'),
-      h('div.tour-text', 'Ultra Studio’s tools are now grouped by the stages of your edit. Take a one-minute tour?'),
-      h('div.tour-buttons', ui.button('Not now', { kind: 'ghost', small: true, onClick: () => el.remove() }), h('span.grow'),
+    const el = h('div.tour-offer',
+      h('div.tour-text', 'See where everything is in a one-minute tour?'),
+      h('div.tour-buttons', ui.button('Not now', { kind: 'ghost', small: true, onClick: () => el.remove() }),
         ui.button('Take the tour', { kind: 'primary', small: true, onClick: () => { el.remove(); start('overview'); } })));
-    document.body.appendChild(el);
+    const content = document.querySelector('#app .content');
+    if (content) content.prepend(el); else document.body.appendChild(el);
   }
   US.bus.on('ready', () => setTimeout(offerOnce, 1200));
 

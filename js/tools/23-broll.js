@@ -3,10 +3,9 @@
 (function () {
   'use strict';
   const US = window.US, h = US.h, ui = US.ui;
-  US.addIcon('broll', 'M3 5h14v10H3zM3 8h14M3 12h14M6 5v3M10 5v3M14 5v3M6 12v3M10 12v3M14 12v3');
 
   /* the engine (where cutaways help, which moment goes where, laying them on a copy) is Story's: js/tools/22-story-broll.js */
-  const { findSpots, coverSequence } = US.broll, V = () => US.vision;
+  const { NOT_BROLL, findSpots, coverSequence } = US.broll, V = () => US.vision;
 
   async function makeCopy(job, opts) {
     const s = US.ctx.sequence; if (!s) throw new US.UserError('NO_SEQUENCE');

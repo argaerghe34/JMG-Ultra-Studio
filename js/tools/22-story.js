@@ -1933,9 +1933,10 @@
   }
   /** “Claude Opus 5.5 has your 2,340 lines until 15:42 – each request reads them for about 1¢, plus its answer.” */
   function contextLine() {
-    const c = contextInfo(), fmt = US.ai.fmtUSD, n = c.lines.toLocaleString('en-GB');
-    if (c.until) return `${US.ai.label()} has your ${n} lines until ${new Date(c.until).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })} – each request reads them for about ${fmt(c.again)}, plus its answer.`;
-    return `${US.ai.label()} reads all ${n} lines once (about ${fmt(c.first)}${c.parts > 1 ? ` in ${c.parts} parts` : ''}) and keeps them for an hour: every request after that – Themes, Find more, Moments, Questions, Ask – reads them for about ${fmt(c.again)}, plus its answer.`;
+    if (!US.ai || US.ai.provider() === 'none') return '';   // no AI: nothing is read and nothing costs anything
+    const c = contextInfo(), fmt = usd => { const t = US.ai.fmtUSD(usd); return /^under/.test(t) ? t : 'about ' + t; }, n = c.lines.toLocaleString('en-GB');
+    if (c.until) return `${US.ai.label()} has your ${n} lines until ${new Date(c.until).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })} – each request reads them for ${fmt(c.again)}, plus its answer.`;
+    return `${US.ai.label()} reads all ${n} lines once (${fmt(c.first)}${c.parts > 1 ? ` in ${c.parts} parts` : ''}) and keeps them for an hour: every request after that – Themes, Find more, Moments, Questions, Ask – reads them for ${fmt(c.again)}, plus its answer.`;
   }
   /** Find every answer to the editor's questions (with AI: full answers; without: the lines that share the words). */
   async function findAnswers(job, { questions, useAI = false }) {
