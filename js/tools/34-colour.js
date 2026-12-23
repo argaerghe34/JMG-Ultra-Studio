@@ -554,7 +554,7 @@
 
   /* ---------- the tool ---------- */
   US.tools.register({
-    id: 'colour', name: 'Colour', short: 'Colour', icon: 'palette', group: 'finish', order: 29,
+    id: 'colour', name: 'Colour', icon: 'palette', group: 'finish', order: 29,
     blurb: 'Looks and LUTs previewed on your shot, grading, camera matching and log footage.',
     hostFns: ['colourClips', 'colourSet', 'colourGet', 'colourPresets', 'colourApplyPreset', 'colourSpaces', 'colourSetSpace', 'colourPreviewSetup', 'colourPreviewRender', 'colourPreviewCleanup'],
     create() {
@@ -672,7 +672,7 @@
         const added = await US.host.call('colourApplyPreset', { seqId: s.id, clips: clips.map(refOf), preset: chosen });
         const st = intensity.get(); if (st < 100) await US.host.call('colourSet', { seqId: s.id, clips: added.map(x => ({ track: x.track, index: x.index, instance: x.instance })), values: { intensity: st } });
         return { summary: `“${chosen}” on ${US.plural(clips.length, 'clip')}` };
-      }));
+      }), { stay: true });
       applyLook.setEnabled(false);
       panes.looks.append(ui.card(family, camField, prepNote, filter, grid, intensity, applyLook,
         h('div.field-hint', 'Each look is added as its own Lumetri effect, so you can switch it off or delete it in Effect Controls. Previews show the look’s colour; a look that also blurs, sharpens or vignettes does that only when applied.')));

@@ -14,7 +14,7 @@ Everything in JMG Ultra Studio works without AI. A key makes Story's themes (you
 | Moments – Only the best (120 checked) | about 15¢ | about 9¢ | 7¢ | under 1¢ |
 | Moments – Balanced (240 checked) | about 31¢ | about 19¢ | 16¢ | under 1¢ |
 | Moments – Everything useful (all 384) | about 51¢ | about 33¢ | 26¢ | about 1¢ |
-| An Assistant request | 2–5¢ | | 1–3¢ | under 1¢ |
+| An Ask request | 2–5¢ | | 1–3¢ | under 1¢ |
 
 **Asking again soon after is cheaper.** Ultra Studio sends your transcripts in a form Claude can reuse – for an hour for narratives and the Assistant (which you tend to repeat), five minutes for the rest – which is what the "asked again" column shows.
 

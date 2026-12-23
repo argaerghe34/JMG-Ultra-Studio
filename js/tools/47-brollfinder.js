@@ -502,7 +502,7 @@
   let fill = null;   // set by the open tab: put a request in the box (Ask uses it)
 
   US.tools.register({
-    id: 'brollfinder', name: 'B-roll finder', short: 'B-roll finder', icon: 'brollfinder', group: 'selects', order: 47,
+    id: 'brollfinder', name: 'B-roll finder', icon: 'brollfinder', group: 'selects', order: 47,
     blurb: 'Type what you need; it finds free stock footage online, shows you the options, and downloads only the ones you tick.',
     hostFns: ['importFiles', 'storyClips', 'storyCue', 'storySourceRange', 'brollPlace'],
     tour: [
@@ -679,7 +679,7 @@
         // ticked to start with: everything free to use; footage that needs permission has to be ticked on purpose
         for (const x of found) for (const c of x.clips) if (c.licence && c.licence.free) ticked.add(x.term + '\n' + c.key);
         drawResults(); drawDownload();
-      }, { icon: 'search' });
+      }, { icon: 'search', stay: true });
       go.dataset.bf = 'find';
 
       fill = text => { if (text) { query.value = String(text); count(); } };

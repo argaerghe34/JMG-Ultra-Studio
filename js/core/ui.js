@@ -67,9 +67,12 @@
     if (small) b.classList.add('small'); if (block) b.classList.add('block');
     return b;
   };
-  /** Primary action that greys out while any job runs. */
+  /** Primary action that greys out while any job runs. On its own at the end of a tool's screen it stays in view at the
+      bottom while its settings scroll (css: .main-action); inside a long card, ask for that with {stay: true}. */
   ui.actionButton = function (label, onClick, opts = {}) {
     const b = ui.button(label, Object.assign({ kind: 'primary', block: true }, opts, { onClick: async () => { if (US.jobs.current) return; await onClick(); } }));
+    if (opts.block !== false) b.classList.add('main-action');
+    if (opts.stay) b.classList.add('stay');
     // Redraws throw buttons away, so a button that has left the page drops its bus listeners (they kept the old
     // DOM alive and ran on every job end). If it is put back later, the first pointer or focus on it listens again.
     let offs = null, seen = false;

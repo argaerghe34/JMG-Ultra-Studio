@@ -310,7 +310,7 @@
 
   /* ---------- the tab ---------- */
   US.tools.register({
-    id: 'markers', name: 'Markers', short: 'Markers', icon: 'target', group: 'finish', order: 29,
+    id: 'markers', name: 'Markers', icon: 'target', group: 'finish', order: 29,
     blurb: 'Every marker in one list – search, recolour, rename, move and delete them; add them from notes, at cuts or every so often; export them. Client notes from an email, ticked off as you go; markers carried to a new cut. And colour the selected clips with one press.',
     hostFns: ['sequenceInfo', 'storySequenceTiming', 'addSequenceMarkers', 'removeSequenceMarkers', 'updateMarkers', 'clipMarkers', 'addClipMarkers', 'removeClipMarkers', 'selectionList', 'setPlayhead', 'showInSource', 'listSequences', 'exportFrame', 'clipColourFocus', 'clipColourApply'],
     create() {

@@ -206,7 +206,7 @@
 
   /* ---------- the tool ---------- */
   US.tools.register({
-    id: 'podcast', name: 'Podcast', short: 'Podcast', icon: 'cameras', group: 'cut', order: 19,
+    id: 'podcast', name: 'Podcast', icon: 'cameras', group: 'cut', order: 19,
     blurb: 'Cuts between the cameras of a video podcast by who is speaking – with an editor’s rules, re-switchable.',
     hostFns: ['sequenceInfo', 'renderAudio', 'cloneSequence', 'podSwitch', 'lockedTracksWithClips', 'openSequence', 'setPlayhead'],
     create() {

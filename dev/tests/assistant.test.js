@@ -76,7 +76,7 @@ test('AI planning sends the action list, constrains ids, and is validated', asyn
     assert.strictEqual(req.schema.properties.steps.items.additionalProperties, false);
     assert.ok(Array.isArray(req.system) && req.system.length === 1 && req.system[0].cache === '1h', 'the instructions and action list are one block, cached for an hour');
     assert.ok(/silence\.cut/.test(req.system[0].text) && /ONLY the actions/.test(req.system[0].text));
-    assert.ok(/Request: tighten up/.test(req.user) && req.feature === 'Assistant plan');
+    assert.ok(/Request: tighten up/.test(req.user) && req.feature === 'Ask plan');
   } finally { US.ai = saved; }
 });
 test('suggestions point at the closest built-in command', () => {

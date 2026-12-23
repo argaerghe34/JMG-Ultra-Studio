@@ -218,7 +218,7 @@ public static class UsThumb {
 
   /* ---------- the tool ---------- */
   US.tools.register({
-    id: 'mcselects', name: 'MC Selects', short: 'MC Sel', icon: 'cameras', group: 'selects', order: 12,
+    id: 'mcselects', name: 'MC Selects', icon: 'cameras', group: 'selects', order: 12,
     blurb: 'From your cut multicam edit, a sequence of just the cameras you keep, each clip as you cut it.',
     hostFns: ['mcRead', 'mcBuild', 'newSequence', 'placeClips'].concat(US.app && US.app.is('resolve') ? [] : ['storyProjectFile']),
     create() {

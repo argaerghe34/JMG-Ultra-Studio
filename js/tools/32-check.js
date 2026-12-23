@@ -207,7 +207,7 @@
   }
 
   US.tools.register({
-    id: 'check', name: 'Final Check', short: 'Check', icon: 'check', group: 'finish', order: 32,
+    id: 'check', name: 'Final Check', icon: 'check', group: 'finish', order: 32,
     blurb: 'Catches black gaps, flash frames and offline media; compares two versions.',
     hostFns: ['sequenceInfo', 'setPlayhead', 'addSequenceMarkers', 'tidyAudit', 'tidyMove'],
     create() {

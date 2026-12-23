@@ -277,7 +277,7 @@
   /* ---------- the tab ---------- */
   const opts = () => Object.assign({ toBin: true, folder: '', binId: '', quality: 'premiere', playlist: false, signIn: 'off', browser: 'firefox', cookies: '' }, US.settings.get('youtube', {}));
   US.tools.register({
-    id: 'youtube', name: 'Download', short: 'Download', icon: 'download', group: 'selects', order: 14,
+    id: 'youtube', name: 'Download', icon: 'download', group: 'selects', order: 14,
     hostFns: ['listBins', 'importFiles'],
     create() {
       const v = ui.toolView({ icon: 'download', title: 'Download', blurb: 'Paste links from YouTube, Vimeo, Instagram, TikTok, Facebook, X and most other video sites: each video is downloaded to the folder you choose and imported into your bin, ready to edit.' });
@@ -373,7 +373,7 @@
           h('div.row', folderLine, ui.button('Choose folder…', { small: true, kind: 'ghost', icon: 'folder', onClick: () => { try { const r = US.app.pickFiles({ folder: true, title: 'Where should the downloads go?', start: o.folder || defaultFolder() }); if (r[0]) { o.folder = US.normPath(r[0]); save(); showFolder(); } } catch (e) { ui.showError(e); } } }),
             ui.button('Open', { small: true, kind: 'ghost', onClick: () => { const f = US.fsx.ensureDir(o.folder || defaultFolder()); cp.exec((isWin ? 'explorer "' : 'open "') + f + '"'); } })),
           ui.field('Quality', quality), qHint),
-        ui.card(setupBox, go, signedLine, h('div.field-hint', 'Only download videos you own or have permission to use.')));
+        ui.card(setupBox, signedLine, h('div.field-hint', 'Only download videos you own or have permission to use.')), go);
       count(); showFolder(); drawSetup(); drawSignedIn(); showWhere();
       return { el: v.el, onShow() { o = opts(); where.set(o.toBin === false ? 'folder' : 'bin'); quality.set(QUALITY[o.quality] ? o.quality : 'premiere'); qHint.textContent = (QUALITY[o.quality] || QUALITY.premiere).hint; fillBins(); showFolder(); drawSetup(); drawSignedIn(); showWhere(); } };
     }

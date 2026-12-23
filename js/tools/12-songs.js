@@ -163,7 +163,7 @@
   });
 
   US.tools.register({
-    id: 'songs', name: 'Song Splitter', short: 'Songs', icon: 'songs', group: 'find', order: 12,
+    id: 'songs', name: 'Song Splitter', icon: 'songs', group: 'find', order: 12,
     blurb: 'Splits a concert or event into songs, applause and talk. Markers, subclips or a sequence per song.',
     hostFns: ['renderAudio', 'addClipMarkers', 'addSequenceMarkers', 'createSubclips', 'newSequence', 'placeClips', 'cloneSequence', 'extractRanges', 'audioClipRange', 'labelLayers', 'removeLabelLayers', 'lockedTracksWithClips', 'deleteSequence'],
     create() {

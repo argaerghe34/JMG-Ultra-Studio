@@ -84,7 +84,7 @@
       }
       function status() {
         const p = US.ai.provider(), off = US.ai.projectOffline();
-        aiStatus.textContent = (off ? `This project is set to keep everything on this computer – ${p === 'local' ? `${US.ai.label()} is used for it.` : 'no AI is used for it (choose a local model below to use one).'} ` : '') + (p === 'none' ? (off ? '' : 'AI is off. Every tool still works; the Assistant uses its built-in commands.') : off ? '' : `Using ${US.ai.label()} for AI requests.${p === 'gemini' ? ' Free within Google’s daily allowance (see the Gemini model below for what that means).' : p === 'local' ? ' Nothing leaves this computer – not even text.' : ''}`);
+        aiStatus.textContent = (off ? `This project is set to keep everything on this computer – ${p === 'local' ? `${US.ai.label()} is used for it.` : 'no AI is used for it (choose a local model below to use one).'} ` : '') + (p === 'none' ? (off ? '' : 'AI is off. Every tool still works; Ask uses its built-in commands.') : off ? '' : `Using ${US.ai.label()} for AI requests.${p === 'gemini' ? ' Free within Google’s daily allowance (see the Gemini model below for what that means).' : p === 'local' ? ' Nothing leaves this computer – not even text.' : ''}`);
         drawGemini();
         renderSpend();
       }
@@ -123,7 +123,7 @@
         const opts = [{ value: US.ai.GEMINI_DEFAULT, label: `Google’s newest Flash${/latest/.test(latest) ? '' : ` – now ${latest}`}` }].concat((gemList || []).map(id => ({ value: id, label: US.ai.geminiName(id) })));
         if (!opts.some(o => o.value === cur)) opts.push({ value: cur, label: US.ai.geminiName(cur) });
         gemSel.setOptions(opts, cur);
-        gemHint.textContent = `Story and the Assistant use ${US.ai.geminiName(cur)}; quick requests (the Assistant’s plans) use ${lite}.`;
+        gemHint.textContent = `Story and Ask use ${US.ai.geminiName(cur)}; quick requests (Ask’s plans) use ${lite}.`;
       }
       const gemHint = h('span');
       const gemCheck = ui.button('Check models', { small: true, kind: 'ghost', title: 'Ask Google which Gemini models your key can use', onClick: async () => { gemList = await US.ai.geminiModels(); drawGemini(); ui.toast({ type: gemList.length ? 'ok' : 'warn', title: gemList.length ? `${gemList.length} Gemini models available` : 'Couldn’t list the models', text: gemList.length ? `Newest: ${US.ai.geminiName(gemList[0])}` : 'Check the Gemini key and the internet connection.', timeout: 4000 }); } });
@@ -201,7 +201,7 @@
           spendBox, keysBox,
           h('div.grid2', ui.field('Ask before a request costing', askSel), ui.field('Monthly limit (US$)', capInput, 'Ultra Studio stops before going over it. Also set a limit at console.anthropic.com.')),
           ui.toggle({ label: 'My Gemini key is billed', hint: 'With billing switched on in Google AI Studio, Gemini is counted at Google’s paid rate – here and against the monthly limit. Off: counted as free (within Google’s allowance).', value: US.settings.get('ai.geminiBilled', false) === true, onChange: x => { US.settings.set('ai.geminiBilled', !!x); renderSpend(); } }),
-          h('div.field-hint', 'Measured on a 54-interview project with Opus: Find themes ≈ 32¢, Find more ≈ 14¢, a narrative cut ≈ 28¢, Moments ≈ 31¢, an Assistant request 2–5¢ – about $5 for a whole documentary. Asking again soon after costs less. Gemini is free within its daily allowance.')
+          h('div.field-hint', 'Measured on a 54-interview project with Opus: Find themes ≈ 32¢, Find more ≈ 14¢, a narrative cut ≈ 28¢, Moments ≈ 31¢, an Ask request 2–5¢ – about $5 for a whole documentary. Asking again soon after costs less. Gemini is free within its daily allowance.')
         ], { hint: 'spending, keys, limits' }));
       aiCard.dataset.section = 'ai';
       // sections other files add (US.settingsSections.register, js/core/app.js): each a closed dropdown under AI

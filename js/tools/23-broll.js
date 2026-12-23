@@ -29,7 +29,7 @@
 
   /* ---------- the tool ---------- */
   US.tools.register({
-    id: 'broll', name: 'B-roll', short: 'B-roll', icon: 'broll', group: 'cut', order: 23,
+    id: 'broll', name: 'B-roll', icon: 'broll', group: 'cut', order: 23,
     blurb: 'Cover jump cuts and long talking heads with your best B-roll.',
     hostFns: ['brollPlace', 'cloneSequence', 'sequenceInfo'],
     create() {

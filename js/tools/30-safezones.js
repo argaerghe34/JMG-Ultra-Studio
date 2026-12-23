@@ -208,7 +208,7 @@
   });
 
   US.tools.register({
-    id: 'safezones', name: 'Safe Zones', short: 'Safe', icon: 'safe', group: 'finish', order: 30,
+    id: 'safezones', name: 'Safe Zones', icon: 'safe', group: 'finish', order: 30,
     blurb: 'Social crop and app-button guides (or plain grey), and letterbox bars to any shape.',
     hostFns: ['placeGuide', 'guideStatus', 'showGuides', 'removeGuides', 'findGuideItem'],
     create() {

@@ -381,7 +381,7 @@
 
   /* ---------- the tab ---------- */
   US.tools.register({
-    id: 'producer', name: 'Producer', short: 'Producer', icon: 'producer', group: 'find', order: 24,
+    id: 'producer', name: 'Producer', icon: 'producer', group: 'find', order: 24,
     blurb: 'A producer who has read everything: talk it through, get notes on your cut, and the questions for a pick-up interview.',
     hostFns: ['sequenceInfo', 'storySequenceTiming', 'listSequences', 'setPlayhead', 'addSequenceMarkers', 'removeSequenceMarkers', 'editRead', 'editProject', 'editApply', 'cloneSequence', 'listBins', 'deleteSequence', 'askStamp', 'askRemoveBins'],
     create() {

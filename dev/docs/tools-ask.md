@@ -1,4 +1,4 @@
-### Assistant – just ask
+### Ask – the AI
 
 One chat box for everything. Type what you want in your own words: *“cut the silences”*, *“a cross dissolve on every cut on V1”*, *“put all the drone clips in a Drone bin”*, *“every story about Grandma, in the order it happened”*, *“lower thirds with the speaker’s name the first time each person talks”*, *“tighten this cut, then check it”*, *“how do I export just the audio?”*. There are no modes to choose – it works out whether you want a tool run, a sequence or the project changed, a question about your interviews answered, or several of those one after another.
 

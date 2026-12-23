@@ -472,7 +472,7 @@
 
   /* ====================== the screen ====================== */
   US.tools.register({
-    id: 'autosync', name: 'Auto Sync', short: 'Auto Sync', icon: 'autosync', group: 'cut', order: 48,
+    id: 'autosync', name: 'Auto Sync', icon: 'autosync', group: 'cut', order: 48,
     blurb: 'Lines up your cameras and sound recorders by the sound they share, in a new sequence.',
     hostFns: ['syncBuild', 'syncTimecodes', 'itemsInfo', 'sequenceInfo', 'openSequence'],
     tour: [

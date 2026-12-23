@@ -276,7 +276,7 @@
 
   /* ---------- the tab ---------- */
   US.tools.register({
-    id: 'wiki', name: 'Story wiki', short: 'Wiki', icon: 'wiki', group: 'find', order: 22.5,
+    id: 'wiki', name: 'Story wiki', icon: 'wiki', group: 'find', order: 22.5,
     blurb: 'Look anything up in the story: an overview, each interview in brief, and the people, places and dates – each fact with the line that says it.',
     hostFns: ['storyCue'],
     create() {
