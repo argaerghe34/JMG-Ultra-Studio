@@ -271,9 +271,9 @@
       const mod = US.fsx && US.fsx.isWin ? 'Ctrl' : '⌘';
 
       const find = h('input.input.sl-find', { type: 'text', placeholder: 'Filter – words, speaker or theme', spellcheck: false, 'aria-label': 'Filter the lines' });
-      const picky = ui.segmented({ options: LEVELS.map(([value, label]) => ({ value, label })), value: 'balanced', onChange: x => { level = x; draw(); } });
-      const listBtn = h('button.btn.ghost.small.pv-listbtn', { onclick: () => { listHidden = !listHidden; set('listHidden', listHidden); drawShell(); applyCols(); } });
-      const inspBtn = h('button.btn.ghost.small.pv-inspbtn', { onclick: () => { inspHidden = !inspHidden; set('detailsHidden', inspHidden); drawShell(); applyCols(); drawRows(true); } });
+      const picky = ui.segmented({ options: LEVELS.map(([value, label]) => ({ value, label })), value: 'balanced', onChange: x => { level = x; asked(draw); } });
+      const listBtn = h('button.btn.ghost.small.pv-listbtn', { onclick: () => { listHidden = !listHidden; set('listHidden', listHidden); drawShell(); applyCols(); if (!listHidden) US.motion.enter(listEl, { from: 'left' }); } });
+      const inspBtn = h('button.btn.ghost.small.pv-inspbtn', { onclick: () => { inspHidden = !inspHidden; set('detailsHidden', inspHidden); drawShell(); applyCols(); drawRows(true); if (!inspHidden) US.motion.enter(insp, { from: 'right' }); } });
       const summary = h('div.sl-sum');
       const rowH = () => (oneRow ? P.ROW_H : P.ROW_H2);   // every row the same height, so thousands of lines stay quick
       const listEl = h('div.sl-themes.pv-list', { 'aria-label': 'What the table shows' });
@@ -286,11 +286,21 @@
       const opts = h('div.pv-opts');
       const empty = h('div');
       const keys = h('div.sl-keys', 'Keys: ', h('span.kbd', 'J'), h('span.kbd', 'K'), ' move · ', h('span.kbd', 'space'), ' play · ', h('span.kbd', 'X'), ' tick · ', h('span.kbd', '↵'), ' at the playhead · ', h('span.kbd', '/'), ` filter · shift- or ${mod}-click ticks several · drag a column’s edge to resize it, its title to move it, right-click it to hide it`);
-      const dSel = ui.select({ options: P.DELIVERY_FILTERS.map(([value, label]) => ({ value, label })), value: 'any', onChange: x => { dFilter = x; draw(); } });
+      const dSel = ui.select({ options: P.DELIVERY_FILTERS.map(([value, label]) => ({ value, label })), value: 'any', onChange: x => { dFilter = x; asked(draw); } });
       const dBox = h('span.pv-dfilter.hidden', { title: 'Show lines by how they are said (Listen to delivery)' }, dSel.el || dSel);
       const tools = h('div.sl-tools', listBtn, find, picky.el || picky, dBox, summary, inspBtn);
       v.body.append(tools, opts, bar, empty, body, keys);
       find.addEventListener('input', () => { query = find.value.trim().toLowerCase(); draw(); });
+
+      /** A sort, a theme or a filter the person chose: the rows in sight glide to their new places, new ones fade in. Not for
+          typing, ticking, picking, scrolling or a redraw for any other reason. */
+      const asked = change => US.motion.glide(() => rowsEl.children, change, { key: x => x.dataset.id, enter: x => US.motion.play(x, [{ opacity: 0 }, { opacity: 1 }], { t: 'quick', key: 'enter' }) });
+      /** Another entry of the list on the left: the mark slides to it. */
+      function chosen(id) {
+        const was = US.motion.on() && US.motion.box(listEl.querySelector('.sl-theme.on'));
+        asked(() => { choose(id); draw(); });
+        if (was) US.motion.slide(listEl, was, listEl.querySelector('.sl-theme.on'), { cls: 'pv-thumb' });
+      }
 
       /* ---------- what's shown ---------- */
       function levelOf(s) { let best = 'balanced', d = 9; for (const [k] of LEVELS) { const x = Math.abs(S().PICKY_LEVELS[k] - s); if (x < d) { d = x; best = k; } } return best; }
@@ -379,18 +389,18 @@
 
       /* ---------- the list on the left: a group each for Themes, Find searches, Questions, Moments, Archived ---------- */
       function drawList() {
-        US.clear(listEl);
+        US.clear(listEl).classList.remove('sliding');
         const st = S().state();
         for (const g of groupList) {
           const closed = !!folded[g.id];
-          listEl.appendChild(h('button.pv-gh' + (closed ? '.closed' : ''), { dataset: { group: g.id }, 'aria-expanded': String(!closed), title: closed ? 'Show' : 'Hide', onclick: () => { if (closed) delete folded[g.id]; else folded[g.id] = true; set('folded', folded); drawList(); } },
+          listEl.appendChild(h('button.pv-gh' + (closed ? '.closed' : ''), { dataset: { group: g.id }, 'aria-expanded': String(!closed), title: closed ? 'Show' : 'Hide', onclick: () => { if (closed) delete folded[g.id]; else folded[g.id] = true; set('folded', folded); foldGroup(g.id, !closed); } },
             US.icon('chevron', 12), h('span.pv-gt', g.title), h('span.sl-n', String(g.items.length - (g.id === 'themes' ? 2 : g.id === 'questions' || g.id === 'moments' ? 1 : 0)))));
           if (closed) continue;
-          const boxEl = h('div.pv-group', { role: 'listbox', 'aria-label': g.title });
+          const boxEl = h('div.pv-group', { dataset: { items: g.id }, role: 'listbox', 'aria-label': g.title });
           for (const it of g.items) {
             const e = it.entry, arch = g.id === 'archived';
             boxEl.appendChild(h('div.pv-item' + (source === it.id ? '.on' : ''),
-              h('button.sl-theme' + (source === it.id ? '.on' : ''), { role: 'option', dataset: { source: it.id }, title: e ? `${e.mode === 'more' ? 'Find more' : 'Search'}: ${e.q}${e.at ? ' · ' + new Date(e.at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : ''}` : it.name, onclick: () => { choose(it.id); draw(); } },
+              h('button.sl-theme' + (source === it.id ? '.on' : ''), { role: 'option', dataset: { source: it.id }, title: e ? `${e.mode === 'more' ? 'Find more' : 'Search'}: ${e.q}${e.at ? ' · ' + new Date(e.at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : ''}` : it.name, onclick: () => { if (it.id !== source) chosen(it.id); else draw(); } },
                 e ? h('span.pv-mark', e.mode === 'more' ? '✦' : US.icon('search', 11)) : h('span.sl-sw', { style: { background: it.hex } }),
                 h('span.sl-tname', US.keep(it.name)), it.n != null ? h('span.sl-n', String(it.n)) : null),
               e && !arch ? h('button.icon-btn.pv-x', { title: 'Hide this search – it goes to Archived, at the bottom of the list', 'aria-label': 'Archive this search', dataset: { archive: e.id }, onclick: () => { P.setArchived(st, e.id, true); S().save(); if (source === it.id) choose('all'); draw(); } }, US.icon('eyeoff', 12)) : null,
@@ -403,6 +413,12 @@
         }
       }
 
+      function foldGroup(id, shut) {
+        US.motion.glide(() => listEl.children, drawList, { t: 'settle', key: x => x.dataset.group || 'items ' + x.dataset.items, enter: x => US.motion.enter(x, { from: 'above', by: 6 }) });
+        const i = listEl.querySelector(`[data-group="${id}"] .icon`);
+        if (i) US.motion.play(i, [{ transform: shut ? 'rotate(90deg)' : 'none' }, { transform: shut ? 'none' : 'rotate(90deg)' }]);
+      }
+
       /* ---------- “used” and the columns ---------- */
       function drawOpts() {
         const seq = US.ctx.sequence, fresh = used && seq && used.seqId === seq.id;
@@ -410,7 +426,7 @@
         const status = !seq ? 'Open a sequence to see which lines are in it.' : fresh ? [`${US.plural(used.ids.size, 'line')} of your interviews found in “`, US.keep(seq.name), '”.'] : ['Not checked for “', US.keep(seq.name), '” yet.'];
         US.clear(opts).appendChild(ui.section('Used lines and columns', [
           ui.toggle({ label: 'Mark lines already in the open sequence', hint: 'A tick in a “Used” column. Story compares the clips in the sequence with the transcripts: a line counts as used when any part of it is in the sequence, on any track.', value: showUsed, onChange: x => { showUsed = x; set('used', x); if (x && !usedNow()) checkUsed(); else draw(); } }),
-          ui.toggle({ label: 'Hide used lines', hint: 'Leaves only what isn’t in the open sequence yet.', value: hideUsed, onChange: x => { hideUsed = x; set('hideUsed', x); if (x && !usedNow()) checkUsed(); else draw(); } }),
+          ui.toggle({ label: 'Hide used lines', hint: 'Leaves only what isn’t in the open sequence yet.', value: hideUsed, onChange: x => { hideUsed = x; set('hideUsed', x); if (x && !usedNow()) checkUsed(); else asked(draw); } }),
           h('div.row', h('span.field-hint.grow', status), ui.button(fresh ? 'Check again' : 'Check now', { small: true, icon: 'refresh', disabled: !seq, title: 'Read the open sequence again (after you’ve cut in it)', onClick: () => checkUsed() })),
           ui.toggle({ label: 'Show each line on two rows', hint: 'More of each line to read. Off: one row each, so more lines fit.', value: !oneRow, onChange: x => { oneRow = !x; set('oneRow', oneRow); drawShell(); drawRows(true); if (cursor) reveal(cursor); } }),
           h('div.row', h('span.field-hint.grow', 'Columns: drag the edge of a column’s title to make it wider or narrower; press and drag a title to move the column; hide or show columns with the cog at the end of the titles, or right-click a title. Kept on this computer.'),
@@ -445,7 +461,7 @@
           const grip = h('span.pv-grip', { title: 'Drag to change the width', 'aria-hidden': 'true' });
           const th = h('div.pv-th.pv-c-' + id, { dataset: { col: id } }, btn, grip);
           btn.addEventListener('pointerdown', e => startMove(e, id, th));
-          btn.addEventListener('click', () => { if (moved) { moved = false; return; } sort = { key: id, dir: sort.key === id ? -sort.dir : 1 }; draw(); });
+          btn.addEventListener('click', () => { if (moved) { moved = false; return; } sort = { key: id, dir: sort.key === id ? -sort.dir : 1 }; asked(draw); });
           grip.addEventListener('pointerdown', e => startResize(e, id, th));
           th.addEventListener('contextmenu', e => { e.preventDefault(); colMenu({ col: id, x: e.clientX }); });
           headEl.appendChild(th);
@@ -459,6 +475,7 @@
       function menuKey(e) { if (e.key === 'Escape') { closeMenu(); table.focus({ preventScroll: true }); } }
       /** Which columns show: a tick box each (from the button at the end of the titles, or a right-click on a title – then with “Hide this column”). */
       function colMenu({ col = null, x = null }) {
+        const again0 = !!menuEl;
         closeMenu();
         const mid = table.parentNode, box = mid.getBoundingClientRect();
         const hide = (id, on) => { if (id === 'used') { showUsed = !on; set('used', showUsed); } else { P.setHidden(lay, id, on); set('cols', lay); } };
@@ -471,7 +488,7 @@
             return h('label.pv-colopt' + (fixed ? '.fixed' : ''), { title: fixed ? 'The line itself always shows' : id === 'used' ? 'Marks the lines already in the open sequence' : '' },
               h('input', { type: 'checkbox', checked: on, disabled: fixed, dataset: { colshow: id }, onchange: e => { hide(id, !e.target.checked); if (id === 'used') drawOpts(); again(); } }), h('span', c.title && c.id === 'star' ? 'Star' : c.label)); }),
           h('button.pv-colhide', { role: 'menuitem', dataset: { colreset: '1' }, onclick: () => { lay = P.layout(null); set('cols', null); closeMenu(); draw(); } }, 'Reset the columns'));
-        mid.appendChild(menuEl);
+        mid.appendChild(menuEl); if (!again0) US.motion.enter(menuEl, { from: 'above', by: 4, t: 'quick' });
         if (x != null) menuEl.style.left = Math.max(4, Math.min(x - box.left, box.width - 190)) + 'px'; else menuEl.style.right = '4px';
         document.addEventListener('pointerdown', menuAway, true); document.addEventListener('keydown', menuKey, true);
       }
@@ -607,8 +624,9 @@
         if (e && (e.metaKey || e.ctrlKey)) { sel.has(id) ? sel.delete(id) : sel.add(id); anchor = id; }
         else if (e && e.shiftKey && cursor) { P.range(shown.map(r => r.id), anchor && byId.has(anchor) ? anchor : cursor, id).forEach(x => sel.add(x)); }
         else anchor = id;
-        cursor = id;
+        const other = cursor !== id; cursor = id;
         afterTick(); drawInsp(); reveal(id);
+        if (other && !inspHidden && !(e && (e.metaKey || e.ctrlKey || e.shiftKey))) US.motion.enter(insp.querySelector('.sl-quote'), { from: 'above', by: 4, t: 'quick' });   // the words only: one small thing
       }
       /** Keep the picked row on screen. */
       function reveal(id) {
@@ -623,11 +641,14 @@
         for (const r of rs) P.setStar(st, r.l.id || r.id, on, r.kind !== 'answer' && r.l.id && !r.noSpeech ? strong(r.l) : false);
         S().save();
         draw();
+        const s = on && rs.length === 1 && rowsEl.querySelector(`.pv-row[data-id="${esc(rs[0].id)}"] .pv-c-star`);
+        if (s) US.motion.play(s, [{ transform: 'scale(.6)' }, { transform: 'none' }], { t: 'settle', ease: 'spring' });
       }
 
       /* ---------- the bar for the ticked lines ---------- */
       function drawBar() {
         const rs = shown.filter(r => sel.has(r.id)), n = rs.length;
+        const first = n && bar.classList.contains('hidden');
         bar.classList.toggle('hidden', !n);
         US.clear(bar);
         if (!n) return;
@@ -639,6 +660,7 @@
           ui.button('Copy the text', { small: true, kind: 'ghost', onClick: () => copy(rs) }),
           ui.button('New theme from these', { small: true, kind: 'ghost', icon: 'plus', onClick: () => newTheme(rs) }),
           ui.button('Clear', { small: true, kind: 'ghost', title: 'Untick them all', onClick: () => { sel.clear(); anchor = null; afterTick(); } })]);
+        if (first) US.motion.play(bar, [{ opacity: 0 }, { opacity: 1 }], { t: 'quick' });
       }
       /** Where the ticked lines go: the open sequence (playhead or end) or a new one – with Story's own placing and options. */
       async function addDialog(rs) {

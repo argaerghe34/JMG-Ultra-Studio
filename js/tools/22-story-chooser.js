@@ -40,7 +40,11 @@
     }
     bar._sig = sig;
     US.clear(bar);
-    const choose = id => { wanted = null; US.settings.set('story.buildPick', id); apply(pane); };
+    const choose = id => {
+      const away = cards(pane).filter(c => c.el.classList.contains('story-folded')).map(c => c.el);
+      wanted = null; US.settings.set('story.buildPick', id); apply(pane);
+      US.motion.enter(away.filter(el => !el.classList.contains('story-folded')), { from: 'above', max: 3 });   // only a choice moves; Story's own redraws don't
+    };
     bar.append(h('div.field-label', 'What do you want to make?'),
       h('div.story-choices', list.map(c => h('button.story-choice' + (pick === c.id ? '.on' : ''), { dataset: { pick: c.id }, onclick: () => choose(c.id) }, US.keep(c.title))),
         h('button.story-choice.all' + (pick === 'all' ? '.on' : ''), { dataset: { pick: 'all' }, title: 'Every Build card, one under the other', onclick: () => choose('all') }, 'Show all')));

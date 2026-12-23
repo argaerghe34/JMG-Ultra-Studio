@@ -8,7 +8,8 @@
 .story-row { display: flex; gap: 8px; align-items: flex-start; padding: 8px 8px 8px 6px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-s); cursor: default; }
 .story-row.on { border-color: var(--accent); background: var(--accent-soft); }
 .story-row input[type=checkbox] { margin: 2px 0 0; accent-color: var(--accent); cursor: pointer; }
-.story-bar { width: 3px; align-self: stretch; border-radius: 3px; flex: none; }
+.story-bar { width: 3px; align-self: stretch; border-radius: 3px; flex: none; transition: transform var(--t-move) var(--e-spring); }
+.story-row.on > .story-bar { transform: scaleX(2); }   /* ticked: its colour grows a little */
 .story-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
 .story-text { user-select: text; cursor: pointer; line-height: 1.45; }
 .story-text mark { background: rgba(124, 108, 240, 0.35); color: var(--text); border-radius: 3px; padding: 0 1px; }
@@ -112,7 +113,7 @@
 .board-bar .toggle { margin-left: 4px; }
 .board-bar .grow { flex: 1; }
 .board-area { position: relative; min-height: 320px; display: flex; flex-direction: column; }
-.wall-card.postit { background: #f3eec9; color: #1d1d1d; border: 0; box-shadow: 0 1px 2px rgba(0,0,0,.35), 0 6px 14px rgba(0,0,0,.18); transform: rotate(var(--tilt, 0deg)); transition: transform .12s, box-shadow .12s; }
+.wall-card.postit { background: #f3eec9; color: #1d1d1d; border: 0; box-shadow: 0 1px 2px rgba(0,0,0,.35), 0 6px 14px rgba(0,0,0,.18); transform: rotate(var(--tilt, 0deg)); transition: transform var(--t-quick) var(--e-out); }
 .wall-card.postit:hover { transform: rotate(0deg); box-shadow: 0 2px 4px rgba(0,0,0,.4), 0 10px 22px rgba(0,0,0,.25); }
 .wall-card.postit .wall-meta { color: rgba(0,0,0,.55); }
 .wall-card.postit .icon-btn { color: rgba(0,0,0,.55); }
@@ -288,6 +289,7 @@
 .ignore-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* the transcript of a timeline: where each interview starts and ends */
-.story-tl-mark { display: flex; gap: 8px; align-items: baseline; margin: 10px 0 6px; padding: 4px 8px; border-radius: var(--radius-s); font-size: 12px; }
-.story-tl-mark.start { background: color-mix(in srgb, var(--ok, #2e7d4f) 14%, transparent); }
-.story-tl-mark.end { background: color-mix(in srgb, var(--text-3) 12%, transparent); margin-bottom: 12px; }
+.story-tl-mark { position: relative; isolation: isolate; display: flex; gap: 8px; align-items: baseline; margin: 10px 0 6px; padding: 4px 8px; border-radius: var(--radius-s); font-size: 12px; }
+.story-tl-mark::before { content: ''; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: var(--text-3); opacity: .12; }
+.story-tl-mark.start::before { background: var(--ok, #2e7d4f); opacity: .14; }
+.story-tl-mark.end { margin-bottom: 12px; }
