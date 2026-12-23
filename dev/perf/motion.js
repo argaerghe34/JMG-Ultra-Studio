@@ -49,9 +49,13 @@ const usage = (a, b, g) => Object.fromEntries(Object.keys(g).map(k => [k, { cpu:
   const len = +(await jsx('app.project.activeSequence ? String(Number(app.project.activeSequence.end) / 254016000000) : "0"'));
   if (!(len > SECS + 2)) { console.error(`Open a sequence longer than ${SECS + 2} seconds first (this one: ${len} s).`); process.exit(2); }
   const g = groups(); if (!g.panel.length || !g.premiere.length) { console.error('Couldn’t find Premiere’s or the panel’s process.'); process.exit(2); }
-  // with the display asleep nothing is drawn, so there would be nothing to measure
-  { const x = gpuTimes(); await js("await new Promise(r => { let n = 0; const t = setInterval(() => { US.toggleLog(); if (++n > 9) { clearInterval(t); US.toggleLog(false); r(); } }, 150); })"); const y = gpuTimes();
-    if (!g.screen.some(p => y[p] > x[p])) { console.error('The screen seems to be asleep or locked: nothing is being drawn. Wake it, then run this again.'); process.exit(2); } }
+  // is anything being drawn at all? Asleep, locked, and hidden behind something else are different problems
+  const drawn = () => js('return await Promise.race([new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => r(true)))), new Promise(r => setTimeout(() => r(false), 1500))])');
+  if (!(await drawn())) {
+    const [asleep, locked] = sh('osascript', ['-l', 'JavaScript', '-e', "ObjC.import('CoreGraphics'); const d = ObjC.deepUnwrap(ObjC.castRefToObject($.CGSessionCopyCurrentDictionary())) || {}; [$.CGDisplayIsAsleep($.CGMainDisplayID()) ? 1 : 0, d.CGSSessionScreenIsLocked ? 1 : 0].join(' ')"]).trim().split(' ').map(Number);
+    console.error(asleep ? 'The display is asleep. Wake it, then run this again.' : locked ? 'The Mac is locked. Unlock it, then run this again.' : 'The display is awake, but the panel isn’t being drawn: it’s behind another window or a cover, or in a closed tab. Bring it into view (a cover must let some of it through), then run this again.');
+    process.exit(2);
+  }
   const version = await js('return US.version + " " + (US.build && US.build.from || "")'), was = await js('return US.settings.get("ui.motion", null)'), wasTool = await js('return US.tools.current');
   await js(`window.__work = { stop: false, n: 0 };
     window.__steps = [() => US.tools.open('markers'), () => seg(1), () => seg(0), () => US.tools.open('silence'), () => US.tools.open('home'), () => fold(), () => US.tools.open('deliver'), () => seg(1), () => seg(0), () => US.tools.open('settings'), () => seg(2), () => seg(0), () => US.ui.toast({ title: 'Measuring', type: 'info', timeout: 900 }), () => US.toggleLog(true), () => US.toggleLog(false), () => US.tools.open('assistant')];
@@ -72,7 +76,8 @@ const usage = (a, b, g) => Object.fromEntries(Object.keys(g).map(k => [k, { cpu:
       await sleep(1500);
       const a = reading(g); await sleep(SECS * 1000); const b = reading(g);
       const n = clicking ? await clicks(false) : 0, at = playing ? +(await play(false)) : null;
-      const u = usage(a, b, g); rows.push({ name, motion, u, clicks: n, played: at, secs: b.t - a.t });
+      const u = usage(a, b, g); if (clicking && !(await drawn())) throw new Error('The panel stopped being drawn during the measurement, so the numbers would mean nothing.');
+      rows.push({ name, motion, u, clicks: n, played: at, secs: b.t - a.t });
       console.log(`${name.padEnd(22)} animations ${motion ? 'on ' : 'off'}  ` + Object.keys(u).map(k => `${k}: processor ${u[k].cpu.toFixed(1)}%, graphics ${u[k].gpu.toFixed(1)}%`).join('  |  ') + (playing ? `  |  played ${at.toFixed(1)} s` : ''));
       await sleep(700);
     }
