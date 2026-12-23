@@ -249,6 +249,7 @@
         r.failed.length ? ui.note(`Not saved: ${r.failed.map(f => `${f.name} (${f.error})`).join('; ')}`, 'warn') : null,
         problems('Didn’t come across', r.lost, 'Effects, titles and the like inside the sequences – rebuild them in the other editor.'),
         problems('Not moved (no media file)', otherLines(r.other), 'These stay in this project; make them again in the other editor.')));
+      US.motion.enter(out.children);
     });
     // rebuild
     let folder = '', media = '';
@@ -270,6 +271,7 @@
         problems('Sequences', r.sequences.map(s => `${s.name} – ${US.plural(s.clips, 'clip')} of ${s.expected}, ${s.how}${s.markersAdded ? `, ${US.plural(s.markersAdded, 'marker')} added` : ''}`), ''),
         problems('Didn’t come across inside the sequences', [...new Set(r.sequences.flatMap(s => (s.lost || []).map(l => `${s.name}: ${l}`)))], 'Effects, titles and the like – rebuild them here.'),
         problems('Not moved (no media file)', otherLines(r.other), 'Make these again here.')));
+      US.motion.enter(inOut.children);
     });
     wrap.append(
       ui.card(h('div.card-title', 'Move the whole project'),

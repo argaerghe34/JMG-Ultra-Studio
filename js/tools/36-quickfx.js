@@ -274,16 +274,22 @@
         const ok = works(p), fav = favs.includes(p.id);
         const btn = h('button.pad-btn.qfx-btn' + (ok ? '' : '.off'), { style: { background: p.colour }, title: ok ? `${p.label} – ${p.sub}` : whyOff(p), onclick: () => (ok ? hit(p, btn) : say(whyOff(p), 'warn')) },
           h('span.pad-label', p.label), h('span.pad-sub', p.sub),
-          h('span.qfx-star' + (fav ? '.on' : ''), { title: fav ? 'Take off the favourites' : 'Keep at the top', onclick: e => { e.stopPropagation(); favs = fav ? favs.filter(x => x !== p.id) : favs.concat(p.id); set('favs', favs); draw(); } }, fav ? '★' : '☆'),
-          p.own ? h('span.qfx-star.qfx-del', { title: 'Delete this button', onclick: e => { e.stopPropagation(); own = own.filter(x => x.id !== p.id); favs = favs.filter(x => x !== p.id); saveOwn(); set('favs', favs); draw(); say(`Deleted “${p.label}”.`); } }, '×') : null);
+          h('span.qfx-star' + (fav ? '.on' : ''), { title: fav ? 'Take off the favourites' : 'Keep at the top', onclick: e => { e.stopPropagation(); favs = fav ? favs.filter(x => x !== p.id) : favs.concat(p.id); set('favs', favs); redraw(); } }, fav ? '★' : '☆'),
+          p.own ? h('span.qfx-star.qfx-del', { title: 'Delete this button', onclick: e => { e.stopPropagation(); own = own.filter(x => x.id !== p.id); favs = favs.filter(x => x !== p.id); saveOwn(); set('favs', favs); redraw(); say(`Deleted “${p.label}”.`); } }, '×') : null);
         return btn;
       }
+      /** A star or a button of your own changed: the favourites and the groups below glide to where they go. */
+      const redraw = () => US.motion.glide(() => padBox.querySelectorAll('[data-key]'), () => {
+        const keep = new Set(favs); padBox.querySelectorAll('.qfx-btn[data-key]').forEach(e => { if (!keep.has(e.dataset.key.slice(4))) US.motion.leave(e); });
+        draw();
+      }, { key: e => e.dataset.key, enter: e => US.motion.enter(e) });
+      const keyed = (el, key) => { el.dataset.key = key; return el; };
       function draw() {
         padBox.innerHTML = '';
         const all = PRESETS.concat(own), fp = favs.map(id => all.find(p => p.id === id)).filter(Boolean);
-        if (fp.length) padBox.appendChild(h('div.qfx-group', h('div.qfx-title', 'Favourites'), h('div.pad-grid', fp.map(tile))));
-        if (own.length) padBox.appendChild(ui.section('Your own buttons', [h('div.pad-grid', own.map(tile))], { open: true, hint: US.plural(own.length, 'button') }));
-        for (const g of GROUPS) padBox.appendChild(ui.section(g.name, [h('div.pad-grid', PRESETS.filter(p => p.group === g.id).map(tile))], { open: g.id === 'transitions' || !fp.length, hint: `${PRESETS.filter(p => p.group === g.id).length} buttons` }));
+        if (fp.length) padBox.appendChild(h('div.qfx-group', h('div.qfx-title', 'Favourites'), h('div.pad-grid', fp.map(p => keyed(tile(p), 'fav:' + p.id)))));
+        if (own.length) padBox.appendChild(keyed(ui.section('Your own buttons', [h('div.pad-grid', own.map(tile))], { open: true, hint: US.plural(own.length, 'button') }), 'group:own'));
+        for (const g of GROUPS) padBox.appendChild(keyed(ui.section(g.name, [h('div.pad-grid', PRESETS.filter(p => p.group === g.id).map(tile))], { open: g.id === 'transitions' || !fp.length, hint: `${PRESETS.filter(p => p.group === g.id).length} buttons` }), 'group:' + g.id));
       }
       const scopeSeg = ui.segmented({ value: opts.scope, onChange: x => { opts.scope = x; set('scope', x); }, options: [{ value: 'selection', label: RES && !resolveSelects() ? 'Clip under the playhead' : 'Selected clips' }, { value: 'all', label: 'Every clip' }] });
       const lenSeg = ui.segmented({ value: String(opts.seconds), onChange: x => { opts.seconds = +x; set('seconds', +x); }, options: [{ value: '0.25', label: '¼ s' }, { value: '0.5', label: '½ s' }, { value: '1', label: '1 s' }, { value: '2', label: '2 s' }] });
@@ -300,7 +306,7 @@
         const t = ownType.value, m = makeOwn({ type: t, value: ownVal.value, name: ownVal.value, label: ownLabel.value });
         if (m.error) { say(m.error, 'warn'); return; }
         if (own.some(p => p.id === m.preset.id)) { say(`You already have “${m.preset.label}”.`, 'warn'); return; }
-        own = own.concat(m.preset); saveOwn(); ownVal.value = ''; ownLabel.value = ''; draw();
+        own = own.concat(m.preset); saveOwn(); ownVal.value = ''; ownLabel.value = ''; redraw();
         say(`Saved “${m.preset.label}” – it’s under Your own buttons.`, 'ok');
       }
       v.body.append(

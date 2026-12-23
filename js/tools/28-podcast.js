@@ -220,7 +220,7 @@
         target = await kit().resolveTarget(picker, job);
         info = await US.host.call('sequenceInfo', { seqId: target.id });
         setup = setupFor(target.id) || guessSetup(info);
-        envs = null; drawSetup(); draw();
+        envs = null; drawSetup(); draw(); US.motion.enter(setupBox.children);
         return { summary: `${US.plural(info.audio.filter(t => t.clips.length).length, 'audio track')}, ${US.plural(info.video.filter(t => t.clips.length).length, 'video track')} in “${target.name}”` };
       }), { icon: 'refresh' });
       function guessSetup(i) {
@@ -274,7 +274,7 @@
         heardFp = await kit().fingerprint(target.id).catch(() => null);
         envs = await listen(target, setup.mics, job);
         bounds = await sentenceEnds(target, job);
-        recompute();
+        recompute(); US.motion.enter(out.children); kit().sweep(tl.el);
         return { summary: `${US.plural(segs.length, 'shot')} planned for “${target.name}”` };
       }), { icon: 'cameras' });
       const tl = ui.timeline({ height: 46, onSeek: t => target && kit().goTo(target, t) });

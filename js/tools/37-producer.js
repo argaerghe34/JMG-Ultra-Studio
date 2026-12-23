@@ -388,7 +388,7 @@
       const v = ui.toolView({ icon: 'producer', title: 'Producer', blurb: 'A producer who has read every interview. Talk to the producer is a chat with everything Ask can do – it reviews your project and cut, notices problems, proposes what to do next and does it when you say. Notes on the cut argues with your edit – what’s buried, said twice, missing or slow, and better lines you left out. Pick-up interview finds what the story still needs and writes the questions to get it. Reads Story’s transcripts as text – never the footage.' });
       let page = US.settings.get('producer.page', 'chat'), shownNotes = null, shownPlan = null, by = US.settings.get('producer.by', 'person'), chat = null;
       const top = h('div'), body = h('div');
-      const pageSeg = ui.segmented({ value: page, onChange: x => { page = x; US.settings.set('producer.page', x); render(); }, options: [{ value: 'chat', label: 'Talk to the producer', title: 'A chat with everything Ask can do, in a producer’s manner: it reviews, notices problems, proposes next steps and does them' }, { value: 'notes', label: 'Notes on the cut' }, { value: 'pickups', label: 'Pick-up interview' }] });
+      const pageSeg = ui.segmented({ value: page, onChange: x => { page = x; US.settings.set('producer.page', x); render(); if (page !== 'chat') US.motion.enter(body.children); }, options: [{ value: 'chat', label: 'Talk to the producer', title: 'A chat with everything Ask can do, in a producer’s manner: it reviews, notices problems, proposes next steps and does them' }, { value: 'notes', label: 'Notes on the cut' }, { value: 'pickups', label: 'Pick-up interview' }] });
       top.appendChild(h('div.row', pageSeg));
 
       const lineOf = id => S().lineOf(id), ivName = id => US.keep((S().interviewOf(id) || {}).name || '');
@@ -428,10 +428,10 @@
         const focus = ui.select({ value: US.settings.get('producer.focus', 'all'), onChange: x => US.settings.set('producer.focus', x), options: [{ value: 'all', label: 'Everything' }, { value: 'pace', label: 'Pace' }, { value: 'clarity', label: 'Clarity' }, { value: 'structure', label: 'Structure' }, { value: 'emotion', label: 'Emotion' }, { value: 'missing', label: 'What’s missing' }] });
         const go = ui.actionButton('Get notes on the cut', () => US.jobs.run({ title: 'Producer notes', tool: 'producer' }, async job => {
           const r = await getNotes(job, { seqId: pick.get().seqId, brief: brief.value, tone: US.settings.get('producer.tone', 'blunt'), focus: US.settings.get('producer.focus', 'all') });
-          shownNotes = r.notes; render(); return { summary: r.summary };
+          shownNotes = r.notes; render(); arrived(); return { summary: r.summary };
         }), { icon: 'producer' });
         body.append(ui.card(h('div.card-title', 'Notes on the cut'), pick.el, ui.field('What it’s for', brief), clientHint(), h('div.row', ui.field('Tone', tone), ui.field('Look hardest at', focus)), go, costLine()));
-        if (P.notes.length > 1) body.appendChild(h('div.row.producer-history', h('span.field-hint', 'Earlier:'), P.notes.map(n => h('button.chip' + (n === shownNotes ? '.on' : ''), { onclick: () => { shownNotes = n; render(); } }, US.keep(`${n.name} · ${new Date(n.updated).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}`)))));
+        if (P.notes.length > 1) body.appendChild(h('div.row.producer-history', h('span.field-hint', 'Earlier:'), P.notes.map(n => h('button.chip' + (n === shownNotes ? '.on' : ''), { onclick: () => { shownNotes = n; render(); arrived(); } }, US.keep(`${n.name} · ${new Date(n.updated).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}`)))));
         if (shownNotes) body.appendChild(notesCard(shownNotes));
       }
       function notesCard(rec, { inChat = false } = {}) {
@@ -449,7 +449,7 @@
         return ui.card(h('div.card-title', US.keep(`Notes on “${rec.name}”`), h('span.right.field-hint', rec.by || '')),
           res.verdict ? h('div.producer-verdict', res.verdict) : null, rec.missing ? ui.note(rec.missing, 'warn') : null, tools,
           notes.length ? notes : ui.empty({ title: 'No notes came back', text: 'Try again, or choose another focus.' }),
-          inChat ? null : h('div.field-label', 'Answer back'), inChat ? h('div.field-hint', 'Answer back in the chat – “the repetition is on purpose”, “fix the opening the way you suggest”.') : replyBox('e.g. “the repetition is on purpose – it’s a refrain”, or “what would you open with?”', x => US.jobs.run({ title: 'Producer notes', tool: 'producer' }, async job => { const r = await getNotes(job, { id: rec.id, reply: x }); shownNotes = r.notes; render(); return { summary: r.summary }; })),
+          inChat ? null : h('div.field-label', 'Answer back'), inChat ? h('div.field-hint', 'Answer back in the chat – “the repetition is on purpose”, “fix the opening the way you suggest”.') : replyBox('e.g. “the repetition is on purpose – it’s a refrain”, or “what would you open with?”', x => US.jobs.run({ title: 'Producer notes', tool: 'producer' }, async job => { const r = await getNotes(job, { id: rec.id, reply: x }); shownNotes = r.notes; render(); arrived(); return { summary: r.summary }; })),
           inChat ? null : h('div.field-hint', 'It reads the cut again, so changes you’ve made since count.'));
       }
 
@@ -467,10 +467,10 @@
         const who = people.length > 1 ? ui.section('Only ask some people', people.map(sp => ui.toggle({ label: S().speakerName(sp), value: chosen.has(sp), onChange: x => { if (x) chosen.add(sp); else chosen.delete(sp); US.settings.set('producer.people', Array.from(chosen)); } })), { open: chosen.size > 0, hint: 'everyone when none are on' }) : null;
         const go = ui.actionButton('Plan the pick-up interview', () => US.jobs.run({ title: 'Planning the pick-up interview', tool: 'producer' }, async job => {
           const r = await planPickups(job, { brief: brief.value, seqId: useCut ? pick.get().seqId : '', people: Array.from(chosen).map(sp => S().speakerName(sp)) });
-          shownPlan = r.plan; render(); return { summary: r.summary };
+          shownPlan = r.plan; render(); arrived(); return { summary: r.summary };
         }), { icon: 'producer' });
         body.append(ui.card(h('div.card-title', 'Pick-up interview'), ui.field('What the film needs to say', brief), clientHint(), cutTog, cutBox, who, go, costLine()));
-        if (P.pickups.length > 1) body.appendChild(h('div.row.producer-history', h('span.field-hint', 'Earlier:'), P.pickups.map(n => h('button.chip' + (n === shownPlan ? '.on' : ''), { onclick: () => { shownPlan = n; render(); } }, new Date(n.updated).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })))));
+        if (P.pickups.length > 1) body.appendChild(h('div.row.producer-history', h('span.field-hint', 'Earlier:'), P.pickups.map(n => h('button.chip' + (n === shownPlan ? '.on' : ''), { onclick: () => { shownPlan = n; render(); arrived(); } }, new Date(n.updated).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })))));
         if (shownPlan) body.appendChild(planCard(shownPlan));
       }
       function planCard(rec, { inChat = false } = {}) {
@@ -489,7 +489,7 @@
         return ui.card(h('div.card-title', `${US.plural(res.gaps.length, 'gap')} · ${US.plural(q, 'question')}`, h('span.right.field-hint', rec.by || '')),
           res.summary ? h('div.producer-verdict', res.summary) : null, rec.missing ? ui.note(rec.missing, 'warn') : null, tools,
           list.length ? list : ui.empty({ title: 'No gaps came back', text: 'Try again with a brief.' }),
-          inChat ? null : h('div.field-label', 'Change it'), inChat ? h('div.field-hint', 'Change it in the chat – “Ruth can’t be reached, give her questions to David”.') : replyBox('e.g. “Ruth can’t be reached – give her questions to David”, or “more about the 1990s”', x => US.jobs.run({ title: 'Planning the pick-up interview', tool: 'producer' }, async job => { const r = await planPickups(job, { id: rec.id, reply: x }); shownPlan = r.plan; render(); return { summary: r.summary }; })));
+          inChat ? null : h('div.field-label', 'Change it'), inChat ? h('div.field-hint', 'Change it in the chat – “Ruth can’t be reached, give her questions to David”.') : replyBox('e.g. “Ruth can’t be reached – give her questions to David”, or “more about the 1990s”', x => US.jobs.run({ title: 'Planning the pick-up interview', tool: 'producer' }, async job => { const r = await planPickups(job, { id: rec.id, reply: x }); shownPlan = r.plan; render(); arrived(); return { summary: r.summary }; })));
       }
 
       /* talk to the producer: Ask's chat screen with the producer's persona (made once, kept while the tab lives) */
@@ -505,6 +505,8 @@
         body.append(...chat.parts);
         chat.onShow();
       }
+      /** Notes or questions the person has just asked for (or picked from the earlier ones) come in as one small wave. */
+      const arrived = () => { if (page !== 'chat') US.motion.enter(body.querySelectorAll('.producer-note, .producer-person')); };
       function render() {
         US.clear(body);
         v.el.classList.toggle('chat-tool', page === 'chat');

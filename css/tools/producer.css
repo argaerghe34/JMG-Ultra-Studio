@@ -21,7 +21,7 @@
 .wiki-entry { border-top: 1px solid var(--border); }
 .wiki-entry:first-child { border-top: 0; }
 .wiki-entry-head { background: none; border: 0; width: 100%; text-align: left; cursor: pointer; padding: 7px 0; display: flex; align-items: baseline; gap: 6px; color: var(--text); }
-.wiki-entry-head .icon { transition: transform .15s; flex: none; }
+.wiki-entry-head .icon { transition: transform var(--t-move) var(--e-out); flex: none; }
 .wiki-entry.open > .wiki-entry-head .icon { transform: rotate(90deg); }
 .wiki-entry-head b { flex: none; }
 .wiki-sub { color: var(--text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }

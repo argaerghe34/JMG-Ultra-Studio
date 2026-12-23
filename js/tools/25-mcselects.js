@@ -252,7 +252,7 @@ public static class UsThumb {
       const readBtn = ui.button('Read the cameras', { small: true, icon: 'refresh', onClick: async () => {
         const s = US.ctx.sequence; if (!s) return ui.showError(new US.UserError('NO_SEQUENCE'));
         const r = await US.jobs.run({ title: 'Reading the multicam cameras', tool: 'mcselects' }, job => readEdit(s.id, job));
-        if (r) { cams = r.cams; render(); }
+        if (r) { cams = r.cams; render(); US.motion.enter(list.children); }
       } });
       const audio = ui.toggle({ label: 'Include the camera’s scratch audio', hint: 'Off: picture only.', value: !!o.audio, onChange: x => { o.audio = x; saveOpts(o); } });
       const go = ui.actionButton('Make the MC Selects sequence', async () => {

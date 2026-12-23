@@ -388,7 +388,7 @@
     hostFns: ['encoderPresets', 'encoderListen', 'queueExport', 'queueItemExport', 'startEncoderBatch', 'autoReframe', 'exportFrame', 'guideStatus', 'showGuides', 'addSequenceMarkers', 'removeSequenceMarkers', 'deliverPresets', 'renderRanges', 'rangeTracks', 'rangeTrackOutput', 'addRangeTrack', 'addRenderRange', 'editRenderRange', 'removeRenderRange', 'queueRangeExport', 'presetExtension', 'setPlayhead', 'binSequences', 'listBins', 'nleExport', 'nleImport', 'openSequence', 'projectTree', 'importFiles', 'ensureBin', 'deleteSequence', 'fitToSize'],
     create() {
       const v = ui.toolView({ icon: 'deliver', title: 'Deliver', blurb: 'Export everything in one go, render the parts you mark, and make YouTube chapters.' });
-      const tabs = ui.segmented({ options: [{ value: 'pack', label: 'Export pack' }, { value: 'ranges', label: 'Render ranges' }, { value: 'bin', label: 'Bin export' }, { value: 'chapters', label: 'Chapters' }, { value: 'text', label: 'Episode text' }, { value: 'move', label: 'Other editors' }], value: 'pack', onChange: t => showTab(t) });
+      const tabs = ui.segmented({ options: [{ value: 'pack', label: 'Export pack' }, { value: 'ranges', label: 'Render ranges' }, { value: 'bin', label: 'Bin export' }, { value: 'chapters', label: 'Chapters' }, { value: 'text', label: 'Episode text' }, { value: 'move', label: 'Other editors' }], value: 'pack', onChange: t => { showTab(t); US.motion.enter(panes[t].children); } });
       const panes = { pack: h('div.tool-body'), ranges: h('div.tool-body'), bin: h('div.tool-body'), chapters: h('div.tool-body'), text: h('div.tool-body'), move: US.deliverMove ? US.deliverMove.pane() : h('div.tool-body') };
       const seqLine = h('div.field-hint');
 
@@ -486,8 +486,9 @@
         } catch (e) { ui.showError(e); }
         shownSig = ''; await showRanges();
       }
-      /** The ranges on screen; quiet: a refresh by the clock, only redrawn when something changed. */
-      async function showRanges(quiet) {
+      /** The ranges on screen; quiet: a refresh by the clock, only redrawn when something changed – and never moving. glide: the
+          person changed a range here, so its row, and what is below, glide to their new places. */
+      async function showRanges(quiet, glide) {
         const s = US.ctx.sequence;
         if (!s) { shownSig = ''; US.clear(rangeList); rangeTrackLine.textContent = ''; rangeList.appendChild(ui.note('Open a sequence in the Timeline first.', 'warn')); return; }
         try {
@@ -500,19 +501,24 @@
           shownSig = sig;
           if (!quiet || !trackSel.options.length) await fillTracks(s);
           const zero = await seqZero(s);
-          US.clear(rangeList); rangeTrackLine.textContent = '';
-          // colours on this track (Premiere versions that can't say a clip's colour: no filter)
-          const labels = [...new Set(found.ranges.map(r => r.label).filter(l => l != null))].sort((x, y) => x - y);
-          colourSel.setOptions([{ value: '', label: 'All colours' }].concat(labels.map(l => ({ value: String(l), label: labelName(l) }))), labels.includes(Number(ro.colour)) ? String(ro.colour) : '');
-          colourSel.disabled = !labels.length;
-          if (!labels.includes(Number(ro.colour))) ro.colour = '';
-          const plan = rangePlan(found.ranges, s.name, 'mp4', '', ro);
-          if (!found.ranges.length) { rangeList.appendChild(ui.note(inResolve() ? (ro.kinds === 'text' ? `No Text titles on a video track called “${ro.track || 'Renders'}” yet. Name the track with your titles ${ro.track || 'Renders'} (right-click its name), or choose it above.` : 'No render ranges yet. Add one below – each is a marker with a length on the timeline, named after the file it makes.') : `No ${kindWords(ro.kinds)} on “${ro.track || 'Renders'}” yet. Add one below, or choose the track your ${kindWords(ro.kinds)} are on (Song Splitter puts its songs on “Songs”).`, 'info')); return; }
-          const left = found.ranges.length - plan.length;
-          rangeTrackLine.textContent = `${found.hidden ? 'This track is switched off in the Timeline – ' : ''}${US.plural(plan.length, 'render')}${ro.colour !== '' ? ` in ${labelName(ro.colour)}` : ''}${left ? ` · ${left} left out (${ro.colour !== '' ? 'other colours, ' : ''}switched off or empty)` : ''}${found.colours === false && found.ranges.some(r => r.label == null) ? ' · some colours unknown (set in the Timeline – Premiere doesn’t tell add-ons; use Colour here)' : ''}`;
-          const inPlan = new Map(plan.map(p => [p.start + '|' + p.end, p]));
-          rangeList.appendChild(h('div.list.ranges-list', found.ranges.slice().sort((x, y) => x.start - y.start).map(r => rangeRow(s, r, inPlan.get(r.start + '|' + r.end), zero))));
+          if (glide) US.motion.glide(() => [...rangeList.querySelectorAll('.ranges-list > .list-row'), ...US.motion.below(rangeList)], () => drawRanges(s, found, zero, true), { key: e => e.dataset.key || e, enter: e => US.motion.enter(e) });
+          else drawRanges(s, found, zero);
         } catch (e) { if (!quiet) ui.showError(e); }
+      }
+      function drawRanges(s, found, zero, asked) {
+        if (asked) { const keep = new Set(found.ranges.map(r => String(r.nodeId))); rangeList.querySelectorAll('.ranges-list > .list-row').forEach(e => { if (e.dataset.key && !keep.has(e.dataset.key)) US.motion.leave(e); }); }
+        US.clear(rangeList); rangeTrackLine.textContent = '';
+        // colours on this track (Premiere versions that can't say a clip's colour: no filter)
+        const labels = [...new Set(found.ranges.map(r => r.label).filter(l => l != null))].sort((x, y) => x - y);
+        colourSel.setOptions([{ value: '', label: 'All colours' }].concat(labels.map(l => ({ value: String(l), label: labelName(l) }))), labels.includes(Number(ro.colour)) ? String(ro.colour) : '');
+        colourSel.disabled = !labels.length;
+        if (!labels.includes(Number(ro.colour))) ro.colour = '';
+        const plan = rangePlan(found.ranges, s.name, 'mp4', '', ro);
+        if (!found.ranges.length) { rangeList.appendChild(ui.note(inResolve() ? (ro.kinds === 'text' ? `No Text titles on a video track called “${ro.track || 'Renders'}” yet. Name the track with your titles ${ro.track || 'Renders'} (right-click its name), or choose it above.` : 'No render ranges yet. Add one below – each is a marker with a length on the timeline, named after the file it makes.') : `No ${kindWords(ro.kinds)} on “${ro.track || 'Renders'}” yet. Add one below, or choose the track your ${kindWords(ro.kinds)} are on (Song Splitter puts its songs on “Songs”).`, 'info')); return; }
+        const left = found.ranges.length - plan.length;
+        rangeTrackLine.textContent = `${found.hidden ? 'This track is switched off in the Timeline – ' : ''}${US.plural(plan.length, 'render')}${ro.colour !== '' ? ` in ${labelName(ro.colour)}` : ''}${left ? ` · ${left} left out (${ro.colour !== '' ? 'other colours, ' : ''}switched off or empty)` : ''}${found.colours === false && found.ranges.some(r => r.label == null) ? ' · some colours unknown (set in the Timeline – Premiere doesn’t tell add-ons; use Colour here)' : ''}`;
+        const inPlan = new Map(plan.map(p => [p.start + '|' + p.end, p]));
+        rangeList.appendChild(h('div.list.ranges-list', found.ranges.slice().sort((x, y) => x.start - y.start).map(r => rangeRow(s, r, inPlan.get(r.start + '|' + r.end), zero))));
       }
       /** The colour of one range, as a drop-down (the swatch beside the name shows it). */
       function colourMenu(r, edit) {
@@ -526,7 +532,7 @@
       function rangeRow(s, r, p, zero) {
         const btn = (label, title, fn) => h('button.btn.small.ghost', { title, onclick: e => { e.stopPropagation(); fn(); } }, label);
         const colour = r.label != null && ui.LABELS[r.label] ? ui.LABELS[r.label].hex : 'var(--text-3)';
-        const act = (title, fn) => US.jobs.run({ title, tool: 'deliver' }, async () => { const x = await fn(); shownSig = ''; await showRanges(); return x; });
+        const act = (title, fn) => US.jobs.run({ title, tool: 'deliver' }, async () => { const x = await fn(); shownSig = ''; await showRanges(false, true); return x; });
         const edit = (args, title) => act(title, async () => {
           const x = await US.host.call('editRenderRange', Object.assign({ seqId: s.id, track: ro.track, nodeId: r.nodeId }, args));
           const now = x && x.range ? x.range : Object.assign({}, r, args);
@@ -535,7 +541,7 @@
           if (label != null) layerColours.remember(s.id, ro.track, [{ name: now.name, start: now.start, end: now.end, label }]);
           return { summary: title };
         });
-        return h('div.list-row.clickable' + (p ? '' : '.muted'), { title: 'Go to this range', onclick: () => US.host.call('setPlayhead', { seqId: s.id, seconds: r.start }).catch(e => ui.showError(e)) },
+        return h('div.list-row.clickable' + (p ? '' : '.muted'), { dataset: r.nodeId != null ? { key: r.nodeId } : {}, title: 'Go to this range', onclick: () => US.host.call('setPlayhead', { seqId: s.id, seconds: r.start }).catch(e => ui.showError(e)) },
           h('span.swatch', { style: { background: colour } }),
           h('div.list-main', h('div.list-title', p ? p.name : r.name), h('div.list-sub', `${tcOf(s, r.start, zero)} – ${tcOf(s, r.end, zero)} · ${US.fmtDur(r.end - r.start)}${p ? '' : r.disabled ? ' · switched off' : ' · not rendered'}`)),
           h('div.songs-actions', r.kind === 'text' ? h('span.pill', { title: inResolve() ? 'A Text+ title: its name is the words it shows' : 'A text layer: its name is the words it shows' }, 'Text') : null,
@@ -572,7 +578,7 @@
           if (label != null) layerColours.remember(s.id, ro.track, [Object.assign({ name, label }, span)]);
           rangeName.value = '';
           US.log('ok', `Render range “${name}” added`, `${US.fmtDur(span.start)} – ${US.fmtDur(span.end)}`, 'deliver');
-          shownSig = ''; await showRanges();
+          shownSig = ''; await showRanges(false, true);
         } catch (e) { ui.showError(e); }
       } });
       const rangeBtn = ui.actionButton('Send the renders to Media Encoder', async () => {
@@ -703,7 +709,7 @@
       }
       const writeBtn = ui.actionButton('Write the episode text', async () => {
         const r = await US.actions.run('deliver.text', { notes: notesIn.value });
-        if (r) drawEpisode(lastEpisode);
+        if (r) { drawEpisode(lastEpisode); US.motion.enter(textOut.children); }
       });
       panes.text.append(ui.card(h('div.card-title', 'Episode text'),
         h('div.muted', 'Titles, a description, show notes with times, YouTube chapters, pull quotes, social posts and keywords – from what is said in the open sequence (Story’s transcripts of the clips in it). Only that text is sent to the AI; the quotes are checked against the transcript.'),

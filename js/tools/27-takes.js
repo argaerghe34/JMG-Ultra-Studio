@@ -183,7 +183,7 @@
         target = await kit().resolveTarget(picker, job);
         found = await findSets(target, job, { script: scriptIn.value });
         items = cuts(found.sets, found.lines);
-        draw();
+        draw(); US.motion.enter(out.querySelectorAll('.take-set'));
         return { summary: `${US.plural(found.sets.length, 'set')} of retakes in “${target.name}”${found.by === 'basic' ? ' (basic – no AI: only near word-for-word retakes)' : ''}` };
       }), { icon: 'selects' });
       function draw() {

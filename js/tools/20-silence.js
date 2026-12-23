@@ -158,7 +158,7 @@
         const target = await kit.resolveTarget(picker, job);
         an = await analyse(target, job);
         if (settings.threshold != null && (settings.threshold < an.stats.floor - 5 || settings.threshold > an.stats.speech)) settings.threshold = null;
-        render();
+        kit.arrive(results, () => render(true)); kit.sweep(tl.el);
         const r = pausesFor(an, settings);
         return { summary: `${US.plural(r.pauses.length, 'pause')} found in “${target.name}”` };
       }), { icon: 'silence' });
@@ -172,7 +172,7 @@
       const findWordsBtn = ui.actionButton('Find fillers and false starts', () => US.jobs.run({ title: 'Finding fillers and false starts', tool: 'silence' }, async job => {
         const target = await kit.resolveTarget(picker, job);
         words = await findWords(target, job, wo); wordsFor = target;
-        drawWords();
+        drawWords(); US.motion.enter(wordsOut.children);
         return { summary: `${US.plural(words.length, 'filler or false start', 'fillers and false starts')} in “${target.name}”` };
       }), { icon: 'silence' });
       function drawWords() {
@@ -195,11 +195,11 @@
       const tl = ui.timeline({ height: 70, onSeek: t => an && kit.goTo(an.target, t) });
       const statsBox = h('div');
       const lockNote = h('div');
-      const presetSeg = ui.segmented({ options: Object.entries(PRESETS).map(([k, p]) => ({ value: k, label: p.label, title: p.title })), value: settings.preset, onChange: k => { Object.assign(settings, { preset: k, minPause: PRESETS[k].minPause, padding: PRESETS[k].padding }); minS.set(settings.minPause); padS.set(settings.padding); update(); } });
+      const presetSeg = ui.segmented({ options: Object.entries(PRESETS).map(([k, p]) => ({ value: k, label: p.label, title: p.title })), value: settings.preset, onChange: k => { Object.assign(settings, { preset: k, minPause: PRESETS[k].minPause, padding: PRESETS[k].padding }); minS.set(settings.minPause); padS.set(settings.padding); update(true); } });
       const thrS = ui.slider({ label: 'Silence level', min: -80, max: -15, step: 1, value: -50, fmt: v => `${v} dB${an && settings.threshold == null ? ' (auto)' : ''}`, onInput: val => { settings.threshold = val; update(); }, hint: 'Quieter than this counts as silence. Set automatically from the room noise.' });
       const minS = ui.slider({ label: 'Shortest pause to cut', min: 0.2, max: 3, step: 0.05, value: settings.minPause, fmt: v => `${v.toFixed(2)} s`, onInput: val => { settings.minPause = val; settings.preset = null; presetSeg.set(null); update(); } });
       const padS = ui.slider({ label: 'Keep around speech', min: 0, max: 0.6, step: 0.01, value: settings.padding, fmt: v => `${v.toFixed(2)} s`, onInput: val => { settings.padding = val; settings.preset = null; presetSeg.set(null); update(); } });
-      const autoBtn = ui.button('Auto level', { small: true, kind: 'ghost', onClick: () => { settings.threshold = null; thrS.set(Math.round(an.stats.auto)); update(); } });
+      const autoBtn = ui.button('Auto level', { small: true, kind: 'ghost', onClick: () => { settings.threshold = null; thrS.set(Math.round(an.stats.auto)); update(true); } });
 
       const cutBtn = ui.actionButton('Make a cut copy', () => US.jobs.run({ title: 'Cutting pauses', tool: 'silence' }, job => cutCopy(an, settings, job)), { icon: 'silence' });
       const markBtn = ui.button('Add markers instead', { icon: 'target', onClick: () => US.jobs.run({ title: 'Marking pauses', tool: 'silence' }, job => addMarkers(an, settings, job).then(r => { render(); return r; })) });
@@ -214,7 +214,8 @@
         h('div.row', h('div.grow', thrS), autoBtn),
         lockNote, punchControls(), cutBtn, h('div.row', markBtn, unmarkBtn));
 
-      function update() {
+      let was = [0, 0, 0];   // the numbers on screen: new results and presets count on from them, a slider just changes them
+      function update(count) {
         if (!an) return;
         US.settings.set('silence.settings', { preset: settings.preset, minPause: settings.minPause, padding: settings.padding });
         const r = pausesFor(an, settings);
@@ -224,12 +225,15 @@
         tl.draw({ duration: an.duration, curve: an.curve, curveMax: Math.max(10, an.stats.speech - an.stats.floor + 8),
           regions: r.pauses.map(p => ({ start: p.start, end: p.end, color: red, alpha: 0.22, label: `Pause ${(p.end - p.start).toFixed(2)} s` })).concat(r.cuts.map(c => ({ start: c.start, end: c.end, color: red, alpha: 0.6, label: `Cut ${(c.end - c.start).toFixed(2)} s` }))) });
         US.clear(statsBox).appendChild(ui.stats(ui.stat(String(r.cuts.length), 'pauses to cut'), ui.stat(US.fmtDur(r.removed, true), 'time saved'), ui.stat(US.fmtDur(an.duration - r.removed), 'new length')));
+        const now = [r.cuts.length, r.removed, an.duration - r.removed], fmt = [v => String(Math.round(v)), v => US.fmtDur(v, true), v => US.fmtDur(v)];
+        if (count && US.motion.on()) statsBox.querySelectorAll('.stat-val').forEach((el, i) => US.motion.count(el, was[i], now[i], fmt[i]));
+        was = now;
         resultsCard.querySelector('.card-title .right').textContent = `${an.target.name} · ${US.fmtDur(an.duration)}`;
         cutBtn.setEnabled(r.cuts.length > 0 && !an.locked.length);
         unmarkBtn.classList.toggle('hidden', !kit.recallMarkers('silence:' + an.target.id));
       }
 
-      function render() {
+      function render(count) {
         US.clear(results);
         if (!an) {
           results.appendChild(ui.empty({ icon: 'silence', title: 'Pick a sequence and press “Find the pauses”.', text: 'Works best on interviews, vlogs and talks. Nothing changes until you press “Make a cut copy”.' }));
@@ -239,7 +243,7 @@
         if (an.locked.length) lockNote.appendChild(ui.note(`Tracks ${an.locked.join(', ')} are locked and have clips. Unlock them before cutting, or they’ll end up out of sync.`, 'warn'));
         thrS.set(Math.round(settings.threshold == null ? an.stats.auto : settings.threshold));
         results.appendChild(resultsCard);
-        update();
+        update(count);
         drawWords();   // the fillers card can now offer “cut the pauses too”
       }
       render();
