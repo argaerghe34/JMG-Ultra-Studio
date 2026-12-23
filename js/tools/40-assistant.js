@@ -414,6 +414,7 @@
     /* ----- what a chat shows ----- */
     /** To the newest message: the end of what scrolls, as the chat box is pinned over the last of it. */
     function land(smooth) {
+      if (away()) return;   // every tool shares what scrolls: a chat working in the background leaves the person's screen alone
       const v = logs.closest('.view');
       if (v && v.scrollTo) v.scrollTo({ top: v.scrollHeight, behavior: smooth && M.on() ? 'smooth' : 'auto' });
     }

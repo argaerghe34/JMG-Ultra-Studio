@@ -240,7 +240,7 @@ canvas.timeline { display: block; width: 100%; cursor: crosshair; }
 /* toasts */
 #toasts { position: fixed; right: 10px; bottom: 10px; left: 62px; display: flex; flex-direction: column; gap: 8px; align-items: flex-end; z-index: 50; pointer-events: none; }
 .toast { pointer-events: auto; display: flex; gap: 9px; align-items: flex-start; width: 100%; max-width: 420px; background: var(--surface-3); border: 1px solid var(--border-2); border-left: 3px solid var(--info); border-radius: var(--radius); padding: 10px 10px 10px 11px; box-shadow: 0 8px 24px rgba(0,0,0,.35); animation: toastIn var(--t-settle) var(--e-out); user-select: text; }
-.leaving, .leaving * { animation: none !important; }
+.leaving, .leaving * { animation: none !important; pointer-events: none !important; }
 .toast.ok { border-left-color: var(--ok); } .toast.ok .toast-icon { color: var(--ok); }
 .toast.warn { border-left-color: var(--warn); } .toast.warn .toast-icon { color: var(--warn); }
 .toast.error { border-left-color: var(--err); } .toast.error .toast-icon { color: var(--err); }

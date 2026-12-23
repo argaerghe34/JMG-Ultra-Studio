@@ -47,11 +47,18 @@ const text = 'Please have a think about the shape of this film for me';
   why.click(); assert.ok(!body.classList.contains('hidden') && why.classList.contains('open')); why.click(); assert.ok(body.classList.contains('hidden'));
   $$('.chat-tab-x', v)[1].click(); assert.strictEqual(tabs().length, 1, 'closed at once'); await wait(750);
 
+  // Ask is working while the person is on another screen, which shares what scrolls: theirs stays where it is
+  let scrolled = 0; v.scrollTo = () => { scrolled++; };
+  await send(); assert.ok(scrolled > 0, 'on screen: to the newest message'); as.el.classList.add('hidden'); scrolled = 0;
+  for (const k of 'abcd') { gate[k](); await tick(); }
+  US.bus.emit('context', US.ctx); await wait(400); assert.strictEqual(scrolled, 0, 'the screen in front never jumps'); as.el.classList.remove('hidden');
+  $$('.chat-new', v)[0].click(); $$('.chat-tab-x', v)[0].click(); await wait(750);
+
   // animations off: everything works the same and nothing moves
   US.settings.set('ui.motion', false); played.length = 0;
   await send(); for (const k of 'abcd') { gate[k](); await tick(); }
   $$('.chat-new', v)[0].click(); tabs()[0].click(); assert.ok(tabs()[0].classList.contains('on'));
-  assert.strictEqual($$('.bubble.me', v).length, 2); assert.strictEqual($$('.p-done', v).length, 6); assert.deepStrictEqual(played, []);
+  const mine = $$('.bubble.me', v).length; assert.ok(mine >= 1); assert.strictEqual($$('.p-done', v).length, mine * 3); assert.deepStrictEqual(played, []);
   assert.ok(US.askIcon.tell($$('.rail-ask')[0]).classList.contains('told'), 'the joke and its end together');
   assert.deepStrictEqual(errors, []);
   process.exit(0);

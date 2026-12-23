@@ -65,17 +65,27 @@ const usage = (a, b, g) => Object.fromEntries(Object.keys(g).map(k => [k, { cpu:
   const play = async on => jsx(on ? 'app.enableQE(); app.project.activeSequence.setPlayerPosition("0"); qe.startPlayback();' : 'app.enableQE(); qe.stopPlayback(); String(Number(app.project.activeSequence.getPlayerPosition().ticks) / 254016000000);');
   const clicks = on => js(on ? 'clearInterval(window.__t); window.__i = 0; window.__t = setInterval(() => { window.__steps[window.__i++ % window.__steps.length](); }, 400);' : 'clearInterval(window.__t); US.toggleLog(false); return window.__i;');
 
+  const isTest = async () => { const p = await jsx('app.project ? app.project.path : ""'); return !!p && fs.existsSync(p) && TEST.includes(fs.realpathSync(p)); };
+  const same = async () => { if (!(await isTest())) throw new Error('Another project was opened in Premiere, so this stopped. Nothing in it was touched.'); };
+  let tidied = false;
+  /** However it ends – finished, failed or stopped with Ctrl-C – the panel stops clicking and the setting goes back. */
+  const tidy = async () => {
+    if (tidied) return; tidied = true;
+    await clicks(false); if (await isTest()) await play(false);
+    await js(`${was === null ? "delete US.settings.all()['ui.motion']; US.settings.set('ui.motion', true)" : `US.settings.set('ui.motion', ${was})`}; US.tools.open(${JSON.stringify(wasTool)})`);
+  };
+  for (const s of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.once(s, () => tidy().then(() => { console.error('\nStopped; the panel is as it was.'); process.exit(130); }, () => process.exit(1)));
   const cases = [['Nothing happening', false, false], ['Clicking around', false, true], ['Playing', true, false], ['Playing and clicking', true, true]], rows = [];
   try {
     await js('for (const s of window.__steps) { s(); await new Promise(r => setTimeout(r, 250)); }');   // every screen made once, so neither side pays for that
     for (const [name, playing, clicking] of cases) for (const motion of [true, false, false, true]) {
-      await js(`US.settings.set('ui.motion', ${motion})`);
+      await same(); await js(`US.settings.set('ui.motion', ${motion})`);
       if (!clicking) await js("US.tools.open('markers')");
       if (playing) await play(true);
       if (clicking) await clicks(true);
       await sleep(1500);
       const a = reading(g); await sleep(SECS * 1000); const b = reading(g);
-      const n = clicking ? await clicks(false) : 0, at = playing ? +(await play(false)) : null;
+      const n = clicking ? await clicks(false) : 0, at = playing ? (await same(), +(await play(false))) : null;
       const u = usage(a, b, g); if (clicking && !(await drawn())) throw new Error('The panel stopped being drawn during the measurement, so the numbers would mean nothing.');
       rows.push({ name, motion, u, clicks: n, played: at, secs: b.t - a.t });
       console.log(`${name.padEnd(22)} animations ${motion ? 'on ' : 'off'}  ` + Object.keys(u).map(k => `${k}: processor ${u[k].cpu.toFixed(1)}%, graphics ${u[k].gpu.toFixed(1)}%`).join('  |  ') + (playing ? `  |  played ${at.toFixed(1)} s` : ''));
@@ -83,13 +93,12 @@ const usage = (a, b, g) => Object.fromEntries(Object.keys(g).map(k => [k, { cpu:
     }
     // late frames in the panel while playing and clicking: counted apart, as counting makes the panel draw all the time
     for (const motion of [true, false]) {
-      await js(`US.settings.set('ui.motion', ${motion})`); await play(true); await clicks(true);
+      await same(); await js(`US.settings.set('ui.motion', ${motion})`); await play(true); await clicks(true);
       const f = await js(`const d = []; let last = performance.now(); const end = last + 8000; await new Promise(r => (function f(t) { d.push(t - last); last = t; if (t < end) requestAnimationFrame(f); else r(); })(last)); d.shift(); d.sort((a, b) => a - b); const mid = d[d.length >> 1]; return { frames: d.length, usual: mid, late: d.filter(x => x > mid * 1.6).length, worst: d[d.length - 1] }`);
       await clicks(false); await play(false); rows.push({ name: 'Frames', motion, f }); console.log(`Panel frames, animations ${motion ? 'on ' : 'off'}: ${f.frames} drawn, ${f.late} late, longest ${f.worst.toFixed(0)} ms (usual ${f.usual.toFixed(1)})`);
     }
   } finally {
-    await clicks(false); await play(false);
-    await js(`${was === null ? "delete US.settings.all()['ui.motion']; US.settings.set('ui.motion', true)" : `US.settings.set('ui.motion', ${was})`}; US.tools.open(${JSON.stringify(wasTool)})`);
+    await tidy();
   }
   console.log('\nWhat animations add (percent of one processor core / of the graphics chip):');
   for (const [name] of cases) {
