@@ -136,12 +136,15 @@
           const r = await US.projectFolder.choose(dir);
           ui.toast({ type: 'ok', title: 'Project folder chosen', text: r && r.folder ? [US.keep(r.folder), ' – Story and the tools’ data for this project are kept there.'] : 'Kept for this project.', timeout: 4000 });
         } catch (e) { ui.showError(e, { context: 'Choosing the project’s folder' }); }
-        renderFeatured();
+        renderFeatured(); renderGuide();
       }
-      US.bus.on('project-folder', () => { if (US.tools.current === 'home') renderFeatured(); });
+      US.bus.on('project-folder', () => { if (US.tools.current === 'home') { renderFeatured(); renderGuide(); } });
       const openSection = s => (US.story && US.story.open) ? US.story.open(s) : US.tools.open(US.FEATURED, { tab: s });
+      const readTranscripts = () => (US.app.is('resolve') && US.story && US.story.transcribeResolve ? US.story.transcribeResolve() : US.actions.run('story.read', {})).then(() => { renderFeatured(); renderGuide(); });
+      /** Classic rail only: Story's own big card. The guided Home has Story's steps folded into the next step (storySteps). */
       function renderFeatured() {
         US.clear(featuredCard);
+        if (!classic()) return;
         const d = US.tools.get(US.FEATURED); if (!d) return;
         const c = storyCounts();
         const step = (label, icon, fn, primary) => ui.button(label, { kind: primary ? 'primary' : 'secondary', small: true, icon, onClick: fn });
@@ -154,7 +157,7 @@
           c && c.interviews ? storyWhere() : null,
           folderLine(),
           h('div.row',
-            step(hasTranscripts ? 'Read transcripts again' : (US.app.is('resolve') ? 'Read transcripts from Resolve' : 'Read Premiere’s transcripts'), 'refresh', () => (US.app.is('resolve') && US.story && US.story.transcribeResolve ? US.story.transcribeResolve() : US.actions.run('story.read', {})).then(renderFeatured), !hasTranscripts),
+            step(hasTranscripts ? 'Read transcripts again' : (US.app.is('resolve') ? 'Read transcripts from Resolve' : 'Read Premiere’s transcripts'), 'refresh', readTranscripts, !hasTranscripts),
             step('2 Themes', 'story', () => openSection('themes'), hasTranscripts && !c.themes),
             step('3 Find', 'target', () => openSection('find')),
             step('4 Build', 'film', () => openSection('build'), hasTranscripts && c.themes > 0),
@@ -167,6 +170,18 @@
       drawNight();
       // the guided Home's own parts: the project's stages with the next step, and what you did last
       const guide = h('div'), recentBox = h('div.home-recents');
+      let stepsOpen = false;   // kept while Home redraws
+      /** Story in this project, folded: how far it has got in the heading, and one click to each step inside. */
+      function storySteps(c) {
+        const go = (label, icon, fn) => ui.button(label, { small: true, icon, onClick: fn });
+        const sec = ui.section('Story, step by step', [
+          storyWhere(),
+          h('div.row', go('1 Interviews', 'log', () => openSection('transcripts')), go('2 Themes', 'story', () => openSection('themes')), go('3 Find', 'target', () => openSection('find')), go('4 Build', 'film', () => openSection('build')), go('5 Share', 'log', () => openSection('share'))),
+          h('div.row', go(c.interviews ? 'Read transcripts again' : US.app.is('resolve') ? 'Read transcripts from Resolve' : 'Read Premiere’s transcripts', 'refresh', readTranscripts))
+        ], { open: stepsOpen, hint: c.interviews ? [US.plural(c.interviews, 'interview'), US.plural(c.themes, 'theme'), US.plural(c.narratives, 'narrative')].join(' · ') : 'nothing read yet' });
+        sec.querySelector('.section-head').addEventListener('click', () => { stepsOpen = !sec.classList.contains('closed'); });
+        return sec;
+      }
       function renderGuide() {
         US.clear(guide); US.clear(recentBox);
         if (classic()) return;
@@ -176,12 +191,14 @@
           h('ol.home-stages', { 'aria-label': 'Where this project is' }, st.map((s, i) => h('li.' + s.state, h('button', { title: s.state === 'done' ? `${s.name}: done` : s.name, onclick: () => US.openPlace ? US.openPlace(s.id) : null },
             h('span.home-dot', s.state === 'done' ? US.icon('check', 11) : String(i + 1)), h('span', s.name))))),
           h('div.group-title', 'Next step'), h('div.tile-name.home-next-title', nx.title), h('div.muted', nx.text),
-          nx.go ? h('div.row', ui.button(nx.go[0], { kind: 'primary', onClick: nx.go[1] }), nx.also ? ui.button(nx.also[0], { onClick: nx.also[1] }) : null) : null));
+          nx.go ? h('div.row', ui.button(nx.go[0], { kind: 'primary', onClick: nx.go[1] }), nx.also ? ui.button(nx.also[0], { onClick: nx.also[1] }) : null) : null,
+          folderLine(),
+          c ? storySteps(c) : null));
         const rs = recent().slice(0, 3).filter(x => US.tools.get(x.tool));
         if (rs.length) recentBox.append(h('div.group-title', 'Pick up where you left off'), ...rs.map(x => {
           const d = US.tools.get(x.tool);
-          return h('button.tile.home-recent', { dataset: { tool: x.tool }, onclick: () => US.tools.open(x.tool) }, h('div.tool-icon', US.icon(d.icon, 15)),
-            h('div', h('div.tile-name', d.name, ' ', h('span.pill' + (x.ok ? '.okp' : '.warnp'), x.ok ? 'done' : 'didn’t finish')), h('div.tile-blurb', US.keep(`${x.title} – ${x.summary}`)), h('div.field-hint', ago(x.t))));
+          return h('button.tile.home-recent', { dataset: { tool: x.tool }, title: US.keep(`${x.title} – ${x.summary}`).textContent, onclick: () => US.tools.open(x.tool) }, US.icon(d.icon, 15),
+            h('span.tile-name', d.name), h('span.home-recent-what', US.keep(`${x.title} – ${x.summary}`)), x.ok ? null : h('span.pill.warnp', 'didn’t finish'), h('span.field-hint', ago(x.t)));
         }));
       }
       const classic = () => !!(US.classicRail && US.classicRail());
@@ -189,7 +206,7 @@
       function layout() {
         hero.classList.toggle('home-compact', !classic());
         if (classic()) v.body.append(hero, news, nightReport, featuredCard, results, nightSetup, groups);
-        else v.body.append(guide, nightReport, recentBox, featuredCard, groups, nightSetup, news, hero, results);
+        else { featuredCard.remove(); v.body.append(guide, nightReport, recentBox, groups, nightSetup, news, hero, results); }
         renderGuide();
       }
       layout();
@@ -197,15 +214,17 @@
 
       function renderTiles() {
         US.clear(groups);
-        const tile = d => h('button.tile', { onclick: () => US.tools.open(d.id) }, h('div.tool-icon', US.icon(d.icon, 17)), h('div', h('div.tile-name', d.name), h('div.tile-blurb', d.blurb || '')));
+        const compact = !classic();   // guided: the name is enough – what each is for shows when you point at it
+        const tile = d => compact ? h('button.tile.compact', { title: d.blurb || d.name, dataset: { tool: d.id }, onclick: () => US.tools.open(d.id) }, US.icon(d.icon, 15), h('span.tile-name', d.name)) : h('button.tile', { onclick: () => US.tools.open(d.id) }, h('div.tool-icon', US.icon(d.icon, 17)), h('div', h('div.tile-name', d.name), h('div.tile-blurb', d.blurb || '')));
         // the rail as places: the same places here, in the same order (Classic rail keeps the groups below)
         if (US.PLACES && US.classicRail && !US.classicRail()) {
+          const more = [];   // Advanced and Ask are one button each: together at the end, not a heading apiece
+          const place = (name, tools) => { if (tools.length) groups.appendChild(h('div.home-place', h('div.group-title', name), h('div.tiles.compact', tools.map(tile)))); };
           for (const p of US.PLACES.filter(p => p.id !== 'home')) {
-            const tools = (p.id === 'advanced' ? [US.tools.get('advanced')].filter(Boolean) : US.placeTools(p.id)).filter(d => d.id !== US.FEATURED);
-            if (!tools.length) continue;
-            groups.appendChild(h('div.group-title', p.name));
-            groups.appendChild(h('div.tiles', tools.map(tile)));
+            const tools = p.id === 'advanced' ? [US.tools.get('advanced')].filter(Boolean) : US.placeTools(p.id);
+            if (tools.length === 1) more.push(tools[0]); else place(p.name, tools);
           }
+          place('More', more);
           return;
         }
         for (const g of US.GROUPS) {
