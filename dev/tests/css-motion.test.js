@@ -10,7 +10,6 @@ const css = all(path.join(ROOT, 'css'), '.css').map(f => [path.basename(f), fs.r
 const OWN_TIMES = ['ask-icon.css', 'markers-done.css', 'mvfx.css'];
 // files not gone through yet – take the line out when the file follows the rules, never add one
 const OLD = [
-  'assistant.css',
   'audio.css',
   'markers.css',
   'producer.css',

@@ -45,9 +45,12 @@
 .ask-incut.part { color: var(--warn); }
 /* one chat for everything: chats as tabs, each with a dot while it works */
 .chat-top { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
-.chat-tabs { display: flex; flex-wrap: wrap; gap: 4px; flex: 1; min-width: 0; align-items: center; }
+.chat-tabs { position: relative; display: flex; flex-wrap: wrap; gap: 4px; flex: 1; min-width: 0; align-items: center; }
 .chat-tab { display: inline-flex; align-items: center; gap: 6px; max-width: 170px; padding: 4px 8px; border-radius: 8px; border: 1px solid var(--border); background: transparent; color: var(--text-2); font-size: 12px; cursor: pointer; }
 .chat-tab.on { background: var(--surface); color: var(--text); border-color: var(--accent); }
+.chat-tabs > .chat-mark { border: 1px solid var(--accent); border-radius: 8px; background: var(--surface); box-shadow: none; }   /* the chosen mark, while it slides */
+.chat-tabs.sliding > .chat-tab { position: relative; z-index: 1; }
+.chat-tabs.sliding > .chat-tab.on { background: none; border-color: transparent; transition: none; }
 .chat-tab-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chat-tab-x { opacity: 0.6; padding: 0 2px; }
 .chat-tab-x:hover { opacity: 1; }
@@ -94,7 +97,8 @@
 .p-stopped .plan-mark::after { content: ""; position: absolute; left: 2.5px; right: 2.5px; top: 4.75px; height: 1.5px; background: var(--warn); }
 .p-done .plan-mark { border-color: var(--ok); background: var(--ok); }
 .p-done .plan-mark::after { content: ""; position: absolute; left: 3.4px; top: 1.2px; width: 3px; height: 6px; border: solid var(--bg); border-width: 0 1.7px 1.7px 0; transform: rotate(45deg); }
-@media (prefers-reduced-motion: reduce) { .p-now .plan-mark { animation: none; border-top-color: var(--accent-hi); box-shadow: inset 0 0 0 2.5px var(--bg), inset 0 0 0 7px var(--accent-hi); } }
+.chat.asking .p-now .plan-mark { animation-play-state: paused; }   /* waiting for the person, maybe for hours: nothing turns */
+:root.still .p-now .plan-mark { border-top-color: var(--accent-hi); box-shadow: inset 0 0 0 2.5px var(--bg), inset 0 0 0 7px var(--accent-hi); }
 .agent-seqs { display: flex; flex-direction: column; gap: 4px; margin-top: 4px; }
 .chat-cost { text-align: right; padding-top: 2px; min-height: 14px; }
 
@@ -122,13 +126,10 @@
 .chat-working-dots i:nth-child(3) { animation-delay: .3s; }
 .chat-working.waiting .chat-working-dots i { background: var(--warn); animation: none; opacity: .8; }
 @keyframes chat-bounce { 0%, 60%, 100% { transform: translateY(0); opacity: .35; } 30% { transform: translateY(-4px); opacity: 1; } }
-@media (prefers-reduced-motion: reduce) {
-  .chat-working-dots i, .chat-dot, .chat-mic.recording { animation: none !important; opacity: .9; }
-  .chat-behind-btn .icon, .chat-mic-level i { transition: none; }
-}
+:root.still .chat-working-dots i, :root.still .chat-dot { opacity: .9; }
 /* behind the scenes */
 .chat-behind-btn { display: inline-flex; align-items: center; gap: 4px; flex: none; }
-.chat-behind-btn .icon { transition: transform .15s; }
+.chat-behind-btn .icon { transition: transform var(--t-quick) var(--e-out); }
 .chat-behind-btn.open .icon { transform: rotate(90deg); }
 .chat-behind { max-height: 220px; overflow-y: auto; border-top: 1px solid var(--border); padding-top: 6px; }
 .chat-behind.hidden { display: none; }
@@ -161,7 +162,7 @@
 .chat-mic-row.hidden { display: none; }
 .chat-mic-row.busy .btn, .chat-mic-row.busy .chat-mic-level { display: none; }
 .chat-mic-level { flex: none; width: 70px; height: 6px; border-radius: 3px; background: var(--surface-3); overflow: hidden; }
-.chat-mic-level i { display: block; height: 100%; width: 0; background: var(--ok); transition: width .08s linear; }
+.chat-mic-level i { display: block; height: 100%; transform: scaleX(0); transform-origin: 0 0; background: var(--ok); transition: transform var(--t-tap) linear; }
 .chat-mic-time { color: var(--text-2); }
 
 /* ---------- Ask on its own: picks to untick, follow-ups, the rail button ---------- */
