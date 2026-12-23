@@ -483,8 +483,10 @@ US.tools.open = () => {}; // no app shell here; the test drives the Story screen
     const search = mt.el.querySelector('input[placeholder^="Search names"]');
     search.value = 'music'; search.dispatchEvent(new w.Event('input')); await new Promise(r => setTimeout(r, 10));
     if (mt.el.querySelectorAll('.marker-row').length !== 1) errors.push('markers: search did not filter');
-    const notes = mt.el.querySelector('textarea');
-    if (US.markerKit.fromText('00:01 a\n00:02 b', { fps: 25 }).length !== 2 || !notes) errors.push('markers: notes box');
+    if (mt.el.querySelector('textarea')) errors.push('markers: notes are pasted in Client notes only, not in Add & export');
+    mt.onShow({ view: 'notes' }); await new Promise(r => setTimeout(r, 40));
+    if (US.markerKit.fromText('00:01 a\n00:02 b', { fps: 25 }).length !== 2 || !mt.el.querySelector('.note-paste')) errors.push('markers: no notes box in Client notes');
+    mt.onShow({ view: 'pad' }); await new Promise(r => setTimeout(r, 40));
     // the pad: big buttons; a press adds at the playhead; start/stop waits for the second press; a key presses too
     const pads = mt.el.querySelectorAll('.pad-btn');
     if (pads.length !== 9) errors.push(`marker pad: ${pads.length} buttons`);

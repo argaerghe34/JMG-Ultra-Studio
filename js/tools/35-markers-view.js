@@ -1,4 +1,5 @@
-/* JMG Ultra Studio – Markers › Client notes and More: the screens (logic: js/tools/35-markers-notes.js). They sit beside
+/* JMG Ultra Studio – Markers › Client notes and More: the screens (logic: js/tools/35-markers-notes.js). Client notes is
+   the one place notes are pasted: as a checklist, or just as markers (on the sequence or the selected clips). They sit beside
    the marker pad and the list, never above them: Markers opens as it always did, and the gear chooses which of these
    are there at all. Each is made the first time it's opened, and nothing here reads the sequence until it's shown. */
 (function () {
@@ -35,6 +36,7 @@
   function notesPane({ onCarry, onCount }) {
     const el = h('div.marker-pane');
     const F = { status: 'todo', round: '', who: '' };
+    const looked = new Set();   // notes whose clip copy has been looked for, so a big sequence's clips are read once for them, not every time
     let seq = null, xs = [], cur = '', err = null, draft = null, open = new Set(), busy = false, tokens = 0;
     const checklist = h('div'), addBox = h('div'), elsewhere = h('div'), roundsBox = h('div');
     const tcOf = (t, s = seq) => K().tc(t, s ? s.fps : 25, s ? s.zero : 0, s ? s.drop : false);
@@ -50,10 +52,16 @@
       const l = list(), mine = N.notesOn(s.id, l);
       try {
         // only notes on the clips themselves need the clips read
-        const now = mine.some(x => /^clip:/.test(String(x.note.guid || ''))) ? await K().readSequence(s.id, { clipMarkers: true }) : await light(s.id);
+        const full = mine.some(x => /^clip:/.test(String(x.note.guid || ''))), now = full ? await K().readSequence(s.id, { clipMarkers: true }) : await light(s.id);
         if (token !== tokens) return;
         seq = now; xs = mine;
-        if (N.relink(xs, now.markers)) { keepNotes(l); xs = N.notesOn(s.id, l); }
+        let moved = N.relink(xs, now.markers);
+        const lost = xs.filter(x => x.note.gone && x.note.twin && !looked.has(s.id + keyOf(x)));
+        if (lost.length && !full) {   // off the timeline: is its copy still on the clip?
+          const all = await K().readSequence(s.id, { clipMarkers: true }); if (token !== tokens) return;
+          lost.forEach(x => looked.add(s.id + keyOf(x))); moved = N.relink(xs, all.markers) || moved;
+        }
+        if (moved) { keepNotes(l); xs = N.notesOn(s.id, l); }
       } catch (e) { if (token !== tokens) return; seq = null; xs = mine; err = e; }
       if (!xs.some(x => keyOf(x) === cur)) cur = '';
       draw();
@@ -66,6 +74,25 @@
       if (!x.note.guid || x.note.gone || !seq) return;
       const r = await US.host.call('updateMarkers', { seqId: seq.id, markers: [Object.assign({ guid: x.note.guid }, fields)] });
       if (r && r.guids && r.guids[x.note.guid]) x.note.guid = r.guids[x.note.guid];
+      await setTwins([x], () => fields);
+    }
+    /** The notes whose marker also has a copy on its clip, with the copies' ids as they are now; one that isn't on its clip any more is let go. words: what the copies say, when the note has just changed. */
+    async function findTwins(list, words = x => N.commentOf(x.round, x.note)) {
+      const by = new Map(), taken = new Set(xs.map(x => x.note.twin).filter(Boolean));
+      for (const x of list) { const m = /^clip:(.+):[^:]+$/.exec(String(x.note.twin || '')); if (!m) continue; if (!by.has(m[1])) by.set(m[1], []); by.get(m[1]).push(x); }
+      const out = [];
+      for (const [id, its] of by) {
+        let ms = []; try { ms = (await US.host.call('clipMarkers', { id })) || []; } catch (e) { if (e.code !== 'NOT_FOUND') throw e; /* the clip has left the project, and its markers with it */ }
+        for (const x of its) { const g = N.twinIn(x.note, words(x), id, ms, taken); if (g) { taken.add(g); x.note.twin = g; out.push(x); } else delete x.note.twin; }
+      }
+      return out;
+    }
+    async function setTwins(list, fields, words) {
+      try {
+        const ts = await findTwins(list, words); if (!ts.length) return;
+        const r = await US.host.call('updateMarkers', { seqId: seq.id, markers: ts.map(x => Object.assign({ guid: x.note.twin }, fields(x))) });
+        for (const x of ts) if (r && r.guids && r.guids[x.note.twin]) x.note.twin = r.guids[x.note.twin];
+      } catch (e) { saveNow(); throw e; }   // the timeline's marker has changed already, and may have a new id
     }
     async function setStatus(x, status) {
       const was = x.note.status; x.note.status = status;
@@ -91,11 +118,17 @@
     async function here(x) {
       try {
         const now = await light(seq.id), t = now.playhead; if (t == null) throw new US.UserError('NOTHING_FOUND', { title: 'Couldn’t read where the playhead is.' });
-        const len = x.note.end != null && x.note.start != null ? x.note.end - x.note.start : 0, onClip = /^clip:/.test(String(x.note.guid || ''));
-        if (x.note.guid && !x.note.gone && onClip) { await US.host.call('removeSequenceMarkers', { seqId: seq.id, guids: [x.note.guid] }); x.note.guid = ''; }
+        const len = x.note.end != null && x.note.start != null ? x.note.end - x.note.start : 0, onClip = /^clip:/.test(String(x.note.guid || '')), both = !!x.note.twin;
+        // another moment is another place on a clip, or another clip: what's on a clip is taken off and put on afresh
+        if (both) await findTwins([x]);
+        const off = [x.note.twin, (onClip || both) && !x.note.gone ? x.note.guid : ''].filter(Boolean);
+        if (off.length) { await US.host.call('removeSequenceMarkers', { seqId: seq.id, guids: off }); if (off.includes(x.note.guid)) x.note.guid = ''; delete x.note.twin; }
         x.note.start = t; x.note.end = len ? t + len : null; x.note.how = 'you'; delete x.note.why;
         if (x.note.guid && !x.note.gone) await setMarker(x, { start: t, end: len ? t + len : t });
-        else { const g = await US.host.call('addSequenceMarkers', { seqId: seq.id, markers: [N.markerOf(x.round, x.note)], where: onClip ? 'clips' : 'sequence' }); x.note.guid = (g || [])[0] || ''; delete x.note.gone; }
+        else {
+          const m = N.markerOf(x.round, x.note); if (x.note.status === 'done' && US.settings.get('markers.doneColour', 'keep') === 'green') m.color = 0;
+          Object.assign(x.note, N.placed(await US.host.call('addSequenceMarkers', { seqId: seq.id, markers: [m], where: both ? 'both' : onClip ? 'clips' : 'sequence' }))); delete x.note.gone; looked.delete(seq.id + keyOf(x));
+        }
         saveNow(); read();
       } catch (e) { ui.showError(e); }
     }
@@ -123,7 +156,7 @@
     }
     async function drop(gone, roundId) {
       try {
-        const g = gone.filter(x => x.note.guid && !x.note.gone && x.note.seqId === (seq && seq.id)).map(x => x.note.guid);
+        const mine = gone.filter(x => x.note.seqId === (seq && seq.id)), g = mine.filter(x => x.note.guid && !x.note.gone).map(x => x.note.guid).concat((await findTwins(mine)).map(x => x.note.twin));
         if (g.length) await US.host.call('removeSequenceMarkers', { seqId: seq.id, guids: g });
         const ids = new Set(gone.map(keyOf));
         const l = merged(); for (const r of l) r.notes = r.notes.filter(n => !ids.has(r.id + '/' + n.id));
@@ -165,11 +198,11 @@
       US.clear(roundsBox);
       const rs = list(); if (!rs.length) return;
       const change = async (r, k, v) => {
-        r[k] = v;
-        const live = xs.filter(x => x.round.id === r.id); for (const x of live) x.round[k] = v;
+        const live = xs.filter(x => x.round.id === r.id), said = new Map(live.map(x => [x, N.commentOf(x.round, x.note)]));
+        r[k] = v; for (const x of live) x.round[k] = v;
         saveNow();
         // the marker's own words say whose note it is and which round
-        try { const ms = live.filter(x => x.note.guid && !x.note.gone); if (ms.length && seq) { const a = await US.host.call('updateMarkers', { seqId: seq.id, markers: ms.map(x => ({ guid: x.note.guid, comment: N.commentOf(x.round, x.note) })) }); for (const x of ms) if (a && a.guids && a.guids[x.note.guid]) x.note.guid = a.guids[x.note.guid]; saveNow(); } } catch (e) { ui.showError(e); }
+        try { const ms = live.filter(x => x.note.guid && !x.note.gone); if (ms.length && seq) { const a = await US.host.call('updateMarkers', { seqId: seq.id, markers: ms.map(x => ({ guid: x.note.guid, comment: N.commentOf(x.round, x.note) })) }); for (const x of ms) if (a && a.guids && a.guids[x.note.guid]) x.note.guid = a.guids[x.note.guid]; await setTwins(ms, x => ({ comment: N.commentOf(x.round, x.note) }), x => said.get(x)); saveNow(); } } catch (e) { ui.showError(e); }
         draw();
       };
       roundsBox.appendChild(ui.section(`Rounds of feedback (${rs.length})`, rs.slice().reverse().map(r => h('div.note-round',
@@ -179,25 +212,50 @@
           ui.button('Remove…', { small: true, kind: 'ghost', onClick: async () => { if (await ui.confirm({ title: `Remove “${r.name}”?`, text: `Its ${US.plural(r.notes.length, 'note')} and their markers on the open sequence go. This can’t be undone here.`, ok: 'Remove', danger: true })) drop(xs.filter(x => x.round.id === r.id), r.id); } })))), { open: false }));
     }
 
-    /* adding a round */
-    const box = h('textarea.input.note-paste', { rows: 6, placeholder: 'Paste the email or chat here – the whole thing, as it came.\n\n1:18 love this opening\naround 2:03ish can we swap the shot\n9m30s music too hot\nwhen she talks about her mum, hold it longer' });
+    /* adding notes: as a round to tick off, or just as markers – on the open sequence, or on each clip selected in the Project panel */
+    const CLIPS = { id: 'clips', clips: true, fps: 25, zero: 0, drop: false, duration: 0 };   // times counted from each clip's start
+    let as = US.settings.get('markers.notesAs', 'checklist') === 'markers' ? 'markers' : 'checklist', put = US.settings.get('markers.list', 'sequence') === 'clips' ? 'clips' : 'sequence', picked = {}, held = null;
+    const plain = () => as === 'markers', onClips = () => plain() && (!curSeq() || put === 'clips');
+    /** What the pasted times are counted against: the clips, or the open sequence (null when there's none). */
+    const basis = () => (onClips() ? CLIPS : seq);
+    const box = h('textarea.input.note-paste', { rows: 6, placeholder: 'Paste the email or chat here – the whole thing, as it came.\n\n1:18 love this opening\naround 2:03ish can we swap the shot\n[red] 3:05 wrong name on screen\n9m30s music too hot\nwhen she talks about her mum, hold it longer' });
     const from = ui.input({ placeholder: 'From' }), name = ui.input({ placeholder: 'Round' }), date = h('input.input', { type: 'date', title: 'When it came' }), off = ui.input({ placeholder: '0' });
     const touched = { from: false, date: false, name: false };
     from.addEventListener('input', () => { touched.from = true; }); date.addEventListener('input', () => { touched.date = true; }); name.addEventListener('input', () => { touched.name = true; });
-    const review = h('div'), aiRow = h('div'), details = h('div.hidden');
-    const offset = () => { const s = off.value.trim(), neg = /^[-–−]/.test(s), v = K().parseTime(s.replace(/^[-–−+]\s*/, ''), seq ? seq.fps : 25, seq && seq.drop); return v ? (neg ? -v : v) : 0; };
+    const review = h('div'), aiRow = h('div'), details = h('div.note-choices.hidden'), putBox = h('div'), colourHint = h('div.field-hint');
+    const offset = () => { const s = off.value.trim(), neg = /^[-–−]/.test(s), v = K().parseTime(s.replace(/^[-–−+]\s*/, ''), (basis() || CLIPS).fps, (basis() || CLIPS).drop); return v ? (neg ? -v : v) : 0; };
     function readBox() {
-      if (!box.value.trim()) { draft = null; drawDraft(); return; }
-      if (!seq) { draft = null; drawDraft(); return; }
-      const r = N.read(box.value, { fps: seq.fps, zero: seq.zero, drop: seq.drop, duration: seq.duration, offset: offset() });
-      setDraft(r);
+      const b = basis(), was = draft || held;
+      held = box.value.trim() && !b ? was : null;   // no sequence for a checklist: what was changed by hand waits
+      if (!box.value.trim() || !b) { draft = null; drawDraft(); return; }
+      setDraft(N.read(box.value, { fps: b.fps, zero: b.zero, drop: b.drop, duration: b.duration, offset: offset() }), b, was);
     }
-    function setDraft(r) {
-      draft = Object.assign(r, { seq });
+    const warnOf = (t, b) => (t == null ? '' : t < -0.001 ? 'before the start' : b.duration > 0 && t > b.duration + 0.001 ? 'after the end of the sequence' : '');
+    /** What was changed by hand in the list, kept when the same words are read again (for the clips, or another sequence). */
+    function keepEdits(old, r) {
+      const key = n => n.lines.join() + '|' + n.raw, by = new Map(); for (const n of old.notes) { if (!by.has(key(n))) by.set(key(n), []); by.get(key(n)).push(n); }
+      for (const n of r.notes) {
+        const o = (by.get(key(n)) || []).shift(); if (!o || !o.mine) continue;
+        if (o.mine.time) { Object.assign(n, { start: o.start, end: o.end, how: o.how, why: o.why, approx: false, warn: warnOf(o.start, r.seq) }); n.take = !n.warn && (n.start != null || n.take); }
+        if (o.mine.words) { n.text = o.text; n.name = o.name; } if (o.mine.who) n.who = o.who; if (o.mine.take) n.take = o.take;
+        n.mine = o.mine;
+      }
+    }
+    function setDraft(r, b, was) {
+      draft = Object.assign(r, { seq: b });
       for (const n of r.notes) n.take = n.warn ? false : n.start != null || r.ai || n.apart ? true : !!n.bullet || r.kind === 'table' || r.kind === 'json';
       if (!touched.from) from.value = r.from || ''; if (!touched.date) date.value = r.date || N.today(); if (!touched.name) name.value = N.nextName(list());
+      if (was && !was.ai && !r.ai) keepEdits(was, r);
       drawDraft();
     }
+    /** The notes counted against somewhere else: read again from the words – but what the AI worked out for this cut is kept as it is. */
+    function recount() {
+      const b = basis();
+      if (!draft || !b || !draft.ai || !(b.clips || b.id === draft.cut)) { readBox(); return; }
+      draft.seq = b; for (const n of draft.notes) { n.warn = warnOf(n.start, b); if (n.warn && !(n.mine && n.mine.take)) n.take = false; }
+      drawDraft();
+    }
+    const again = () => { const b = basis(); if (draft && b && draft.seq.id === b.id) drawDraft(); else recount(); };
     box.addEventListener('input', US.debounce(readBox, 250)); off.addEventListener('change', readBox);
     async function askAI() {
       const d = draft, s = d.seq, bd = box.value;
@@ -213,16 +271,17 @@
         if (box.value !== bd) return { summary: 'The notes changed meanwhile – press it again.' };
         const r = N.fromAI(plain, ans, { duration: s.duration });
         if (!r.notes.length) return { summary: 'It found no notes in that.' };
-        r.saidRead = entries.length > 0; setDraft(r);
+        if (!basis() || basis().id !== s.id) return { summary: 'The notes are going somewhere else now – press it again.' };
+        r.saidRead = entries.length > 0; r.cut = s.id; setDraft(r, s);
         const g = r.notes.filter(n => n.how === 'guess').length;
         return { summary: `${US.plural(r.notes.length, 'note')} found${g ? ` · ${g} to check` : ''}` };
       });
     }
     function drawDraft() {
-      US.clear(review); US.clear(aiRow); details.classList.toggle('hidden', !draft);
-      if (!draft) { if (box.value.trim() && !seq) review.appendChild(ui.note('Open the sequence these notes are about first.', 'info')); return; }
-      const d = draft, take = d.notes.filter(n => n.take), timed = take.filter(n => n.start != null).length, unclear = d.notes.filter(n => n.start == null || n.approx || n.many || n.warn).length;
-      if (N.on('ai')) {
+      US.clear(review); US.clear(aiRow); details.classList.toggle('hidden', !box.value.trim()); drawChoices();
+      if (!draft) { if (box.value.trim() && !curSeq()) review.appendChild(ui.note('A checklist belongs to a sequence: open the one these notes are about. Or choose “Just markers”, for the clips selected in the Project panel.', 'info')); return; }
+      const d = draft, can = n => !plain() || N.canMark(n), take = d.notes.filter(n => n.take && can(n)), left = d.notes.filter(n => !can(n)).length, timed = take.filter(n => n.start != null).length, unclear = d.notes.filter(n => n.start == null || n.approx || n.many || n.warn).length;
+      if (N.on('ai') && !d.seq.clips) {
         if (US.ai && US.ai.available()) aiRow.appendChild(h('div.note-ai', ui.button(d.ai ? 'Ask the AI again' : 'Work out the unclear ones with AI', { small: true, icon: 'spark', disabled: busy, onClick: async () => { if (US.jobs.current) return; busy = true; try { await askAI(); } catch (e) { /* the job showed it */ } busy = false; drawDraft(); } }),
           h('div.field-hint', d.ai ? `Read by ${US.ai.label()}${d.saidRead ? ', with what’s said in the cut' : ' – this cut has no transcript, so it went by the clip names'}. Check the places before adding.` : `${unclear ? `${unclear} ${unclear === 1 ? 'isn’t' : 'aren’t'} clear. ` : ''}${US.ai.label()} gets the message, the clip names and what’s said in this cut – text only.`)));
         else aiRow.appendChild(ui.needsAI('Working out unclear notes needs AI. The rest works without.'));
@@ -231,37 +290,63 @@
       const redraw = () => drawDraft();
       review.append(h('div.note-draft', d.notes.slice(0, 300).map(n => {
         const time = h('input.input.nd-time', { value: n.start != null ? K().tc(n.start, d.seq.fps, d.seq.zero, d.seq.drop) : '', placeholder: 'No time', title: 'Where it goes – empty for the whole film', onchange: e => {
-          const v = e.target.value.trim(); if (!v) { n.start = n.end = null; n.warn = ''; redraw(); return; }
+          const v = e.target.value.trim(); (n.mine = n.mine || {}).time = true; if (!v) { n.start = n.end = null; n.warn = ''; redraw(); return; }
           let t = K().parseTime(v, d.seq.fps, d.seq.drop); if (t == null) { redraw(); return; }
           if (d.seq.zero > 0 && t >= d.seq.zero - 0.001) t -= d.seq.zero;
-          const len = n.end != null && n.start != null ? n.end - n.start : 0; n.start = t; n.end = len ? t + len : null; n.how = 'you'; n.why = ''; n.approx = false; n.warn = d.seq.duration > 0 && t > d.seq.duration ? 'after the end of the sequence' : ''; n.take = !n.warn; redraw(); } });
+          const len = n.end != null && n.start != null ? n.end - n.start : 0; n.start = t; n.end = len ? t + len : null; n.how = 'you'; n.why = ''; n.approx = false; n.warn = warnOf(t, d.seq); n.take = !n.warn; redraw(); } });
         const tag = n.warn ? h('span.note-tag.warn', n.warn) : n.how && n.how !== 'said' ? h('span.note-tag' + (n.how === 'guess' ? '.warn' : ''), { title: n.why || '' }, N.HOW[n.how]) : n.missed ? h('span.note-tag', 'The AI left this out') : n.approx ? h('span.note-tag', 'About here') : n.start == null && n.apart ? h('span.note-tag.warn', 'No time written – where?') : null;
         const theirs = String(n.raw || '').trim(), differs = d.ai && theirs && theirs.replace(/\W+/g, '') !== n.text.replace(/\W+/g, '');
-        return h('div.nd-row' + (n.take ? '' : '.off'),
-          h('input', { type: 'checkbox', checked: !!n.take, title: 'Add this note', onchange: e => { n.take = e.target.checked; redraw(); } }),
-          h('div.grow', h('div.nd-line', time, n.start != null && !n.warn ? h('button.icon-btn', { title: 'Look at this place in the sequence', onclick: () => jump(d.seq.id, n.start) }, US.icon('play', 13)) : null, h('input.input.nd-who', { value: n.who || '', placeholder: from.value || 'Who', title: 'Whose note it is, when it isn’t the sender’s', onchange: e => { n.who = e.target.value.trim(); } }), tag),
-            h('input.input.nd-text', { value: n.text, onchange: e => { const v = e.target.value.trim(); if (v) { n.text = v; n.name = v.slice(0, 60); } } }),
+        return h('div.nd-row' + (n.take && can(n) ? '' : '.off'),
+          h('input', { type: 'checkbox', checked: !!n.take && can(n), disabled: !can(n), title: can(n) ? 'Add this note' : 'A marker needs a time in the film', onchange: e => { n.take = e.target.checked; (n.mine = n.mine || {}).take = true; redraw(); } }),
+          h('div.grow', h('div.nd-line', time, n.start != null && !n.warn && !d.seq.clips ? h('button.icon-btn', { title: 'Look at this place in the sequence', onclick: () => jump(d.seq.id, n.start) }, US.icon('play', 13)) : null, plain() && !/table|json/.test(d.kind) && colourPick.get() !== 'person' ? null : h('input.input.nd-who', { value: n.who || '', placeholder: from.value || 'Who', title: 'Whose note it is, when it isn’t the sender’s', onchange: e => { n.who = e.target.value.trim(); (n.mine = n.mine || {}).who = true; } }), tag),
+            h('input.input.nd-text', { value: n.text, onchange: e => { const v = e.target.value.trim(); if (v) { n.text = v; n.name = v.slice(0, 60); (n.mine = n.mine || {}).words = true; } } }),
             n.why ? h('div.field-hint', keep(n.why)) : null, differs ? h('div.field-hint.nd-theirs', keep(`“${theirs}”`)) : null));
       })),
-      h('div.row.note-acts', ui.button(take.length ? `Add ${US.plural(take.length, 'note')}` : 'Tick the notes to add', { kind: 'primary', disabled: !take.length, onClick: addRound }), h('span.field-hint', take.length ? `${US.plural(timed, 'marker')} on `: '', take.length ? keep(`“${d.seq.name}”`) : '', take.length > timed ? ` · ${take.length - timed} for the whole film` : '')));
+      plain() ? h('div.row.note-acts', ui.button(take.length ? `Add ${US.plural(take.length, 'marker')}` : left === d.notes.length ? 'None of these has a time' : 'Tick the notes to add', { kind: 'primary', disabled: !take.length, onClick: addPlain }),
+        h('span.field-hint', !take.length ? '' : d.seq.clips ? 'on every clip selected in the Project panel' : 'on ', take.length && !d.seq.clips ? keep(`“${d.seq.name}”`) : '', left ? `${take.length ? ' · ' : ''}${left} left out: a marker needs a time in the film` : ''))
+      : h('div.row.note-acts', ui.button(take.length ? `Add ${US.plural(take.length, 'note')}` : 'Tick the notes to add', { kind: 'primary', disabled: !take.length, onClick: addRound }), h('span.field-hint', take.length ? `${US.plural(timed, 'marker')} on `: '', take.length ? keep(`“${d.seq.name}”`) : '', take.length > timed ? ` · ${take.length - timed} for the whole film` : '')));
+    }
+    /** The colour for each note: one written in the notes always wins; then the choice in the card. all: the rounds, to give each person their own. */
+    const colourer = (from, all) => { const c = colourPick.get(); return n => (n.color != null ? n.color : c === 'person' ? N.colourFor(n.who || from, all) : +c); };
+    function cleared() { box.value = ''; off.value = ''; draft = held = null; picked = {}; touched.from = touched.date = touched.name = false; from.value = date.value = name.value = ''; adding = false; drawDraft(); }
+    async function addPlain() {
+      const d = draft; if (!d || busy) return; busy = true;
+      try {
+        await job('Adding the notes as markers', async j => {
+          const r = { from: d.from || '', notes: [] }, colour = colourer(r.from, list().concat([r]));
+          const ms = d.notes.filter(n => n.take && N.canMark(n)).map(n => { r.notes.push({ who: n.who }); return N.plainMarker(n, d.kind, colour(n)); }), what = US.plural(ms.length, 'marker');
+          j.set({ who: 'premiere' });
+          if (d.seq.clips) {
+            const items = await K().selectedClips('Add');
+            for (let i = 0; i < items.length; i++) { j.check(); j.progress(i / items.length, `Clip ${i + 1} of ${items.length} · ${items[i].name}`); await US.host.call('addClipMarkers', { id: items[i].id, markers: ms }); }
+            cleared(); return { summary: `${what} added to ${items.length === 1 ? `“${items[0].name}”` : `each of ${items.length} clips`}` };
+          }
+          let onClip = 0;   // where: left to Settings › Markers, as for every other marker
+          for (let i = 0; i < ms.length; i += 50) { j.check(); j.progress(i / ms.length, `Adding markers ${i + 1}–${Math.min(ms.length, i + 50)} of ${ms.length}`); onClip += ((await US.host.call('addSequenceMarkers', { seqId: d.seq.id, markers: ms.slice(i, i + 50) })) || []).filter(g => /^clip:/.test(String(g))).length; }
+          cleared(); return { summary: `${what} added to “${d.seq.name}”${onClip ? ` · ${onClip === ms.length ? 'on the clips' : `${onClip} on the clips`}` : ''}` };
+        });
+      } catch (e) { /* the job showed it; the notes are still in the box */ } finally { busy = false; }
+      await read();
     }
     async function addRound() {
       const d = draft; if (!d || busy) return; busy = true;
       try {
         await job('Adding the client’s notes', async j => {
           const r = { id: US.uid('r'), name: name.value.trim() || N.nextName(), from: from.value.trim(), date: date.value || N.today(), added: Date.now(), subject: d.subject || '', summary: d.summary || '', source: d.source, seqId: d.seq.id, seqName: d.seq.name, notes: [] };
-          const l = list(), all = l.concat([r]), red = US.settings.get('markers.noteColour', 'person') === 'red';
+          const l = list(), all = l.concat([r]), colour = colourer(r.from, all);
           for (const n of d.notes.filter(x => x.take)) {
             const m = { id: n.id, start: n.start, end: n.end, name: n.name, text: n.text, raw: n.raw, lines: n.lines, who: n.who && n.who !== r.from ? n.who : '', kind: n.kind || 'change', how: n.how || (n.start != null ? 'said' : 'none'), why: n.why || '', context: n.context || '', seqId: d.seq.id, guid: '', status: n.done ? 'done' : 'todo' };
-            r.notes.push(m); m.color = n.color != null ? n.color : red ? 1 : N.colourFor(m.who || r.from, all);
+            r.notes.push(m); m.color = colour({ color: n.color, who: m.who });
           }
-          const at = r.notes.filter(n => n.start != null), where = US.settings.get('markers.where', 'sequence') === 'clips' ? 'clips' : 'sequence';
+          const at = r.notes.filter(n => n.start != null), w = US.settings.get('markers.where', 'sequence'), where = w === 'clips' || w === 'both' ? w : 'sequence';
+          // “Both” answers with two ids for a note with a clip under it and one for a note without, so those go one at a time
+          const some = where === 'both' ? 1 : 50;
           j.set({ who: 'premiere' });
           // kept before the markers go on, so a Stop half-way leaves nothing without its note
           const store = () => keepNotes(all); store();
-          for (let i = 0; i < at.length; i += 50) { j.progress(i / at.length, `Adding markers ${i + 1}–${Math.min(at.length, i + 50)} of ${at.length}`); const part = at.slice(i, i + 50), g = await US.host.call('addSequenceMarkers', { seqId: d.seq.id, markers: part.map(n => N.markerOf(r, n)), where }); part.forEach((n, k) => { n.guid = (g || [])[k] || ''; }); store(); }
+          for (let i = 0; i < at.length; i += some) { j.progress(i / at.length, some === 1 ? `Adding marker ${i + 1} of ${at.length}` : `Adding markers ${i + 1}–${Math.min(at.length, i + some)} of ${at.length}`); const part = at.slice(i, i + some), g = await US.host.call('addSequenceMarkers', { seqId: d.seq.id, markers: part.map(n => N.markerOf(r, n)), where }); part.forEach((n, k) => { Object.assign(n, N.placed(some === 1 ? g : [(g || [])[k]])); }); store(); }
           if (US.projectStore) try { US.projectStore((US.ctx.project && US.ctx.project.path) || 'none').flush(); } catch (e) { /* saved in a moment anyway */ }
-          box.value = ''; off.value = ''; draft = null; touched.from = touched.date = touched.name = false; from.value = date.value = name.value = ''; F.round = ''; F.who = ''; F.status = 'todo'; adding = false;
+          cleared(); F.round = ''; F.who = ''; F.status = 'todo';
           return { summary: `${r.name}: ${US.plural(r.notes.length, 'note')} added${at.length ? `, ${US.plural(at.length, 'marker')} on “${d.seq.name}”` : ''}` };
         });
       } finally { busy = false; }
@@ -269,18 +354,31 @@
     }
     let adding = false;
     const load = ui.button('Load a file…', { small: true, kind: 'ghost', icon: 'folder', onClick: () => { const f = US.app.pickFiles({ title: 'Choose the feedback', ext: ['txt', 'csv', 'tsv', 'md', 'json', 'edl', 'eml'] }); if (f && f.length) try { box.value = require('fs').readFileSync(US.normPath(f[0]), 'utf8'); readBox(); } catch (e) { ui.showError(new US.UserError('DISK', { detail: e.message })); } } });
-    US.append(details, [h('div.note-details', ui.field('From', from), ui.field('Round', name), ui.field('Came on', date), ui.field('Times are off by', off))]);
-    details.title = '“Times are off by”: when the client’s copy starts later or earlier than your sequence – e.g. 5, or -1:00:00';
-    const addCard = ui.card(h('div.card-title', 'Add feedback'), box, h('div.row', load, h('span.field-hint.grow', 'An email, a WhatsApp chat, a spreadsheet, or an export from Frame.io or Resolve.')), details, aiRow, review);
+    /* what's chosen once something is pasted: as a checklist or just markers; then where (plain markers only) and the colour */
+    const asPick = ui.segmented({ value: as, onChange: x => { as = x; US.settings.set('markers.notesAs', x); again(); }, options: [{ value: 'checklist', label: 'A checklist', title: 'Kept as a round of feedback, to tick off: who said what, and when' }, { value: 'markers', label: 'Just markers', title: 'Plain markers – nothing is kept as a round' }] });
+    const colourPick = ui.select({ options: [], onChange: x => { if (plain() && x !== 'person') { delete picked.markers; US.settings.set('markers.colour', +x); } else picked[as] = x; drawDraft(); } });
+    const roundOnly = [ui.field('From', from), ui.field('Round', name), ui.field('Came on', date)], offBox = ui.field('Times are off by', off);
+    offBox.title = 'When the client’s copy starts later or earlier than yours – e.g. 5, or -1:00:00';
+    US.append(details, [ui.field('Add as', asPick), putBox, h('div.note-details', roundOnly, ui.field('Colour', colourPick, colourHint), offBox)]);
+    function drawChoices() {
+      roundOnly.forEach(f => f.classList.toggle('hidden', plain()));
+      US.clear(putBox);
+      if (plain()) putBox.appendChild(ui.field('Put them on', ui.segmented({ value: onClips() ? 'clips' : 'sequence', onChange: x => { put = x; again(); }, options: (curSeq() ? [{ value: 'sequence', label: 'This sequence' }] : []).concat([{ value: 'clips', label: 'Clips selected in the Project panel' }]) }), onClips() ? 'Every selected clip gets them, counted from the start of the clip.' : null));
+      const last = US.settings.get('markers.colour', 0), c = picked[as] || (plain() ? String(K().COLOURS[last] ? last : 0) : US.settings.get('markers.noteColour', 'person') === 'red' ? '1' : 'person');
+      colourPick.setOptions([{ value: 'person', label: 'One for each person' }].concat(K().COLOURS.map(x => ({ value: String(x.i), label: `All ${x.name.toLowerCase()}` }))), c);
+      colourPick.style.borderLeft = c === 'person' ? '' : `6px solid ${hex(+c)}`;
+      const own = draft ? draft.notes.filter(n => n.color != null).length : 0; colourHint.textContent = own ? `${own === 1 ? 'One has its' : `${own} have their`} own colour in the notes, and ${own === 1 ? 'keeps' : 'keep'} it.` : '';
+    }
+    const addCard = ui.card(h('div.card-title', 'Add feedback'), box, h('div.row', load, h('span.field-hint.grow', 'An email, a WhatsApp chat, a list of times, a spreadsheet (CSV), or an export from Frame.io or Resolve.')), details, aiRow, review);
     function drawAdd() {
       US.clear(addBox);
       // out of the way once there are notes to work through
       if (xs.length && !adding && !draft) addBox.appendChild(ui.button('Add another round of feedback', { icon: 'plus', block: true, onClick: () => { adding = true; drawAdd(); box.focus(); } }));
       else addBox.appendChild(addCard);
     }
-    function draw() { drawList(); drawElsewhere(); drawAdd(); drawRounds(); if (draft && seq && draft.seq.id !== seq.id) readBox(); else if (!draft && box.value.trim()) readBox(); }
+    function draw() { drawList(); drawElsewhere(); drawAdd(); drawRounds(); const b = basis(); if (box.value.trim() && (!draft || (b && draft.seq.id !== b.id))) recount(); }
     US.append(el, [checklist, elsewhere, addBox, roundsBox]);
-    return { el, read, _: { state: () => ({ xs, draft, seq }), box }, paste(t) { adding = true; box.value = t; draw(); readBox(); }, key(k) { if (k === 'n') step(1); else if (k === 'p') step(-1); else if (k === 'd') finish('done'); else return false; return true; }, changed: () => (seq ? light(seq.id).then(s => stamp(s.markers) !== stamp(seq.info ? seq.info.markers : seq.markers)) : Promise.resolve(true)) };
+    return { el, read, _: { state: () => ({ xs, draft, seq }), box }, key(k) { if (k === 'n') step(1); else if (k === 'p') step(-1); else if (k === 'd') finish('done'); else return false; return true; }, changed: () => (seq ? light(seq.id).then(s => stamp(s.markers) !== stamp(seq.info ? seq.info.markers : seq.markers)) : Promise.resolve(true)) };
   }
 
   /* ---------- more: a new cut, every sequence, pictures ---------- */

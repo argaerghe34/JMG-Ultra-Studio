@@ -1,8 +1,8 @@
 /* JMG Ultra Studio – Markers: every marker on the open sequence, or on the clips selected in the Project panel / Media
    Pool, in one list to search, filter by colour, rename, recolour, comment, move and delete – one at a time or ticked
-   together. Add markers at the playhead, every so often, at every cut or clip, from pasted notes (a client's email,
-   a review export as CSV), or show the clips' own markers on the timeline. Export them as text, a spreadsheet or
-   YouTube chapters, and tidy up duplicates. Pure logic (unit-tested) first, then the tab. */
+   together. Add markers at the playhead, every so often, at every cut or clip, or show the clips' own markers on the
+   timeline. Notes are pasted in one place, Client notes (js/tools/35-markers-view.js), as a checklist or as plain
+   markers. Export them as text, a spreadsheet or YouTube chapters, and tidy up duplicates. Pure logic (unit-tested) first, then the tab. */
 (function () {
   'use strict';
   const US = window.US, h = US.h, ui = US.ui;
@@ -41,7 +41,7 @@
 
   /* ---------- markers from text ---------- */
   /**
-   * Markers from pasted notes or a review export – the quick box in Add markers. Reading is js/tools/35-markers-notes.js's
+   * Plain markers from a text, as Client notes › Just markers makes them. Reading is js/tools/35-markers-notes.js's
    * (an email, a chat, a spreadsheet, Frame.io's JSON, a Resolve marker EDL): every note with a time becomes a marker.
    * Times past the sequence's start timecode (01:00:00:00) are counted from it. -> [{start, end?, name, comment, color}]
    */
@@ -230,11 +230,15 @@
     }
     return { kind: 'sequence', id: seqId, name: info.name, fps, zero: timing.zero || 0, drop: timing.drop != null ? !!timing.drop : !!info.drop, frame: info.frame || 1 / fps, duration: info.duration, info, markers };
   }
-  /** The clips selected in the Project panel / Media Pool, each with its markers. */
-  async function readClips() {
+  /** The clips selected in the Project panel / Media Pool; then: what to press once some are. */
+  async function selectedClips(then = 'Read again') {
     const items = (await US.host.call('selectionList', { kinds: ['video', 'audio', 'image'] })) || [];
-    if (!items.length) throw new US.UserError('NOTHING_FOUND', { title: 'No clips are selected.', action: `Select clips in the ${RES ? 'Media Pool' : 'Project panel'}, then press Read again.` });
-    const out = [];
+    if (!items.length) throw new US.UserError('NOTHING_FOUND', { title: 'No clips are selected.', action: `Select clips in the ${RES ? 'Media Pool' : 'Project panel'}, then press ${then}.` });
+    return items;
+  }
+  /** Those clips, each with its markers. */
+  async function readClips() {
+    const items = await selectedClips(), out = [];
     for (const it of items.slice(0, 200)) { let ms = []; try { ms = await US.host.call('clipMarkers', { id: it.id }); } catch (e) { /* no markers */ } out.push({ id: it.id, name: it.name, markers: ms.map(m => Object.assign({ color: 0 }, m, { owner: it.id, clip: it.name })) }); }
     return { kind: 'clips', items: out, fps: 25, zero: 0, markers: out.flatMap(x => x.markers) };
   }
@@ -311,10 +315,10 @@
   /* ---------- the tab ---------- */
   US.tools.register({
     id: 'markers', name: 'Markers', icon: 'target', group: 'finish', order: 29,
-    blurb: 'Every marker in one list – search, recolour, rename, move and delete them; add them from notes, at cuts or every so often; export them. Client notes from an email, ticked off as you go; markers carried to a new cut. And colour the selected clips with one press.',
+    blurb: 'Every marker in one list – search, recolour, rename, move and delete them; add them at cuts or every so often; export them. Client notes: paste an email, a list of times or a review export, as a checklist to tick off or just as markers; markers carried to a new cut. And colour the selected clips with one press.',
     hostFns: ['sequenceInfo', 'storySequenceTiming', 'addSequenceMarkers', 'removeSequenceMarkers', 'updateMarkers', 'clipMarkers', 'addClipMarkers', 'removeClipMarkers', 'selectionList', 'setPlayhead', 'showInSource', 'listSequences', 'exportFrame', 'clipColourFocus', 'clipColourApply'],
     create() {
-      const v = ui.toolView({ icon: 'target', title: 'Markers', blurb: 'Every marker on the open sequence – or on the clips selected in the ' + (RES ? 'Media Pool' : 'Project panel') + ' – in one list. Search and filter by colour; rename, recolour, comment, move or delete them one at a time or ticked together. Add markers at the playhead, every so often, at every cut, or from pasted notes and review exports. Export them as a list, a spreadsheet or YouTube chapters.' });
+      const v = ui.toolView({ icon: 'target', title: 'Markers', blurb: 'Every marker on the open sequence – or on the clips selected in the ' + (RES ? 'Media Pool' : 'Project panel') + ' – in one list. Search and filter by colour; rename, recolour, comment, move or delete them one at a time or ticked together. Add markers at the playhead, every so often or at every cut; paste notes and review exports in Client notes. Export them as a list, a spreadsheet or YouTube chapters.' });
       // what the list shows (its own setting: 'markers.where' is where new markers go – Settings › Markers)
       let where = US.settings.get('markers.list', 'sequence') === 'clips' ? 'clips' : 'sequence', src = null, text = '', colours = null, ticked = new Set(), err = null;
       const listBox = h('div'), head = h('div.field-hint');
@@ -429,7 +433,9 @@
 
       /* adding */
       const addColour = { c: US.settings.get('markers.colour', 0) };
-      const colourPick = swatch(addColour.c, c => { addColour.c = c; US.settings.set('markers.colour', c); colourPick.style.borderLeft = `6px solid ${COLOURS[c].hex}`; });
+      const colourPick = swatch(addColour.c, c => { US.settings.set('markers.colour', c); drawColour(); });
+      /** The last colour chosen – here, or for plain markers in Client notes. */
+      function drawColour() { const c = US.settings.get('markers.colour', 0); addColour.c = COLOURS[c] ? c : 0; colourPick.set(String(addColour.c)); colourPick.style.borderLeft = `6px solid ${COLOURS[addColour.c].hex}`; }
       const nameIn = ui.input({ placeholder: 'Name (optional)' });
       const PLACE_HINT = { sequence: 'On this sequence’s timeline only.', clips: 'On the source clip under each marker: it shows in every sequence that uses that part of the clip, and moves with the clip. Where there’s no clip, it goes on the timeline.', both: 'On the timeline and on the clip under it.' };
       const placeHint = h('div.field-hint');
@@ -442,9 +448,7 @@
       }
       const addTo = async (ms, what) => {
         if (!ms.length) return { summary: 'No markers to add.' };
-        let onClips = 0;
-        if (src.kind === 'sequence') onClips = ((await US.host.call('addSequenceMarkers', { seqId: src.id, markers: ms })) || []).filter(g => /^clip:/.test(String(g))).length;
-        else for (const it of src.items) await US.host.call('addClipMarkers', { id: it.id, markers: ms });
+        const onClips = ((await US.host.call('addSequenceMarkers', { seqId: src.id, markers: ms })) || []).filter(g => /^clip:/.test(String(g))).length;
         await read(); return { summary: `${US.plural(ms.length, 'marker')} added${what ? ' ' + what : ''}${onClips ? ` · ${onClips === ms.length ? 'on the clips' : `${onClips} on the clips`}` : ''}` };
       };
       const needSeq = () => { if (!src || src.kind !== 'sequence') throw new US.UserError('BAD_INPUT', { title: 'This adds to the open sequence.', action: 'Choose “The open sequence” at the top.' }); };
@@ -469,12 +473,6 @@
         await US.host.call('addSequenceMarkers', { seqId: src.id, markers: ms, where: 'sequence' });
         await read(); return { summary: `${US.plural(ms.length, 'marker')} copied from the clips onto the timeline` };
       }) });
-      const notes = h('textarea.input', { rows: 5, placeholder: '01:23 Fix the colour here\n02:10–02:25 Too long, trim\n[red] 03:05 Wrong name in the lower third\n…or paste a review export (CSV with a Timecode column)' });
-      const notesHint = h('div.field-hint');
-      notes.addEventListener('input', US.debounce(() => { const n = fromText(notes.value, src || {}).length; notesHint.textContent = notes.value.trim() ? `${US.plural(n, 'marker')} found in the notes` : ''; }, 200));
-      const notesBtn = ui.button('Add the notes as markers', { small: true, kind: 'primary', onClick: () => run('Adding the notes', async () => { if (!src) throw new US.UserError('NOTHING_FOUND', { title: 'Read the sequence or clips first.' }); const ms = fromText(notes.value, Object.assign({}, src, { color: addColour.c })); if (!ms.length) throw new US.UserError('BAD_INPUT', { title: 'No timecodes found in the notes.', action: 'One note per line, starting with a time like 01:23 or 00:01:23:12.' }); const r = await addTo(ms, 'from the notes'); notes.value = ''; notesHint.textContent = ''; return r; }) });
-      const notesOpen = ui.button('Open in Client notes', { small: true, kind: 'ghost', title: 'Check them first, keep who said what, and tick them off', onClick: () => { const t = notes.value; notes.value = ''; notesHint.textContent = ''; show('notes'); if (t.trim()) pane.notes.paste(t); } });
-      const notesFile = ui.button('Load a file…', { small: true, kind: 'ghost', icon: 'folder', onClick: () => { const f = US.app.pickFiles({ title: 'Choose notes or a review export', ext: ['txt', 'csv', 'tsv', 'md'] }); if (f && f.length) { try { notes.value = require('fs').readFileSync(US.normPath(f[0]), 'utf8'); notes.dispatchEvent(new Event('input')); } catch (e) { ui.showError(new US.UserError('DISK', { detail: e.message })); } } } });
 
       /* out */
       const outRow = h('div.row.marker-out',
@@ -611,17 +609,17 @@
 
       // three views (UI review, 23 Dec 2026): it was one page, 2,500 px tall. Which markers – the sequence's or the clips' – is shared by List and Add & export
       const whereBox = h('div.marker-where', whereSeg);
+      const notesOff = h('div.note-else.notes-off', h('span.grow.field-hint', 'Notes are pasted in Client notes, which is switched off.'), ui.button('Switch it on', { small: true, onClick: () => { N.setOn('notes', true); drawGear(); show('notes'); } }));
       const panes = { pad: h('div.marker-pane'), list: h('div.marker-pane'), add: h('div.marker-pane') };
       US.append(panes.pad, [
         ui.card(h('div.card-title', 'Marker pad', h('span.right.field-hint', 'At the playhead of the open sequence')), padBox),
         ...(clipColours ? [clipColours.el] : [])]);
       US.append(panes.list, [
         ui.card(h('div.row', h('div.grow', search), showClipBox, ui.button('Read again', { small: true, icon: 'refresh', onClick: () => run('Reading the markers', read) })), listTools, head, bulk, listBox)]);
-      US.append(panes.add, [
+      US.append(panes.add, [notesOff,
         ui.card(h('div.card-title', 'Add markers'), placeBox, h('div.row.marker-add', colourPick, h('div.grow', nameIn)),
           h('div.row.marker-add', hereBtn, everyIn, everyBtn),
-          h('div.row.marker-add', trackSel, cutsBtn, clipsBtn), h('div.row', fromClipsBtn),
-          ui.field('From notes or a review export', notes, notesHint), h('div.row', notesBtn, notesFile, notesOpen)),
+          h('div.row.marker-add', trackSel, cutsBtn, clipsBtn), h('div.row', fromClipsBtn)),
         ui.card(h('div.card-title', 'Export and tidy up'), outHint, outRow, tidyRow)]);
 
       /* the views: Pad, List and Add & export are always there; Client notes and More beside them (each made when first opened); the gear says which are there */
@@ -631,12 +629,15 @@
       function notesLabel() { let n = 0; try { const s = US.ctx.sequence; n = s ? N.tally(N.notesOn(s.id)).todo : 0; } catch (e) { /* no project yet */ } return n ? `Client notes (${n})` : 'Client notes'; }
       function drawTabs() {
         US.clear(tabsBox);
+        notesOff.classList.toggle('hidden', !NUI || has('notes'));
         US.append(tabsBox, [ui.segmented({ value: view, onChange: x => show(x), options: views() }), !NUI ? null : h('button.icon-btn' + (gearOpen ? '.on' : ''), { title: 'What this tab shows', onclick: () => { gearOpen = !gearOpen; drawTabs(); drawGear(); } }, US.icon('gear', 16))]);
       }
       function drawGear() { US.clear(gearBox); if (gearOpen) gearBox.appendChild(NUI.featuresCard(() => { drawTabs(); drawParts(); if (!views().some(x => x.value === view)) show('list'); else if (view === 'more') pane.more.show(); else if (view === 'notes') pane.notes.read(); })); }
-      function drawParts() { listTools.classList.toggle('hidden', !has('list')); notesOpen.classList.toggle('hidden', !has('notes')); if (src) draw(); }
+      function drawParts() { listTools.classList.toggle('hidden', !has('list')); if (src) draw(); }
       function show(x, { quiet = false } = {}) {
-        view = views().some(o => o.value === x) ? x : MAIN.includes(view) ? view : 'pad';
+        // asked for Client notes while it's switched off (Search, the tour, Ask): the line in Add & export says so
+        view = views().some(o => o.value === x) ? x : x === 'notes' ? 'add' : MAIN.includes(view) ? view : 'pad';
+        if (view === 'add') drawColour();
         if (view === 'notes' && !pane.notes) pane.notes = NUI.notesPane({ onCount: drawTabs, onCarry: id => { show('more', { quiet: true }); pane.more.start(id); } });
         if (view === 'more' && !pane.more) pane.more = NUI.morePane({ onDone: () => { drawTabs(); if (pane.notes) pane.notes.read(); }, getTicked: () => (src && src.kind === 'sequence' ? sel() : []) });
         const el = panes[view] || pane[view].el;
@@ -666,5 +667,5 @@
     }
   });
 
-  US.markerKit = { tc, secToTC, PAD_DEFAULTS, LENGTHS, WHERES, PLACE, press, endFields, clipMarkersInSequence, moveFields, markerAt, clipAt, describePad, COLOURS, colourOf, parseTime, fromText, toText, toCSV, toChapters, every, atClips, clipMarkersOnTimeline, duplicates, filter, sortBy, replaceIn, rename, readSequence, update };
+  US.markerKit = { tc, secToTC, PAD_DEFAULTS, LENGTHS, WHERES, PLACE, press, endFields, clipMarkersInSequence, moveFields, markerAt, clipAt, describePad, COLOURS, colourOf, parseTime, fromText, toText, toCSV, toChapters, every, atClips, clipMarkersOnTimeline, duplicates, filter, sortBy, replaceIn, rename, readSequence, selectedClips, update };
 })();
