@@ -3,7 +3,7 @@
 // frame plan reuses one picture for the still stretch.
 const assert = require('assert');
 const { load, test } = require('./harness');
-const US = load(['time', 'js/tools/39-mvfx-motion.js', 'js/tools/39-mvfx-pack.js']);
+const US = load(['time', 'js/tools/39-mvfx-motion.js', 'js/tools/39-mvfx-my-pictures.js', 'js/tools/39-mvfx-numbers.js', 'js/tools/39-mvfx-pack.js']);
 const M = US.mvfxMotion, P = US.mvfxPack;
 
 /** A 2D context that measures by letter count and remembers what was drawn. */
@@ -13,14 +13,14 @@ function ctx() {
     measureText(t) { return { width: Array.from(t).length * parseFloat(/(\d+)px/.exec(c.font)[1]) * 0.5 }; },
     fillText(t, x, y) { calls.push(['text', t, x, y, c.globalAlpha, c.fillStyle, c.font, c.filter]); }, fillRect(x, y, w, h) { calls.push(['rect', w, h, c.globalAlpha]); },
     lineTo(x, y) { calls.push(['to', x, y]); }, moveTo(x, y) { calls.push(['from', x, y]); }, stroke() { calls.push(['stroke', c.globalAlpha, c.lineWidth]); }, fill() { calls.push(['fill', c.globalAlpha]); } };
-  for (const k of ['save', 'restore', 'beginPath', 'closePath', 'rect', 'clip', 'translate', 'rotate']) c[k] = () => {};
+  for (const k of ['save', 'restore', 'beginPath', 'closePath', 'rect', 'clip', 'translate', 'rotate', 'arc', 'quadraticCurveTo', 'bezierCurveTo']) c[k] = () => {};
   return c;
 }
 const values = (p, text) => { const v = P.defaults(p, { serif: 'Baskerville', sans: 'Avenir Next', mono: 'Menlo', hand: 'Bradley Hand' }); Object.assign(v.text, text || {}); return v; };
 const drawAt = (p, v, t, W = 1920, H = 1080) => { const c = ctx(), s = M.prepare(c, W, H, p, v, v.duration); c.calls.length = 0; M.draw(c, s, t); return { c, s, text: c.calls.filter(x => x[0] === 'text') }; };
 
 test('every animated preset lays out and draws from start to end, at 16:9, 4K and upright, without throwing; nothing is left at the end', () => {
-  for (const p of M.PRESETS) for (const [W, H] of [[1920, 1080], [3840, 2160], [1080, 1920]]) {
+  for (const p of M.PRESETS.filter(x => !x.pics)) for (const [W, H] of [[1920, 1080], [3840, 2160], [1080, 1920]]) {
     const v = values(p), c = ctx(), s = M.prepare(c, W, H, p, v, v.duration);
     assert.ok(s.items.length, p.id + ' has something to draw');
     assert.ok(s.inEnd > 0 && s.inEnd <= s.outStart && s.outStart < s.total, `${p.id}: in ${s.inEnd} out ${s.outStart} of ${s.total}`);
@@ -29,7 +29,7 @@ test('every animated preset lays out and draws from start to end, at 16:9, 4K an
     assert.ok(c.calls.filter(x => x[0] === 'text').every(x => x[4] < 0.01), p.id + ': letters gone at the end');
     assert.ok(P.GROUPS.some(g => g.id === p.group) && p.label && p.sub, p.id + ' listed');
   }
-  assert.strictEqual(new Set(M.PRESETS.map(p => p.id)).size, 34);
+  assert.strictEqual(new Set(M.PRESETS.map(p => p.id)).size, M.PRESETS.length);   // the ones drawn on pictures need a real canvas: dev/mvfx-preview.html
 });
 
 test('letters arrive one by one in a mixed order, soft at first, all there for the hold, and leave again', () => {
@@ -140,4 +140,17 @@ test('the words as the editor’s own text layers: each piece of text with its p
   let para = 0;
   for (const q of M.PRESETS) { const sq = M.prepare(ctx(), 1920, 1080, q, values(q), q.duration); for (const t of M.nativeText(sq)) { assert.ok(t.text.trim() && isFinite(t.cx) && isFinite(t.cy) && t.px > 0, q.id + ': ' + JSON.stringify(t)); if (/\n/.test(t.text)) para++; } }
   assert.ok(para >= 1, 'a quote or statement keeps its lines in one layer');
+});
+
+test('Hebrew and Arabic: a line is drawn whole, never letter by letter from the left, and told which way it reads; Latin is as before', () => {
+  assert.ok(M.hasRtl('רות כהן') && M.hasRtl('ناديا') && !M.hasRtl('Ruth Cohen 1994')); assert.strictEqual(M.dirOf('רות Cohen'), 'rtl'); assert.strictEqual(M.dirOf('Ruth כהן'), 'ltr'); assert.strictEqual(M.dirOf('1994 – רות'), 'rtl');
+  const draws = (id, text) => { const p = P.byId(id), v = values(p, text), c = ctx(), dirs = [], was = c.fillText; c.fillText = (t, x, y) => { dirs.push(c.direction); was(t, x, y); }; const s = M.prepare(c, 1920, 1080, p, v, v.duration); c.calls.length = 0; M.draw(c, s, M.holdTime(s)); return c.calls.filter(x => x[0] === 'text').map((x, i) => ({ t: x[1], x: x[2], dir: dirs[i], a: x[4] })); };
+  const a = draws('nm-rule', { name: 'רות כהן', role: 'אופה, Bakery 24' });
+  assert.deepStrictEqual(a.map(x => [x.t, x.dir, x.a]), [['רות כהן', 'rtl', 1], ['אופה, BAKERY 24', 'rtl', 1]]);
+  assert.ok(draws('nm-rule', { name: 'Ruth Cohen', role: '' }).length === 9, 'Latin still letter by letter');
+  const inline = draws('nm-inline', { name: 'רות כהן', role: 'אופה' }), at = t => inline.find(x => x.t === t).x;
+  assert.ok(at('אופה') > at('רות כהן'), 'the first piece of a line read from the right is on the right');
+  const y = draws('dt-year', { year: 'שנת 1994' }); assert.deepStrictEqual(y.map(x => x.t), ['שנת 1994'], 'no rolling digits inside it');
+  const q = draws('wd-quote', { quote: 'בנינו את הגשר לפני הכביש כי אנשים היו צריכים לעבור ואיש לא ביקש מאיתנו לעשות זאת בכלל אף פעם', who: 'רות' }).filter(x => x.t.length > 12);
+  assert.ok(q.length > 1); const right = q.map(x => x.x + Array.from(x.t).length * 0.5 * 29); assert.ok(Math.max(...right) - Math.min(...right) < 2, 'a paragraph is ranged right: ' + right.map(Math.round));
 });

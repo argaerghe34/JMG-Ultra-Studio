@@ -4,7 +4,7 @@
 const assert = require('assert'), fs = require('fs'), path = require('path'), os = require('os');
 const { load, test } = require('./harness');
 const { setup } = require('./resolve-render-kit');
-const US = load(['time', 'js/tools/36-quickfx.js', 'js/tools/39-mvfx-fusion.js', 'js/tools/39-mvfx-looks.js', 'js/tools/39-mvfx-pack.js']);
+const US = load(['time', 'js/tools/36-quickfx.js', 'js/tools/39-mvfx-fusion.js', 'js/tools/39-mvfx-looks.js', 'js/tools/39-mvfx-motion.js', 'js/tools/39-mvfx-my-pictures.js', 'js/tools/39-mvfx-numbers.js', 'js/tools/39-mvfx-pack.js']);
 const P = US.mvfxPack, F = US.mvfxFusion;
 
 function withTimeline() {
@@ -149,4 +149,13 @@ test('mvfxApply: the title goes on an mVFX track of its own – the picture on V
   assert.ok(/^mVFX \d+$/.test(r.trackName), 'on an mVFX track: ' + r.trackName);
   for (let t = 1; t <= S.tl.GetTrackCount('video'); t++) assert.strictEqual(S.tl.GetIsTrackLocked('video', t), false, 'V' + t + ' unlocked again');
   assert.strictEqual(S.tl.GetIsTrackLocked('audio', 1), true, 'the editor’s own lock kept');
+});
+
+test('removing with “ours”: only a clip on an mVFX track with its frames in the folder expected – never the editor’s own footage', async () => {
+  const S = withTimeline(), dir = path.join(S.dir, 'nm-rule-x'); fs.mkdirSync(dir); for (let i = 1; i <= 50; i++) fs.writeFileSync(path.join(dir, `nm-rule_${String(i).padStart(4, '0')}.png`), 'x');
+  const r = await S.run('mvfxClip', { seqId: S.seqId, first: path.join(dir, 'nm-rule_0001.png'), frames: 50, fps: 25, start: 0, seconds: 2, name: 'x' });
+  const off = t => S.run('editApply', { seqId: S.seqId, op: 'remove', params: { ripple: false, ours: true }, targets: [t] }), count = () => S.tl.GetItemListInTrack('video', 1).length;
+  const own = await off({ kind: 'video', track: 0, start: 0, dir }); assert.strictEqual(own.done, 0); assert.ok(/not on an mVFX track/.test(own.skipped[0].why)); assert.strictEqual(count(), 1, 'the interview is still there');
+  const other = await off({ kind: 'video', track: r.track, start: 0, dir: '/somewhere/else' }); assert.strictEqual(other.done, 0); assert.ok(/another clip/.test(other.skipped[0].why));
+  assert.strictEqual((await off({ kind: 'video', track: r.track, start: 0, dir })).done, 1);
 });

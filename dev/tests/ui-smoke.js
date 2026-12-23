@@ -32,7 +32,7 @@ US.host.call = async (fn, a) => {
   }
 };
 US.ctx = { project: { name: 'Test', path: path.join(process.env.HOME, 'test.prproj') }, sequence: { id: 's1', name: 'Cut', fps: 25, duration: 30 } };
-for (const f of ['22-story-glossary', '22-story-clips', '22-story-heat', '22-story-script', '22-story-reference', '22-story-crops', '22-story-drag', '22-story-voices', '22-story-proof', '22-story-ai', '22-story-board', '22-story-export', '22-story-moments', '22-story-narrative', '22-story-questions', '22-story-context', '22-story-ask', '22-story-timeline', '22-story', '14-footage', '40-assistant-chat', '40-assistant', '41-edit', '42-recipes', '29-words', '35-markers-done', '35-markers-notes', '35-markers-view', '35-markers', '36-clipcolour', '36-quickfx', '39-mvfx-fusion', '39-mvfx-looks', '39-mvfx-motion', '39-mvfx-pack', '39-mvfx', '37-producer', '38-wiki']) run(`js/tools/${f}.js`);
+for (const f of ['22-story-glossary', '22-story-clips', '22-story-heat', '22-story-script', '22-story-reference', '22-story-crops', '22-story-drag', '22-story-voices', '22-story-proof', '22-story-ai', '22-story-board', '22-story-export', '22-story-moments', '22-story-narrative', '22-story-questions', '22-story-context', '22-story-ask', '22-story-timeline', '22-story', '14-footage', '40-assistant-chat', '40-assistant', '41-edit', '42-recipes', '29-words', '35-markers-done', '35-markers-notes', '35-markers-view', '35-markers', '36-clipcolour', '36-quickfx', '39-mvfx-fusion', '39-mvfx-looks', '39-mvfx-motion', '39-mvfx-my-pictures', '39-mvfx-numbers', '39-mvfx-pack', '39-mvfx-pics', '39-mvfx-film', '39-mvfx', '37-producer', '38-wiki']) run(`js/tools/${f}.js`);
 const T = US.transcript, S = US.story;
 US.tools.open = () => {}; // no app shell here; the test drives the Story screen directly
 
@@ -575,7 +575,8 @@ US.tools.open = () => {}; // no app shell here; the test drives the Story screen
     const tiles = mt.el.querySelectorAll('.mvfx-tile');
     if (tiles.length !== 6) errors.push(`mvfx: ${tiles.length} animated names`);
     const groups = mt.el.querySelectorAll('.mvfx-groups .seg');
-    if (groups.length !== 12) errors.push(`mvfx: ${groups.length} groups`);
+    if (groups.length !== 14) errors.push(`mvfx: ${groups.length} groups`);
+    if (mt.el.querySelectorAll('.mvfx-film .btn').length !== 3 || mt.el.querySelectorAll('.mvfx-style').length !== 5) errors.push('mvfx: whole-film tools or styles missing');
     // an animated title: drawn frame by frame (a stand-in canvas here), the still stretch linked, then one clip asked for
     {
       const drawn = [], fake = { font: '10px x', measureText(t) { return { width: Array.from(t).length * (parseFloat((/(\d+)px/.exec(this.font) || [0, 10])[1]) * 0.5) }; }, fillText(t) { drawn.push(t); } };
@@ -599,6 +600,19 @@ US.tools.open = () => {}; // no app shell here; the test drives the Story screen
           const made = JSON.parse(fs.readFileSync(path.join(dir, 'title.json'), 'utf8'));
           if (made.preset !== 'nm-rule' || made.values.text.name !== 'Mira Haddad') errors.push('mvfx: title.json ' + JSON.stringify(made).slice(0, 200));
           if (!drawn.includes('M') || !/Mira Haddad/.test(mc[1].name)) errors.push('mvfx: the name wasn’t drawn letter by letter / named: ' + mc[1].name);
+          // a whole-film job: another sequence is opened after the first title – the second still goes on the one it started on; Restyle takes off only its own, and puts the old one back when the new one can’t go on
+          {
+            const was = [US.ctx.sequence, US.refreshContext, US.host.call], log = []; let open = 's1', refuse = false, made = '/none/x_0001.png';
+            US.refreshContext = async () => { US.ctx.sequence = { id: open, name: open, duration: 30, fps: 25 }; };
+            US.host.call = async (fn, a) => { log.push([fn, a.seqId, a]); if (fn === 'sequenceInfo' || fn === 'editRead') return { id: a.seqId, name: a.seqId, fps: 25, width: 1920, height: 1080, duration: 30, video: [{ index: 3, name: 'mVFX 1', clips: [{ path: made, name: 'Ruled', start: 2, end: 4 }] }], audio: [] }; if (fn === 'editApply') return { done: 1, skipped: [] }; if (fn === 'mvfxClip') { open = 's2'; if (!refuse) made = a.first; if (refuse && !/ruled-old/i.test(a.name) && a.name !== 'Ruled') throw new US.UserError('HOST_SCRIPT', { title: 'No.' }); return { itemId: 'x', track: 3, trackName: 'mVFX 1', start: a.start, end: a.start + a.seconds }; } return null; };
+            try {
+              const pr = US.mvfxPack.byId('nm-rule'), item = (n, at) => { const v = US.mvfx.valuesFor(pr); v.text = { name: n, role: '' }; v.duration = 2; return { preset: pr, values: v, at }; };
+              const r = await US.mvfxFilm.addAll([item('One', 2), item('Two', 8)], null, { seqId: 's1' });
+              if (r.titles !== 2 || log.some(l => l[1] && l[1] !== 's1')) errors.push('mvfx: a whole-film job followed the editor to another sequence ' + JSON.stringify(log.map(l => l.slice(0, 2)).concat([r.failed])));
+              log.length = 0; refuse = true; const style = { fonts: {}, colours: { text: '#123456' } }, rs = await US.mvfxFilm.restyleAll(style, null, { seqId: 's1' }), off = log.find(l => l[0] === 'editApply'), back = log.filter(l => l[0] === 'mvfxClip').slice(-1)[0];
+              if (rs.failed.length !== 1 || !/put back/.test(rs.failed[0].why) || back[2].name !== 'Ruled' || back[1] !== 's1' || !off || !off[2].params.ours || !off[2].targets[0].dir) errors.push('mvfx: restyle didn’t put the old title back ' + JSON.stringify([rs, off && off[2], back && back[2]]));
+            } finally { [US.ctx.sequence, US.refreshContext, US.host.call] = was; }
+          }
           if (!/Ruled added at/.test(mt.el.textContent)) errors.push('mvfx: no report: ' + mt.el.querySelector('.pad-status').textContent);
         }
       } finally { w.HTMLCanvasElement.prototype.getContext = wasCtx; w.HTMLCanvasElement.prototype.toBlob = wasBlob; US.host.call = wasCall0; }

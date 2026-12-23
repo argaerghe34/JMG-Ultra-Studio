@@ -87,5 +87,25 @@ How this can and can't be done in Premiere (checked against Adobe's scripting do
 
 Ours are original designs in that range (names, layout, timing and drawing are our own; no MotionVFX file, name or artwork
 is used): see `js/tools/39-mvfx-motion.js` and `dev/mvfx-preview.html` (every preset animating, outside the editor).
-Not built yet: a photo card (your own picture in a frame with a slow move), a map with a pin, a highlighted line of a
-scanned document, animated backgrounds.
+(The photo card, map, marked page and cut-out freeze frames that were missing here came in the third study, below.)
+
+## Third study (23 Dec 2026): the wider range, and doing better than a template pack
+
+Apple bought MotionVFX in March 2026 and says new templates are for Final Cut subscribers, so nothing like it is coming to
+Premiere or Resolve. Looked at next to mDocumentary: mSeries Classified (evidence folders, locations map, film slides),
+mStyle Newspaper, mStorytelling (timelines, camera, magnifier) and mInfographics 2 (charts, counters, country maps).
+
+What a template pack can't do, and this can, because it knows the film and runs on the computer:
+| A template pack | Here |
+|---|---|
+| Type each lower third and find its place by hand | **Name everyone**: Story knows who speaks when; the timeline says who's on screen |
+| One card at a time | **Titles from markers**; **Restyle every title** in one press |
+| “Freeze Frame” elements need a mask drawn by hand | the person is cut out by macOS (Vision's foreground mask, ~0.5 s) |
+| Document highlight placed and timed by hand | type the phrase; macOS reads the page and finds it |
+| Drop zones | the same photo with depth: cut out, the gap behind them filled, two layers moving |
+
+How it's built: `39-mvfx-motion.js` gained kinds of item (`TYPES`); `39-mvfx-numbers.js` and `39-mvfx-my-pictures.js` add
+theirs; `39-mvfx-pics.js` loads files and asks macOS; `39-mvfx-film.js` plans the whole-film tools.
+
+Not built: a world map with zoom to a country. It needs outline data (Natural Earth, public domain, under 1 MB) and a list
+of places; nothing on the Mac had it, and downloading it needs the user's OK. Route on a map works with the user's own map.

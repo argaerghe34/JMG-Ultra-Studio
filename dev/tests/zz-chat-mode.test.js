@@ -23,7 +23,7 @@ test('every panel tool that changes something is placed on purpose: what makes s
   const fs = require('fs'), src = fs.readdirSync(path.join(ROOT, 'js', 'tools')).filter(f => /\.js$/.test(f)).map(f => fs.readFileSync(path.join(ROOT, 'js', 'tools', f), 'utf8')).join('\n');
   const ids = [...new Set((src.match(/\bid: '[a-z]+\.[a-zA-Z]+'/g) || []).map(x => x.slice(5, -1)))];
   const risk = id => C.riskOf('action', { id }, { action: { changes: true } });
-  const YOURS = ['story.englishSubtitles', 'story.captions', 'safezones.add', 'safezones.letterbox', 'safezones.hide', 'colour.match', 'colour.grade', 'colour.log', 'markers.clean', 'recipes.run', 'edit.ask', 'mvfx.add'];
+  const YOURS = ['story.englishSubtitles', 'story.captions', 'safezones.add', 'safezones.letterbox', 'safezones.hide', 'colour.match', 'colour.grade', 'colour.log', 'markers.clean', 'recipes.run', 'edit.ask', 'mvfx.add', 'mvfx.names', 'mvfx.markers'];
   for (const id of YOURS) { assert.ok(ids.includes(id), 'still a tool: ' + id); assert.strictEqual(risk(id), 'own', id); }
   for (const id of ['silence.cut', 'story.build', 'story.promo', 'cameras.cut', 'markers.add', 'beats.markers', 'sound.duck']) { assert.ok(ids.includes(id), id); assert.strictEqual(risk(id), 'new', id); }
   assert.strictEqual(C.riskOf('action', { id: 'mvfx.add' }, { action: { changes: true, onCopy: true } }), 'new', 'run on a copy');

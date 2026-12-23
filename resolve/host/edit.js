@@ -170,7 +170,14 @@ module.exports = (R, fns) => {
           } else if (a.op === 'opacity') ok = !!tryCall(() => ti.SetProperty('Opacity', Number(p.value)), false);
           else if (a.op === 'label') { const c = R.LABEL_COLORS[Number(p.label)]; ok = c ? !!tryCall(() => ti.SetClipColor(c), false) : !!tryCall(() => ti.ClearClipColor(), false); }
           else if (a.op === 'enable') ok = !!tryCall(() => ti.SetClipEnabled(!!p.on), false);
-          else if (a.op === 'remove') ok = !!tryCall(() => tl.DeleteClips([ti], !!p.ripple), false);
+          else if (a.op === 'remove') {
+            // ours: only a clip on an "mVFX n" track whose media is in the folder the caller expects – never the editor's own
+            const nm = String(tryCall(() => tl.GetTrackName(g.kind === 'audio' ? 'audio' : 'video', g.track + 1), '') || ''), norm = x => String(x || '').replace(/\\/g, '/').toLowerCase();
+            const at = p.ours && g.dir ? norm(tryCall(() => ti.GetMediaPoolItem().GetClipProperty('File Path'), '')).replace(/\/[^/]*$/, '') : '';
+            if (p.ours && !/^\s*mVFX \d+\s*$/i.test(nm)) why = `not on an mVFX track (${nm})`;
+            else if (p.ours && g.dir && at !== norm(g.dir)) why = 'another clip is there now';
+            else ok = !!tryCall(() => tl.DeleteClips([ti], !!p.ripple), false);
+          }
           else if (a.op === 'rename') { const n = String(p.name || '').trim(); ok = !!n && !!tryCall(() => ti.SetName(n), false); if (!n) why = 'no name given'; }
           else if (flip) {
             if (g.kind === 'audio') { why = 'a flip is for picture'; ok = false; }
