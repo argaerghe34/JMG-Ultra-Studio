@@ -166,15 +166,17 @@
   /** The card in Markers: a swatch per colour and "A different colour". */
   function card() {
     const status = h('div.pad-status'), grid = h('div.pad-colours.clipcolour-swatches');
-    const say = (t, kind = '') => { status.textContent = t; status.className = 'pad-status' + (kind ? ' ' + kind : ''); };
-    let busy = false;
+    const say = (t, kind = '') => { status.textContent = t; status.className = 'pad-status' + (kind ? ' ' + kind : ''); US.motion.play(status, [{ opacity: 0 }, { opacity: 1 }], { t: 'quick' }); };
+    let busy = false, shown = null;
     const go = async c => {
       if (busy) return; busy = true; say('Colouring…');
       try { const r = await apply(c); say(r.summary, 'ok'); draw(); } catch (e) { say(e.title || e.message, 'warn'); ui.showError(e); } finally { busy = false; }
     };
     function draw() {
-      US.clear(grid);
-      const last = US.settings.get('clipColour.last', null);
+      // the same colours: only the mark moves on, so a swatch still being pressed can come back up
+      const last = US.settings.get('clipColour.last', null), names = palette().map(c => c.name).join();
+      if (names === shown) { palette().forEach((c, i) => grid.children[i].classList.toggle('on', c.i === last)); return; }
+      shown = names; US.clear(grid);
       grid.append(...palette().map(c => h('button.pad-colour' + (c.i === last ? '.on' : ''), { style: { background: c.hex }, title: `Make the selected clips ${c.name}`, onclick: () => go(c.i) }, c.name)));
     }
     draw();

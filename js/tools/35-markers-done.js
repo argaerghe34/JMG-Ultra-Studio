@@ -7,7 +7,8 @@
   // enough for someone ticking as fast as they can; past it the oldest goes, as the newest is the one being looked at
   const CAP = 6;
   const live = [];   // { host, end, over }
-  const still = () => !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  // switched off in Settings › Layout › Animations, or the computer asks for less motion
+  const still = () => !US.motion.wanted() || !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   const quiet = host => live.filter(d => d.host === host).forEach(d => d.end());
 
   /** Classes and decorations on `host` until its animation called `last` ends – or `ms` is up: animationend never comes

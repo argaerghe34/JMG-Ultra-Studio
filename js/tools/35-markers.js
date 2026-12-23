@@ -5,7 +5,7 @@
    markers. Export them as text, a spreadsheet or YouTube chapters, and tidy up duplicates. Pure logic (unit-tested) first, then the tab. */
 (function () {
   'use strict';
-  const US = window.US, h = US.h, ui = US.ui;
+  const US = window.US, h = US.h, ui = US.ui, M = US.motion;
   const RES = US.app.is('resolve');
 
   /* ---------- colours: Premiere's marker colours 0–7 (Resolve's nearest names) ---------- */
@@ -242,12 +242,13 @@
     for (const it of items.slice(0, 200)) { let ms = []; try { ms = await US.host.call('clipMarkers', { id: it.id }); } catch (e) { /* no markers */ } out.push({ id: it.id, name: it.name, markers: ms.map(m => Object.assign({ color: 0 }, m, { owner: it.id, clip: it.name })) }); }
     return { kind: 'clips', items: out, fps: 25, zero: 0, markers: out.flatMap(x => x.markers) };
   }
+  const newIds = new Map();   // a changed marker can get a new id: old -> new, so the list knows its row again (emptied when it's drawn)
   /** Markers changed on their owner (the sequence, or each clip). changes: [{marker, ...fields}] */
   async function update(src, changes) {
     const by = new Map();
     for (const c of changes) { const k = c.marker.owner; if (!by.has(k)) by.set(k, []); by.get(k).push(Object.assign({ guid: c.marker.guid }, c.fields)); }
     let done = 0;
-    for (const [owner, list] of by) { const r = await US.host.call('updateMarkers', src.kind === 'sequence' ? { seqId: owner, markers: list } : { id: owner, markers: list }); done += r.done || 0; }
+    for (const [owner, list] of by) { const r = await US.host.call('updateMarkers', src.kind === 'sequence' ? { seqId: owner, markers: list } : { id: owner, markers: list }); done += r.done || 0; for (const [was, now] of Object.entries(r.guids || {})) if (was !== now) newIds.set(owner + '|' + was, owner + '|' + now); }
     return done;
   }
   async function remove(src, markers) {
@@ -324,7 +325,8 @@
       const listBox = h('div'), head = h('div.field-hint');
       const run = (title, fn) => US.jobs.run({ title, tool: 'markers' }, fn);
       let lastRead = 0;
-      async function read(job) {
+      /** moving: after something the person did, so the rows may glide; a look that nobody asked for changes the list quietly. */
+      async function read(job, moving = false) {
         err = null;
         try {
           if (where === 'sequence') { const s = US.ctx.sequence; if (!s) throw new US.UserError('NO_SEQUENCE', { title: 'No sequence is open.', action: 'Open one in the Timeline, then press Read again.' }); src = await readSequence(s.id, { clipMarkers: showClip() }); }
@@ -332,7 +334,7 @@
         } catch (e) { src = null; err = e; }
         lastRead = Date.now();
         ticked = new Set(Array.from(ticked).filter(g => src && src.markers.some(m => m.guid === g)));
-        draw();
+        draw({ moving });
         return { summary: src ? `${US.plural(src.markers.length, 'marker')}` : 'nothing read' };
       }
       const showClip = () => US.settings.get('markers.showClip', true) !== false;
@@ -342,7 +344,7 @@
       const shown = () => (src ? sortBy(filter(src.markers, { text, colours }), order()) : []);
       let at = null;   // the marker Next and Previous are on
       const sel = () => (src ? src.markers.filter(m => ticked.has(m.guid)) : []);
-      const after = async p => { await p; await read(); };
+      const after = async p => { await p; await read(null, true); };
       function jump(m) {
         if (src.kind === 'sequence') US.host.call('setPlayhead', { seqId: src.id, seconds: m.start }).catch(e => ui.showError(e));
         else US.host.call('showInSource', { id: m.owner, seconds: m.start }).catch(e => ui.showError(e));
@@ -356,8 +358,8 @@
         const ch = fields => run('Changing the marker', () => after(update(src, [{ marker: m, fields }]))).catch(() => {});
         const name = h('input.input.marker-name', { value: m.name || '', placeholder: 'Name', onchange: e => ch({ name: e.target.value }) });
         const comment = h('input.input.marker-comment', { value: m.comment || '', placeholder: 'Comment', onchange: e => ch({ comment: e.target.value }) });
-        return h('div.marker-row' + (ticked.has(m.guid) ? '.on' : '') + (at === m.guid ? '.now' : ''),
-          h('input', { type: 'checkbox', checked: ticked.has(m.guid), onchange: e => { if (e.target.checked) ticked.add(m.guid); else ticked.delete(m.guid); drawBulk(); US.markerDone.small(e.target); } }),
+        return h('div.marker-row' + (ticked.has(m.guid) ? '.on' : '') + (at === m.guid ? '.now' : ''), { dataset: { key: m.owner + '|' + m.guid } },
+          h('input', { type: 'checkbox', checked: ticked.has(m.guid), onchange: e => { if (e.target.checked) ticked.add(m.guid); else ticked.delete(m.guid); foldBulk(); US.markerDone.small(e.target); } }),
           swatch(m.color, c => ch({ color: c })),
           h('button.btn.small.ghost.marker-tc', { title: src.kind === 'sequence' ? 'Move the playhead here' : 'Show in the Source Monitor', onclick: () => { at = m.guid; jump(m); } }, tc(m.start, src.fps, src.zero, src.drop) + (m.end > m.start + 1e-6 ? ` · ${US.fmtDur(m.end - m.start, true)}` : '')),
           h('div.grow.marker-texts', m.clip ? h('div.field-hint', m.clip) : null,
@@ -371,13 +373,13 @@
         const g = await US.host.call('addSequenceMarkers', { seqId: src.id, markers: ms.map(plain), where: 'clips' });
         const onClip = ms.filter((m, i) => /^clip:/.test((g || [])[i] || '')), stay = (g || []).filter(x => x && !/^clip:/.test(x));
         if (onClip.length || stay.length) await US.host.call('removeSequenceMarkers', { seqId: src.id, guids: onClip.map(m => m.guid).concat(stay) });   // the extra copies of those with no clip under them too
-        await read();
+        await read(null, true);
         return { summary: `${US.plural(onClip.length, 'marker')} moved onto the clips${ms.length > onClip.length ? ` · ${ms.length - onClip.length} with no clip under ${ms.length - onClip.length === 1 ? 'it stays' : 'them stay'} on the timeline` : ''}` };
       }
       async function toTimeline(ms) {
         await US.host.call('addSequenceMarkers', { seqId: src.id, markers: ms.map(plain), where: 'sequence' });
         await US.host.call('removeSequenceMarkers', { seqId: src.id, guids: ms.map(m => m.guid) });
-        await read();
+        await read(null, true);
         return { summary: `${US.plural(ms.length, 'marker')} moved onto the timeline` };
       }
       const bulk = h('div.row.marker-bulk');
@@ -399,20 +401,47 @@
           src.kind === 'sequence' && sel().some(m => !m.itemId) ? ui.button('Move onto the clips', { small: true, kind: 'ghost', title: 'Put them on the source clips under them instead of the timeline: they then show in every sequence that uses those clips, and move with the clips', onClick: () => run('Moving onto the clips', () => toClips(sel().filter(m => !m.itemId))) }) : null,
           src.kind === 'sequence' && sel().some(m => m.itemId) ? ui.button('Move onto the timeline', { small: true, kind: 'ghost', title: 'Take them off the clips and put them on this sequence’s timeline instead', onClick: async () => { const ms = sel().filter(m => m.itemId); if (await ui.confirm({ title: `Move ${US.plural(ms.length, 'clip marker')} onto the timeline?`, text: 'They come off the clips, so other sequences that use those clips no longer show them. Undo in ' + (RES ? 'Resolve' : 'Premiere') + ' brings them back.' })) run('Moving onto the timeline', () => toTimeline(ms)); } }) : null,
           ui.button('Delete', { small: true, kind: 'danger', onClick: async () => { if (await ui.confirm({ title: `Delete ${US.plural(n, 'marker')}?`, text: deleteWords(sel()) })) run('Deleting markers', () => after(remove(src, sel()))); } }),
-          ui.button('Untick', { small: true, kind: 'ghost', onClick: () => { ticked.clear(); draw(); } })]);
+          ui.button('Untick', { small: true, kind: 'ghost', onClick: () => { ticked.clear(); draw({ moving: true }); } })]);
       }
-      function draw() {
-        US.clear(listBox);
+      /** The bar for the ticked ones, opening or closing under the box just ticked. */
+      function foldBulk() { if (!!bulk.firstChild === ticked.size > 0) drawBulk(); else M.fold(bulk, drawBulk, bulk); }
+      /** The rows glide to their new places when the person did something to the list (moving). Of a long list only the rows in sight move. */
+      function draw({ moving = false, typing = false } = {}) {
+        const was = listBox.querySelector('.marker-list');
+        if (!moving || view !== 'list' || !was || !M.on()) { drawRows(); newIds.clear(); return; }
+        const box = was.getBoundingClientRect(), old = Array.from(was.children), keyOf = e => newIds.get(e.dataset.key) || e.dataset.key;
+        let first = true, n = 0;
+        const rows = () => {
+          if (first) { first = false; return old; }
+          const l = listBox.querySelector('.marker-list'); if (!l) return [];
+          const b = l.getBoundingClientRect(); return Array.from(l.children).filter(e => { const r = e.getBoundingClientRect(); return r.bottom > b.top && r.top < b.bottom; });
+        };
+        M.glide(rows, () => {
+          // one or a few deleted: each fades where it was, while the others close up
+          const stay = new Set(shown().map(m => m.owner + '|' + m.guid)), gone = src && !typing ? old.filter(e => !stay.has(keyOf(e))) : [];
+          if (gone.length < 4) for (const e of gone.reverse()) { const r = e.getBoundingClientRect(); if (r.top < box.top - 1 || r.bottom > box.bottom + 1) continue; const o = e.querySelector('select').selectedOptions[0]; if (o) o.setAttribute('selected', ''); M.leave(e, null, { t: 'tap' }); }
+          drawRows();
+        }, { t: 'settle', key: keyOf, enter: typing ? null : e => M.play(e, [{ opacity: 0, transform: 'translateY(-8px)' }, { opacity: 1, transform: 'none' }], { delay: Math.min(n++, 7) * 18, key: 'enter' }) });
+        newIds.clear();
+      }
+      let chips = null, chipsOf = '', listOf = '';
+      function drawRows() {
+        const place = (listBox.querySelector('.marker-list') || {}).scrollTop || 0;
+        while (listBox.lastChild && (listBox.lastChild !== chips || err || !src)) listBox.lastChild.remove();
         if (err) { listBox.appendChild(ui.note(err.title || err.message, 'info')); if (err.action) listBox.appendChild(h('div.field-hint', err.action)); head.textContent = ''; drawBulk(); drawOut(); return; }
         if (!src) return;
         head.textContent = src.kind === 'sequence' ? `“${src.name}” · ${US.plural(src.markers.length, 'marker')}` : `${US.plural(src.items.length, 'clip')} · ${US.plural(src.markers.length, 'marker')}`;
         const list = shown();
         const counts = COLOURS.map(c => src.markers.filter(m => m.color === c.i).length);
-        const chips = h('div.row.marker-chips', COLOURS.filter(c => counts[c.i]).map(c => h('button.marker-chip' + (!colours || colours.has(c.i) ? '.on' : ''), { style: { borderColor: c.hex }, title: c.name, onclick: () => { colours = colours || new Set(COLOURS.map(x => x.i)); if (colours.has(c.i)) colours.delete(c.i); else colours.add(c.i); if (colours.size === 8) colours = null; draw(); } }, h('i', { style: { background: c.hex } }), String(counts[c.i]))));
-        const all = h('label.row.marker-all', h('input', { type: 'checkbox', checked: list.length > 0 && list.every(m => ticked.has(m.guid)), onchange: e => { for (const m of list) { if (e.target.checked) ticked.add(m.guid); else ticked.delete(m.guid); } draw(); US.markerDone.small(listBox.querySelector('.marker-all input')); } }), h('span.field-hint', `Tick all ${list.length} shown`));
-        US.append(listBox, [chips, list.length ? all : null,
+        const there = COLOURS.filter(c => counts[c.i]), sameChips = chips && chips.parentNode === listBox && chipsOf === there.map(c => c.i).join();
+        if (!sameChips) { if (chips) chips.remove(); chipsOf = there.map(c => c.i).join(); listBox.prepend(chips = h('div.row.marker-chips', there.map(c => h('button.marker-chip', { style: { borderColor: c.hex }, title: c.name, onclick: () => { colours = colours || new Set(COLOURS.map(x => x.i)); if (colours.has(c.i)) colours.delete(c.i); else colours.add(c.i); if (colours.size === 8) colours = null; draw({ moving: true }); } }, h('i', { style: { background: c.hex } }), h('span'))))); }
+        there.forEach((c, i) => { const e = chips.children[i]; e.classList.toggle('on', !colours || colours.has(c.i)); e.lastChild.textContent = String(counts[c.i]); });
+        const all = h('label.row.marker-all', h('input', { type: 'checkbox', checked: list.length > 0 && list.every(m => ticked.has(m.guid)), onchange: e => { for (const m of list) { if (e.target.checked) ticked.add(m.guid); else ticked.delete(m.guid); } draw({ moving: true }); US.markerDone.small(listBox.querySelector('.marker-all input')); } }), h('span.field-hint', `Tick all ${list.length} shown`));
+        US.append(listBox, [list.length ? all : null,
           list.length ? h('div.marker-list', list.slice(0, 500).map(row)) : ui.empty(src.markers.length ? { title: 'No markers match.', text: 'Change the search or the colours above.' } : { title: 'No markers yet', text: 'Make one with the Pad, or add many at once.', action: ui.button('Add markers', { small: true, icon: 'plus', onClick: () => show('add') }) }),
           list.length > 500 ? h('div.field-hint', `Showing the first 500 of ${list.length}.`) : null]);
+        // the same list read again stays where it was scrolled to; another search, colour or order starts at the top
+        const now = JSON.stringify([src.kind, src.id, text, colours && Array.from(colours), order()]), l = listBox.querySelector('.marker-list'); if (l && place && now === listOf) l.scrollTop = place; listOf = now;
         drawBulk(); drawOut();
         if (src.kind === 'sequence') trackSel.setOptions(tracks(), trackSel.value || 'v0');
         drawPlace();
@@ -424,10 +453,10 @@
         at = list[i].guid; jump(list[i]); draw();
         const el = listBox.querySelector('.marker-row.now'); if (el && el.scrollIntoView) el.scrollIntoView({ block: 'nearest' });
       }
-      const sortSel = ui.select({ value: US.settings.get('markers.sort', 'time'), options: [{ value: 'time', label: 'In time order' }, { value: 'name', label: 'By name' }, { value: 'colour', label: 'By colour' }, { value: 'length', label: 'Longest first' }], onChange: x => { US.settings.set('markers.sort', x); draw(); } });
+      const sortSel = ui.select({ value: US.settings.get('markers.sort', 'time'), options: [{ value: 'time', label: 'In time order' }, { value: 'name', label: 'By name' }, { value: 'colour', label: 'By colour' }, { value: 'length', label: 'Longest first' }], onChange: x => { US.settings.set('markers.sort', x); draw({ moving: true }); } });
       const listTools = h('div.row.marker-tools', ui.button('‹ Previous', { small: true, onClick: () => step(-1) }), ui.button('Next ›', { small: true, onClick: () => step(1) }), h('div.grow'), sortSel);
-      const search = ui.input({ placeholder: 'Search names and comments…', onInput: x => { text = x; draw(); } });
-      const showClipBox = h('label.row.marker-show-clip', { title: 'Markers on the source clips (put there by “Clips” in Add & export, in the Source Monitor, or by any tool) – they show in every sequence that uses the clip, and move with it' }, h('input', { type: 'checkbox', checked: showClip(), onchange: e => { US.settings.set('markers.showClip', e.target.checked); ticked.clear(); read(); } }), h('span.field-hint', 'Include the markers on the clips'));
+      const search = ui.input({ placeholder: 'Search names and comments…', onInput: x => { text = x; draw({ moving: true, typing: true }); } });
+      const showClipBox = h('label.row.marker-show-clip', { title: 'Markers on the source clips (put there by “Clips” in Add & export, in the Source Monitor, or by any tool) – they show in every sequence that uses the clip, and move with it' }, h('input', { type: 'checkbox', checked: showClip(), onchange: e => { US.settings.set('markers.showClip', e.target.checked); ticked.clear(); read(null, true); } }), h('span.field-hint', 'Include the markers on the clips'));
       search.classList.add('marker-search');
       const whereSeg = ui.segmented({ value: where, onChange: x => { where = x; US.settings.set('markers.list', x); ticked.clear(); colours = null; read(); }, options: [{ value: 'sequence', label: 'The open sequence' }, { value: 'clips', label: RES ? 'Clips selected in the Media Pool' : 'Clips selected in the Project panel' }] });
 
@@ -442,14 +471,14 @@
       const placeSeg = ui.segmented({ value: placeNow(), onChange: x => { US.settings.set('markers.where', x); drawPlace(); if (!editing) drawPad(); }, options: [{ value: 'sequence', label: 'Timeline' }, { value: 'clips', label: 'Clips' }, { value: 'both', label: 'Both' }] });
       const placeBox = h('div.marker-place', ui.field('New markers go on', placeSeg, placeHint));
       function drawPlace() {
-        placeSeg.set(placeNow());
+        if (placeSeg.get() !== placeNow()) placeSeg.set(placeNow());
         placeHint.textContent = PLACE_HINT[placeNow()] + ' Every tool that marks a sequence follows this (also in Settings › Markers).';
         placeBox.classList.toggle('hidden', !!(src && src.kind !== 'sequence'));
       }
       const addTo = async (ms, what) => {
         if (!ms.length) return { summary: 'No markers to add.' };
         const onClips = ((await US.host.call('addSequenceMarkers', { seqId: src.id, markers: ms })) || []).filter(g => /^clip:/.test(String(g))).length;
-        await read(); return { summary: `${US.plural(ms.length, 'marker')} added${what ? ' ' + what : ''}${onClips ? ` · ${onClips === ms.length ? 'on the clips' : `${onClips} on the clips`}` : ''}` };
+        await read(null, true); return { summary: `${US.plural(ms.length, 'marker')} added${what ? ' ' + what : ''}${onClips ? ` · ${onClips === ms.length ? 'on the clips' : `${onClips} on the clips`}` : ''}` };
       };
       const needSeq = () => { if (!src || src.kind !== 'sequence') throw new US.UserError('BAD_INPUT', { title: 'This adds to the open sequence.', action: 'Choose “The open sequence” at the top.' }); };
       const hereBtn = ui.button('At the playhead', { small: true, icon: 'plus', onClick: () => run('Adding a marker', async () => { needSeq(); await US.refreshContext(); const at = US.ctx.sequence && US.ctx.sequence.playhead; if (at == null) throw new US.UserError('NOTHING_FOUND', { title: 'Couldn’t read where the playhead is.' }); return addTo([{ start: at, end: null, name: nameIn.value.trim() || 'Marker', comment: '', color: addColour.c }], `at ${tc(at, src.fps, src.zero, src.drop)}`); }) });
@@ -471,7 +500,7 @@
         const ms = clipMarkersOnTimeline(uses).filter(m => !have.has(`${Math.round(m.start / src.frame)}|${m.name}`) && (have.add(`${Math.round(m.start / src.frame)}|${m.name}`), true));
         if (!ms.length) return { summary: 'No markers to add.' };
         await US.host.call('addSequenceMarkers', { seqId: src.id, markers: ms, where: 'sequence' });
-        await read(); return { summary: `${US.plural(ms.length, 'marker')} copied from the clips onto the timeline` };
+        await read(null, true); return { summary: `${US.plural(ms.length, 'marker')} copied from the clips onto the timeline` };
       }) });
 
       /* out */
@@ -480,7 +509,7 @@
         ui.button('Copy as YouTube chapters', { small: true, onClick: () => { if (!src) return; ui.copy(toChapters(shown())); ui.toast({ type: 'ok', title: 'Chapters copied', text: 'The first at 0:00, at least 10 s apart.' }); } }),
         ui.button('Save as spreadsheet', { small: true, icon: 'folder', onClick: () => { if (!src) return; try { const f = US.audioKit.saveText(`Markers – ${US.audioKit.safeName(src.name || 'clips')}.csv`, '﻿' + toCSV(shown(), src)); ui.toast({ type: 'ok', title: 'Markers saved', text: `In Documents › JMG Ultra Studio (${US.basename(f)}).`, action: { label: 'Open', fn: () => US.audioKit.open(f) } }); } catch (e) { ui.showError(new US.UserError('DISK', { detail: e.message })); } } }));
       const tidyRow = h('div.row',
-        ui.button('Remove duplicates', { small: true, title: 'Markers at the same time with the same name as another', onClick: () => run('Removing duplicates', async () => { if (!src) return null; const d = duplicates(src.markers, src.frame || 0.04); if (!d.length) return { summary: 'No duplicates.' }; const n = await remove(src, src.markers.filter(m => d.includes(m.guid))); await read(); return { summary: `${US.plural(n, 'duplicate')} removed` }; }) }),
+        ui.button('Remove duplicates', { small: true, title: 'Markers at the same time with the same name as another', onClick: () => run('Removing duplicates', async () => { if (!src) return null; const d = duplicates(src.markers, src.frame || 0.04); if (!d.length) return { summary: 'No duplicates.' }; const n = await remove(src, src.markers.filter(m => d.includes(m.guid))); await read(null, true); return { summary: `${US.plural(n, 'duplicate')} removed` }; }) }),
         ui.button('Remove the ones shown…', { small: true, kind: 'ghost', title: 'Every marker the search and colours leave', onClick: async () => { const list = shown(); if (!list.length) return; if (await ui.confirm({ title: `Delete ${US.plural(list.length, 'marker')}?`, text: (text || colours ? 'Every marker the search and colours leave. ' : 'Every marker in the list. ') + deleteWords(list) })) run('Deleting markers', () => after(remove(src, list))); } }));
 
       const outHint = h('div.field-hint');
@@ -496,7 +525,26 @@
       if (!US.settings.get('markers.padFollows', false)) { const ids = new Set(PAD_DEFAULTS.filter(b => b.where === 'auto').map(b => b.id)); pad.forEach(b => { if (ids.has(b.id) && b.where === 'timeline') b.where = 'auto'; }); if (US.settings.get('markers.pad', null)) US.settings.set('markers.pad', pad); US.settings.set('markers.padFollows', true); }
       const pending = new Map(), padBox = h('div'), padStatus = h('div.pad-status');
       const savePad = () => US.settings.set('markers.pad', pad);
-      const say = (txt, kind = '') => { padStatus.textContent = txt; padStatus.className = 'pad-status' + (kind ? ' ' + kind : ''); };
+      /** pin: a marker has really been placed – its colour, whether it has a length, and the button it drops from. */
+      function say(txt, kind = '', pin = null) {
+        const words = h('span'), mark = pin ? h('i.pad-pin' + (pin.long ? '.long' : ''), { style: { background: pin.hex } }) : null; words.textContent = txt;
+        const fill = () => { US.clear(padStatus); US.append(padStatus, [mark, words]); padStatus.className = 'pad-status' + (kind ? ' ' + kind : ''); };
+        if (padStatus.parentNode === statusSlot && !padStatus.firstChild) M.fold(statusSlot, fill); else fill();   // on the other views the line opens when there's something to say
+        M.play(words, [{ opacity: 0 }, { opacity: 1 }], { t: 'quick' });
+        if (mark && pin.from && view === 'pad') dropPin(mark, pin.from);
+      }
+      /** The marker falls from its button onto the line below (or to the bottom of the panel, when the line is further down). */
+      function dropPin(mark, from) {
+        if (!M.on() || !from.isConnected) return;
+        const a = from.getBoundingClientRect(), z = mark.getBoundingClientRect(), low = window.innerHeight; if (!z.width || a.bottom < 0 || a.top > low) return;
+        const x0 = a.left + a.width / 2 - z.width / 2, y0 = a.top + a.height / 2 - z.height / 2, y1 = z.bottom > low ? low : z.top, hop = Math.min(18, Math.max(8, Math.abs(y1 - y0) * .1));
+        const pin = mark.cloneNode(), fly = h('div.pad-fly', h('div', pin)); fly.setAttribute('aria-hidden', 'true'); document.body.appendChild(fly);
+        const gone = () => { if (!fly.isConnected) return; fly.remove(); if (mark.isConnected) M.play(mark, [{ transform: 'translateY(2px) scaleY(.75)' }, { transform: 'none' }], { t: 'quick', ease: 'spring', key: 'land' }); };
+        M.play(mark, [{ opacity: 0 }, { opacity: 0 }], { t: 'settle', key: 'hide' });
+        M.play(fly, [{ transform: `translateX(${x0}px)` }, { transform: `translateX(${z.left}px)` }], { t: 'settle', ease: 'both', fill: 'both' });
+        M.play(fly.firstChild, [{ transform: `translateY(${y0}px)`, easing: 'cubic-bezier(.2,.6,.4,1)' }, { transform: `translateY(${y0 - hop}px)`, offset: .3, easing: 'cubic-bezier(.5,0,.9,.6)' }, { transform: `translateY(${y1}px)` }], { t: 'settle', ease: 'linear', fill: 'both' }).finished.then(gone);
+        setTimeout(gone, 600);
+      }
       async function seqNow() {
         let s = US.ctx.sequence;
         if (!s) { await US.refreshContext(); s = US.ctx.sequence; }
@@ -516,14 +564,14 @@
           const g = await US.host.call('addSequenceMarkers', { seqId: info.id, markers: [r.marker], where: r.where });
           last = { seqId: info.id, guids: g, start: r.marker.start, name: r.marker.name, fps };
           const nClip = (g || []).filter(x => /^clip:/.test(String(x))).length, nTl = (g || []).length - nClip;
-          say(`${r.marker.name} · ${tc(r.marker.start, fps)}${r.marker.end ? ` – ${tc(r.marker.end, fps)}` : ''} · ${nClip && nTl ? 'on the timeline and the clip' : nClip ? 'on the clip' : 'on the timeline'}`, 'ok');
+          say(`${r.marker.name} · ${tc(r.marker.start, fps)}${r.marker.end ? ` – ${tc(r.marker.end, fps)}` : ''} · ${nClip && nTl ? 'on the timeline and the clip' : nClip ? 'on the clip' : 'on the timeline'}`, 'ok', { hex: (COLOURS[b.color] || COLOURS[0]).hex, long: !!r.marker.end, from: btnOf(b) });
           drawPad();
-          if (src && src.kind === 'sequence' && src.id === info.id) read();
+          if (src && src.kind === 'sequence' && src.id === info.id) read(null, true);
         } catch (e) { ui.showError(e); }
       }
       async function colourHere(c) {
         try {
-          if (ticked.size && src) { const ms = sel(); await update(src, ms.map(m => ({ marker: m, fields: { color: c } }))); say(`${US.plural(ms.length, 'ticked marker')} made ${COLOURS[c].name.toLowerCase()}`, 'ok'); read(); return; }
+          if (ticked.size && src) { const ms = sel(); await update(src, ms.map(m => ({ marker: m, fields: { color: c } }))); say(`${US.plural(ms.length, 'ticked marker')} made ${COLOURS[c].name.toLowerCase()}`, 'ok'); read(null, true); return; }
           const info = await seqNow(), t = info.playhead;
           // the timeline's markers, and the markers of the clip under the playhead where they show
           const all = (info.markers || []).map(m => Object.assign({ color: 0 }, m));
@@ -533,7 +581,7 @@
           if (!m) { say('No marker at the playhead – move onto one, or tick some in the list.', 'warn'); return; }
           await US.host.call('updateMarkers', { seqId: info.id, markers: [{ guid: m.guid, color: c }] });
           say(`“${m.name || 'Marker'}” made ${COLOURS[c].name.toLowerCase()}`, 'ok');
-          if (src && src.kind === 'sequence') read();
+          if (src && src.kind === 'sequence') read(null, true);
         } catch (e) { ui.showError(e); }
       }
       async function lastDo(what) {
@@ -551,13 +599,13 @@
             const r = await US.host.call('updateMarkers', { seqId: last.seqId, markers: last.guids.map(g => ({ guid: g, name: n })) });
             last.guids = last.guids.map(g => r.guids[g] || g); last.name = n; say(`Renamed “${n}”`, 'ok');
           }
-          drawPad(); if (src && src.kind === 'sequence') read();
+          drawPad(); if (src && src.kind === 'sequence') read(null, true);
         } catch (e) { ui.showError(e); }
       }
       function editor(b, i) {
         const ch = (k, val) => { b[k] = val; savePad(); drawPad(); };
         const secs = h('input.input.pad-secs', { type: 'number', min: 0.1, step: 0.5, value: b.secs || 2, onchange: e => ch('secs', +e.target.value || 2) });
-        return h('div.pad-edit', { style: { borderLeftColor: COLOURS[b.color].hex } },
+        return h('div.pad-edit', { style: { borderLeftColor: COLOURS[b.color].hex }, dataset: { key: b.id || i } },
           h('input.input', { value: b.label, placeholder: 'Button name', onchange: e => ch('label', e.target.value.trim() || 'Marker') }),
           ui.select({ options: COLOURS.map(c => ({ value: String(c.i), label: c.name })), value: String(b.color), onChange: x => ch('color', +x) }),
           ui.select({ options: Object.entries(LENGTHS).map(([value, label]) => ({ value, label })), value: b.length, onChange: x => ch('length', x) }),
@@ -566,31 +614,47 @@
           h('input.input.pad-key', { value: b.key || '', maxlength: 1, placeholder: 'Key', title: 'A key that presses this button while the panel has focus', onchange: e => ch('key', e.target.value.trim().slice(0, 1)) }),
           h('label.row', h('input', { type: 'checkbox', checked: !!b.ask, onchange: e => ch('ask', e.target.checked) }), h('span.field-hint', 'Ask for a note')),
           RES ? null : h('label.row', h('input', { type: 'checkbox', checked: !!b.chapter, onchange: e => ch('chapter', e.target.checked) }), h('span.field-hint', 'Chapter marker')),
-          h('button.icon-btn', { title: 'Remove this button', onclick: () => { pad.splice(i, 1); savePad(); drawPad(); } }, US.icon('close', 14)));
+          h('button.icon-btn', { title: 'Remove this button', onclick: () => glideEdits(() => { pad.splice(i, 1); savePad(); drawPad(); }) }, US.icon('close', 14)));
+      }
+      /** A button added or taken away while editing: the others make room. */
+      const glideEdits = change => { const box = () => padBox.querySelector('.pad-edits'); M.glide(() => { const l = box(); return l ? Array.from(l.children).concat(M.below(l)) : []; }, change, { key: e => (e.dataset && e.dataset.key) || (e.parentNode === padBox ? 'under' : e), enter: e => M.enter(e, { from: 'above' }) }); };
+      /** To the buttons' settings and back: what is below moves over, what comes fades in. */
+      const editPad = on => M.fold(padBox, () => { editing = on; drawPad(); }, () => padBox.firstChild);
+      // the pad stays as it is while its buttons are the same (a pressed button can spring back, and keeps the focus): only the words change
+      let padOf = '', btns = [], colourWords = null, lastWords = null;
+      const btnOf = b => { const x = btns.find(y => y.b === b); return x ? x.el : null; };
+      function padWords() {
+        for (const { b, el, name, sub } of btns) { const on = pending.has(b.id); el.classList.toggle('recording', on); name.textContent = on ? `● ${b.label}` : b.label; sub.textContent = US.say(on ? 'Press again at the end' : describePad(b, placeNow())); }
+        colourWords.textContent = ticked.size ? `Colour the ${US.plural(ticked.size, 'ticked marker')}` : 'Colour the marker at the playhead';
+        lastWords.textContent = last ? `Last: “${last.name}”` : 'The last marker:';
+        putStatus();
       }
       function drawPad() {
-        US.clear(padBox);
+        const now = editing ? '' : JSON.stringify([pad, placeNow()]);
+        if (now && now === padOf && btns.every((x, i) => x.b === pad[i])) { padWords(); return; }
+        padOf = now; btns = []; US.clear(padBox);
         if (editing) {
           padBox.append(h('div.pad-edits', pad.map(editor)),
-            h('div.row', ui.button('Add a button', { small: true, icon: 'plus', onClick: () => { pad.push({ id: US.uid('p'), label: 'Marker', color: 6, length: 'point', secs: 2, where: 'timeline', key: '' }); savePad(); drawPad(); } }),
-              ui.button('Standard set', { small: true, kind: 'ghost', title: 'Put the standard buttons back', onClick: () => { pad = PAD_DEFAULTS.map(b => Object.assign({}, b)); savePad(); drawPad(); } }),
-              h('div.grow'), ui.button('Done', { small: true, kind: 'primary', onClick: () => { editing = false; drawPad(); } })));
+            h('div.row', ui.button('Add a button', { small: true, icon: 'plus', onClick: () => glideEdits(() => { pad.push({ id: US.uid('p'), label: 'Marker', color: 6, length: 'point', secs: 2, where: 'timeline', key: '' }); savePad(); drawPad(); }) }),
+              ui.button('Standard set', { small: true, kind: 'ghost', title: 'Put the standard buttons back', onClick: () => glideEdits(() => { pad = PAD_DEFAULTS.map(b => Object.assign({}, b)); savePad(); drawPad(); }) }),
+              h('div.grow'), ui.button('Done', { small: true, kind: 'primary', onClick: () => editPad(false) })));
           return;
         }
         padBox.append(h('div.pad-grid', pad.map(b => {
-          const on = pending.has(b.id), col = COLOURS[b.color] || COLOURS[0];
-          return h('button.pad-btn' + (on ? '.recording' : ''), { style: { background: col.hex }, title: `${b.label}: ${describePad(b, placeNow())}`, onclick: () => hit(b) },
-            b.key ? h('span.pad-key-tag', b.key) : null, h('span.pad-label', on ? `● ${b.label}` : b.label), h('span.pad-sub', on ? 'Press again at the end' : describePad(b, placeNow())));
+          const name = h('span.pad-label'), sub = h('span.pad-sub'), el = h('button.pad-btn', { style: { background: (COLOURS[b.color] || COLOURS[0]).hex }, title: `${b.label}: ${describePad(b, placeNow())}`, onclick: () => hit(b) }, b.key ? h('span.pad-key-tag', b.key) : null, name, sub);
+          btns.push({ b, el, name, sub }); return el;
         })),
-        h('div.field-label', ticked.size ? `Colour the ${US.plural(ticked.size, 'ticked marker')}` : 'Colour the marker at the playhead'),
+        colourWords = h('div.field-label'),
         h('div.pad-colours', COLOURS.map(c => h('button.pad-colour', { style: { background: c.hex }, title: c.name, onclick: () => colourHere(c.i) }, c.name))),
-        h('div.row.pad-last', h('span.field-hint', last ? `Last: “${last.name}”` : 'The last marker:'),
+        h('div.row.pad-last', lastWords = h('span.field-hint'),
           ui.button('End it here', { small: true, title: 'Make the last marker run to the playhead', onClick: () => lastDo('end') }),
           ui.button('Rename…', { small: true, onClick: () => lastDo('rename') }),
           ui.button('Delete it', { small: true, kind: 'ghost', onClick: () => lastDo('delete') }),
-          h('div.grow'), ui.button('Edit buttons', { small: true, kind: 'ghost', icon: 'gear', onClick: () => { editing = true; drawPad(); } })));
-        putStatus();
+          h('div.grow'), ui.button('Edit buttons', { small: true, kind: 'ghost', icon: 'gear', onClick: () => editPad(true) })));
+        padWords();
       }
+      /** A key goes down like the pointer does, and comes back by itself. */
+      function pressed(el) { if (!el) return; el.classList.add('down'); clearTimeout(el._up); el._up = setTimeout(() => el.classList.remove('down'), 110); }
       // the buttons' keys, while this tab is showing and nothing is being typed
       document.addEventListener('keydown', e => {
         if (!showing || e.metaKey || e.ctrlKey || e.altKey || !v.el.isConnected || v.el.classList.contains('hidden')) return;
@@ -598,12 +662,12 @@
         if (view === 'notes') { if (pane.notes && pane.notes.key(String(e.key).toLowerCase())) e.preventDefault(); return; }
         if (!MAIN.includes(view) || editing) return;   // the pad’s keys work beside the List and Add & export too
         const b = pad.find(x => x.key && x.key.toLowerCase() === String(e.key).toLowerCase());
-        if (b) { e.preventDefault(); hit(b); }
+        if (b) { e.preventDefault(); if (view === 'pad') pressed(btnOf(b)); hit(b); }
       });
       const MAIN = ['pad', 'list', 'add'];
       let view = 'pad';
       const statusSlot = h('div');   // the pad's last message, shown here on the other two views (its keys work there too)
-      function putStatus() { (view === 'pad' ? padBox : statusSlot).appendChild(padStatus); }
+      function putStatus() { const to = view === 'pad' ? padBox : statusSlot; if (to.lastChild !== padStatus) to.appendChild(padStatus); }
       drawPad();
       const clipColours = US.clipColour ? US.clipColour.card() : null;
 
@@ -615,7 +679,7 @@
         ui.card(h('div.card-title', 'Marker pad', h('span.right.field-hint', 'At the playhead of the open sequence')), padBox),
         ...(clipColours ? [clipColours.el] : [])]);
       US.append(panes.list, [
-        ui.card(h('div.row', h('div.grow', search), showClipBox, ui.button('Read again', { small: true, icon: 'refresh', onClick: () => run('Reading the markers', read) })), listTools, head, bulk, listBox)]);
+        ui.card(h('div.row', h('div.grow', search), showClipBox, ui.button('Read again', { small: true, icon: 'refresh', onClick: () => run('Reading the markers', j => read(j, true)) })), listTools, head, bulk, listBox)]);
       US.append(panes.add, [notesOff,
         ui.card(h('div.card-title', 'Add markers'), placeBox, h('div.row.marker-add', colourPick, h('div.grow', nameIn)),
           h('div.row.marker-add', hereBtn, everyIn, everyBtn),
@@ -627,14 +691,19 @@
       const three = [{ value: 'pad', label: 'Pad', title: 'Big buttons that make a marker at the playhead' }, { value: 'list', label: 'List', title: 'Every marker: search, rename, recolour, move, delete' }, { value: 'add', label: 'Add & export', title: 'Many markers at once, and markers out as a list, a spreadsheet or chapters' }];
       const views = () => (NUI ? three.concat(N.on('notes') ? [{ value: 'notes', label: notesLabel() }] : [], ['carry', 'search', 'pictures'].some(N.on) ? [{ value: 'more', label: 'More' }] : []) : three);
       function notesLabel() { let n = 0; try { const s = US.ctx.sequence; n = s ? N.tally(N.notesOn(s.id)).todo : 0; } catch (e) { /* no project yet */ } return n ? `Client notes (${n})` : 'Client notes'; }
+      let seg = null, segOf = ''; const gearBtn = !NUI ? null : h('button.icon-btn', { title: 'What this tab shows', onclick: () => M.fold(gearBox, () => { gearOpen = !gearOpen; drawTabs(); drawGear(); }, () => gearBox.firstChild) }, US.icon('gear', 16));
+      /** The same buttons stay (so the mark can slide): made again only when there are others. */
       function drawTabs() {
-        US.clear(tabsBox);
+        const now = views(), of = now.map(o => o.value).join();
         notesOff.classList.toggle('hidden', !NUI || has('notes'));
-        US.append(tabsBox, [ui.segmented({ value: view, onChange: x => show(x), options: views() }), !NUI ? null : h('button.icon-btn' + (gearOpen ? '.on' : ''), { title: 'What this tab shows', onclick: () => { gearOpen = !gearOpen; drawTabs(); drawGear(); } }, US.icon('gear', 16))]);
+        if (of !== segOf) { segOf = of; US.clear(tabsBox); US.append(tabsBox, [seg = ui.segmented({ value: view, onChange: x => show(x), options: now }), gearBtn]); }
+        else { if (seg.get() !== view) seg.set(view); now.forEach((o, i) => { const b = seg.children[i]; if (b.textContent !== o.label) b.textContent = o.label; }); }
+        if (gearBtn) gearBtn.classList.toggle('on', gearOpen);
       }
       function drawGear() { US.clear(gearBox); if (gearOpen) gearBox.appendChild(NUI.featuresCard(() => { drawTabs(); drawParts(); if (!views().some(x => x.value === view)) show('list'); else if (view === 'more') pane.more.show(); else if (view === 'notes') pane.notes.read(); })); }
       function drawParts() { listTools.classList.toggle('hidden', !has('list')); if (src) draw(); }
-      function show(x, { quiet = false } = {}) {
+      function show(x, { quiet = false, moving = showing } = {}) {
+        const had = view;
         // asked for Client notes while it's switched off (Search, the tour, Ask): the line in Add & export says so
         view = views().some(o => o.value === x) ? x : x === 'notes' ? 'add' : MAIN.includes(view) ? view : 'pad';
         if (view === 'add') drawColour();
@@ -645,6 +714,7 @@
         Array.from(holder.children).forEach(c => c.classList.toggle('hidden', c !== el));
         whereBox.classList.toggle('hidden', view !== 'list' && view !== 'add'); statusSlot.classList.toggle('hidden', view !== 'list' && view !== 'add'); putStatus();
         drawTabs();
+        if (moving && view !== had) { const o = views().map(y => y.value); M.enter(el, { from: o.indexOf(view) > o.indexOf(had) ? 'right' : 'left', by: 14 }); }
         if (quiet) return;
         if (MAIN.includes(view)) { drawPlace(); drawPad(); read(); } else if (view === 'notes') pane.notes.read(); else pane.more.show();
       }
@@ -663,7 +733,7 @@
       US.bus.on('context', c => { const id = c && c.sequence && c.sequence.id; if (id === seqWas) return; seqWas = id; if (!showing) return; drawTabs(); lastRead = 0; if (view === 'notes') pane.notes.read(); else freshen(); });
       US.append(v.body, [tabsBox, gearBox, whereBox, statusSlot, holder]);
       US.append(holder, [panes.pad, panes.list, panes.add]); drawTabs(); drawParts(); drawPlace();
-      return { el: v.el, onShow(o) { showing = true; if (clipColours) clipColours.draw(); show((o && o.view) || view); }, onHide() { showing = false; } };
+      return { el: v.el, onShow(o) { if (clipColours) clipColours.draw(); show((o && o.view) || view); showing = true; }, onHide() { showing = false; } };
     }
   });
 

@@ -10,12 +10,11 @@ const css = all(path.join(ROOT, 'css'), '.css').map(f => [path.basename(f), fs.r
 const OWN_TIMES = ['ask-icon.css', 'markers-done.css', 'mvfx.css'];
 // files not gone through yet – take the line out when the file follows the rules, never add one
 const OLD = [
-  'markers.css',
   'story.css',
 ];
 const done = css.filter(([f]) => !OLD.includes(f) && !OWN_TIMES.includes(f));
 // what may loop, and why
-const LOOPS = { pulse: 'a job is running', slide: 'a job that can’t say how far it is', spin: 'waiting for the editor', 'chat-pulse': 'a chat is working or recording', 'chat-spin': 'the step being done', 'chat-bounce': 'an answer is on its way', 'pad-pulse': 'a pad is being applied or is recording' };
+const LOOPS = { pulse: 'a job is running', slide: 'a job that can’t say how far it is', spin: 'waiting for the editor', 'chat-pulse': 'a chat is working or recording', 'chat-spin': 'the step being done', 'chat-bounce': 'an answer is on its way', 'pad-pulse': 'a marker is running until its end is pressed, or an effect is being applied' };
 
 test('transitions move only transform and opacity (small colour changes are fine), with the shared times', () => {
   const bad = [];
