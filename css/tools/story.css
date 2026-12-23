@@ -99,7 +99,7 @@
 .picky-choice.on { border-color: var(--accent); background: var(--accent-soft); }
 .picky-name { font-weight: 600; }
 .picky-count { font-size: 15px; font-weight: 650; font-variant-numeric: tabular-nums; }
-.picky-desc { color: var(--text-3); font-size: 11px; line-height: 1.35; }
+.picky-desc { color: var(--text-3); font-size: 11px; line-height: 1.35; } .picky-choice.on .picky-desc { color: var(--text-2); }
 .picky-explain { color: var(--text-2); font-size: 11.5px; }
 .story-more-opts { display: flex; flex-direction: column; gap: 8px; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius-s); background: var(--surface); }
 .story-why { color: var(--info); font-size: 11px; }
