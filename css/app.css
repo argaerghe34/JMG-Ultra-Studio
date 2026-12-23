@@ -105,7 +105,7 @@ button.ctx-chip.picked { border-color: var(--accent); }
 .card-title .right { margin-left: auto; font-weight: 400; color: var(--text-3); }
 .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .row > .grow { flex: 1; }
-.row > .marker-search { flex: 1 1 220px; }   /* a line of its own before it gets too narrow to read */
+.marker-search { min-width: 220px; }   /* takes a line of its own before it gets too narrow to read */
 .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 14px; }
 @media (max-width: 380px) { .grid2 { grid-template-columns: 1fr; } }
 .muted { color: var(--text-2); }

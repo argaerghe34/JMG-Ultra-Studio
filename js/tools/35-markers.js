@@ -438,7 +438,7 @@
         drawPlace();
         if (!editing) drawPad();
       }
-      const search = ui.input({ placeholder: 'Search names and comments…', onInput: x => { text = x; draw(); } });
+      const search = ui.input({ placeholder: 'Search names and comments…', onInput: x => { text = x; draw(); } }); search.classList.add('marker-search');
       const showClipBox = h('label.row.marker-show-clip', { title: 'Markers on the source clips (put there by “Clips” below, in the Source Monitor, or by any tool) – they show in every sequence that uses the clip, and move with it' }, h('input', { type: 'checkbox', checked: showClip(), onchange: e => { US.settings.set('markers.showClip', e.target.checked); ticked.clear(); read(); } }), h('span.field-hint', 'Include the markers on the clips'));
       const whereSeg = ui.segmented({ value: where, onChange: x => { where = x; US.settings.set('markers.list', x); ticked.clear(); colours = null; read(); }, options: [{ value: 'sequence', label: 'The open sequence' }, { value: 'clips', label: RES ? 'Clips selected in the Media Pool' : 'Clips selected in the Project panel' }] });
 
@@ -613,7 +613,7 @@
       v.body.append(
         ui.card(h('div.card-title', 'Marker pad', h('span.right.field-hint', 'At the playhead of the open sequence')), padBox),
         ...(clipColours ? [clipColours.el] : []),
-        ui.card(whereSeg, h('div.row', h('div.grow.marker-search', search), showClipBox, ui.button('Read again', { small: true, icon: 'refresh', onClick: () => run('Reading the markers', read) })), head, bulk, listBox),
+        ui.card(whereSeg, h('div.row', h('div.grow', search), showClipBox, ui.button('Read again', { small: true, icon: 'refresh', onClick: () => run('Reading the markers', read) })), head, bulk, listBox),
         ui.card(h('div.card-title', 'Add markers'), placeBox, h('div.row.marker-add', colourPick, h('div.grow', nameIn)),
           h('div.row.marker-add', hereBtn, everyIn, everyBtn),
           h('div.row.marker-add', trackSel, cutsBtn, clipsBtn), h('div.row', fromClipsBtn),
