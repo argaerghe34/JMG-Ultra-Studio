@@ -29,7 +29,8 @@
 .pad-btn .pad-label { font-size: 15px; font-weight: 700; text-align: center; line-height: 1.15; }
 .pad-btn .pad-sub { font-size: 10.5px; opacity: .75; text-align: center; }
 .pad-btn .pad-key-tag { position: absolute; top: 4px; left: 6px; font-size: 10px; font-weight: 700; opacity: .6; font-family: var(--mono); }
-.pad-btn.recording { outline: 3px solid #fff; outline-offset: -3px; animation: pad-pulse 1s ease-in-out infinite; }
+.pad-btn.recording { outline: 3px solid #fff; outline-offset: -3px; animation: pad-blink 1.2s step-end infinite; }   /* blinks, not fades: it can wait for its end through a whole playback, and a fade redraws the screen all that time (measured in Premiere, 23 Dec 2026) */
+@keyframes pad-blink { 50% { opacity: .72; } }
 @keyframes pad-pulse { 50% { opacity: .72; } }   /* Quick FX's busy button uses it too */
 /* two rows of four at the panel's usual width (names whole: “Orange”, “Yellow”), one row of eight when there's room, two columns when it's very narrow */
 .pad-colours { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 4px 0 10px; }
