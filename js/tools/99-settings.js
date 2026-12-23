@@ -228,7 +228,7 @@
       const named = (id, card) => { card.dataset.section = id; return card; };
       const groupEls = {};
       let group = 'general';
-      const nav = ui.segmented({ options: GROUPS.map(([value, label]) => ({ value, label })), value: group, onChange: x => { showGroup(x); if (v.el.parentNode) v.el.parentNode.scrollTop = 0; } });
+      const nav = ui.segmented({ options: GROUPS.map(([value, label]) => ({ value, label })), value: group, onChange: x => { const at = id => GROUPS.findIndex(g => g[0] === id), from = at(x) > at(group) ? 'right' : 'left'; showGroup(x); if (v.el.parentNode) v.el.parentNode.scrollTop = 0; US.arrive(groupEls[group], from); } });
       nav.classList.add('settings-nav');
       function showGroup(id) { group = groupEls[id] ? id : 'general'; nav.set(group); for (const k in groupEls) groupEls[k].classList.toggle('hidden', k !== group); }
       const put = (id, kids) => { groupEls[id] = h('div.settings-group', { dataset: { group: id } }); US.append(groupEls[id], kids); };
@@ -303,7 +303,7 @@
           }
         }
         draw();
-        US.bus.on('rail', draw);
+        US.bus.on('rail', () => US.motion.glide(() => Array.from(box.children).concat(US.motion.below(box)), draw, { key: el => el.dataset.key || (el.parentNode === box ? 'ask' : el), t: 'settle' }));
         return h('div', { dataset: { section: 'sidebar' } }, ui.card(h('div.card-title', 'Sidebar'),
           h('div.muted', 'Your own order, and any tab you want one click away. Drag the sidebar’s buttons, right-click one, or use Up and Down here. Kept on this computer, through updates.'),
           box, addRow,
@@ -436,7 +436,7 @@
             if (g.items.length === 1) return h('div.sent-group', reqRow(Object.assign({}, g.items[0], { feature: g.about ? `${g.title}` : g.items[0].feature })), g.about ? h('div.list-sub.sent-about', g.about) : null);
             const kids = h('div.sent-kids' + (openGroups.has(g.key) ? '' : '.hidden'), g.items.map(reqRow));
             const chev = h('span.sent-chev', openGroups.has(g.key) ? '▾' : '▸');
-            const head = h('div.list-row.clickable.sent-head', { title: 'Show each request', onclick: () => { const on = !openGroups.has(g.key); if (on) openGroups.add(g.key); else openGroups.delete(g.key); kids.classList.toggle('hidden', !on); chev.textContent = on ? '▾' : '▸'; } },
+            const head = h('div.list-row.clickable.sent-head', { title: 'Show each request', onclick: () => { const on = !openGroups.has(g.key); if (on) openGroups.add(g.key); else openGroups.delete(g.key); US.motion.fold(kids, () => { kids.classList.toggle('hidden', !on); chev.textContent = on ? '▾' : '▸'; }, kids); } },
               chev,
               h('div.list-main', h('div.list-title', g.title), g.about ? h('div.list-sub.sent-about', g.about) : null,
                 h('div.list-sub', `${span(g)} · ${US.plural(g.items.length, 'request')}${g.features.length > 1 ? ` (${g.features.join(', ')})` : g.features[0] && g.features[0] !== g.title ? ` (${g.features[0]})` : ''} · ${kChars(g.chars)} characters${g.failed ? ` · ${g.failed} failed` : ''}`)),

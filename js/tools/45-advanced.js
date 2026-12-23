@@ -5,7 +5,7 @@
   'use strict';
   const US = window.US, h = US.h, ui = US.ui;
 
-  const card = d => h('button.tile', { onclick: () => US.tools.open(d.id), dataset: { tool: d.id } },
+  const card = d => h('button.tile', { onclick: e => US.openFrom(e.currentTarget, d.id), dataset: { tool: d.id } },
     h('div.tool-icon', US.icon(d.icon, 17)), h('div', h('div.tile-name', d.name), h('div.tile-blurb', d.blurb || '')));
 
   US.tools.register({

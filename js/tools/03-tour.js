@@ -88,18 +88,19 @@
     const tour = get(id); if (!tour) return false;
     stop();
     document.querySelectorAll('.tour-offer').forEach(e => e.remove());
-    const ring = h('div.tour-ring'), card = h('div.tour-card', { role: 'dialog', 'aria-live': 'polite' });
-    const el = h('div.tour-layer', ring, card);
+    const ring = h('div.tour-ring'), card = h('div.tour-card', { role: 'dialog', 'aria-live': 'polite', style: { visibility: 'hidden' } });   // until it has its place
+    const dim = ['top', 'left', 'right', 'bottom'].map(() => h('i.tour-dim'));   // four plain sheets round the ring: they only stretch, so moving the light costs nothing
+    const el = h('div.tour-layer', dim, ring, card);
     document.body.appendChild(el);
-    run = { tour, i: at, el, ring, card };
+    run = { tour, i: at, el, ring, card, dim };
     document.addEventListener('keydown', onKey, true);
-    window.addEventListener('resize', place);
+    window.addEventListener('resize', placeNow);
     show();
     return true;
   }
   function stop() {
     if (!run) return;
-    run.el.remove(); document.removeEventListener('keydown', onKey, true); window.removeEventListener('resize', place);
+    US.motion.leave(run.el, [{ opacity: 1 }, { opacity: 0 }], { z: 70 }); document.removeEventListener('keydown', onKey, true); window.removeEventListener('resize', placeNow); clearTimeout(run.soon); clearTimeout(run.again);
     run = null;
   }
   // keys typed into a field, or Enter on a focused button (Skip, Back…), do what they normally do
@@ -130,20 +131,38 @@
         h('span.grow'),
         i > 0 ? ui.button('Back', { small: true, onClick: () => go(-1) }) : null,
         ui.button(last ? 'Done' : 'Next', { kind: 'primary', small: true, onClick: () => go(1) }))].filter(Boolean));
-    setTimeout(place, 30);   // after the tab has drawn
+    clearTimeout(run.soon); clearTimeout(run.again);
+    run.soon = setTimeout(() => { place(); if (run && US.motion.on()) run.again = setTimeout(place, US.motion.T.settle + 60); }, 30);   // after the tab has drawn – and once more when anything in it that moved is where it stays
   }
   /** Ring round the target and the card next to it (below, else above), kept inside the panel. */
-  function place() {
+  const placeNow = () => place(true);
+  function place(still) {
     if (!run) return;
+    const { card } = run;
+    if (still === true || card.style.visibility) putAt(true); else US.motion.glide(() => [card], () => putAt(false));   // the card glides from step to step
+    card.style.visibility = '';
+  }
+  /** The light: the four sheets leave a hole where the ring is. */
+  function light(r, still) {
+    const W = window.innerWidth, H = window.innerHeight, in0 = (v, max) => Math.max(0, Math.min(max, Math.round(v)));
+    const l = r && in0(r.left, W), t = r && in0(r.top, H), x = r && in0(r.left + r.width, W), y = r && in0(r.top + r.height, H);
+    const at = r && [[0, 0, W, t], [0, t, l, y - t], [x, t, W - x, y - t], [0, y, W, H - y]];
+    run.dim.forEach((d, i) => { d.style.transition = still ? 'none' : ''; d.style.opacity = r ? '' : '0'; if (at) { const [a, b, w, hh] = at[i]; d.style.transform = `translate(${a}px,${b}px) scale(${w / W},${hh / H})`; } });
+  }
+  function putAt(still) {
     const s = run.tour.steps[run.i], el = resolve(s.target), { ring, card } = run;
     run.target = el;
     const W = window.innerWidth, H = window.innerHeight;
-    if (!el) { ring.style.display = 'none'; card.style.left = Math.max(8, (W - card.offsetWidth) / 2) + 'px'; card.style.top = Math.max(8, (H - card.offsetHeight) / 3) + 'px'; return; }
+    if (!el) { ring.style.display = 'none'; light(null, still); card.style.left = Math.max(8, (W - card.offsetWidth) / 2) + 'px'; card.style.top = Math.max(8, (H - card.offsetHeight) / 3) + 'px'; return; }
     if (el.scrollIntoView) el.scrollIntoView({ block: 'nearest' });
     const r = el.getBoundingClientRect(), pad = 4;
-    Object.assign(ring.style, { display: 'block', left: (r.left - pad) + 'px', top: (r.top - pad) + 'px', width: (r.width + pad * 2) + 'px', height: (r.height + pad * 2) + 'px' });
-    const cw = Math.min(320, W - 16), ch = card.offsetHeight || 160;
-    card.style.width = cw + 'px';
+    const b = { left: Math.round(r.left - pad), top: Math.round(r.top - pad), width: Math.round(r.width + pad * 2), height: Math.round(r.height + pad * 2) }, at = JSON.stringify(b);
+    light(b, still);
+    Object.assign(ring.style, { display: 'block', left: b.left + 'px', top: b.top + 'px', width: b.width + 'px', height: b.height + 'px' });
+    if (!still && run.at !== at) US.motion.play(ring, [{ opacity: 0, transform: 'scale(1.04)' }, { opacity: 1, transform: 'none' }], { t: 'move', delay: 90, key: 'enter' });   // the line lands as the light arrives
+    run.at = at;
+    const cw = Math.min(320, W - 16); card.style.width = cw + 'px';
+    const ch = card.offsetHeight || 160;   // measured at the width it will have
     let left = r.right + 12 + cw < W && r.width < 80 ? r.right + 12 : Math.min(Math.max(8, r.left), W - cw - 8);
     let top = r.width < 80 && r.right + 12 + cw < W ? Math.min(Math.max(8, r.top - 8), H - ch - 8) : (r.bottom + 12 + ch < H ? r.bottom + 12 : Math.max(8, r.top - ch - 12));
     card.style.left = left + 'px'; card.style.top = top + 'px';

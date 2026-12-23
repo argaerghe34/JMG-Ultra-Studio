@@ -16,7 +16,6 @@ const OLD = [
   'producer.css',
   'quickfx.css',
   'selects.css',
-  'shell.css',
   'story.css',
   'words.css',
 ];
