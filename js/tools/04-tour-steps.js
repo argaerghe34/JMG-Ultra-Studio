@@ -24,7 +24,7 @@
     home: [
       { target: '[data-section="next"]', title: 'Where you are, and what’s next', text: 'The stages of the edit – Story, Edit, Deliver – ticked as you go, and one suggested next step for this project. Click a stage to go there.', tip: 'Below it: the last things you ran, to pick up where you left off.' },
       { target: 'text:Check my setup', title: 'Check my setup', text: 'A real end-to-end test: it talks to Premiere, reads a clip and checks each tool has what it needs.', tip: 'Copy the report and send it if you ever need help.' },
-      { target: '.featured-card', title: 'Story at a glance', text: 'How far this project has got – interviews read, lines, themes, narratives – with one click to each step.' },
+      { target: 'text:Story, step by step', title: 'Story at a glance', text: 'How far this project has got – interviews, themes and narratives – and, when you open it, one click to each step.' },
       { target: 'text:Overnight prep', title: 'Overnight prep', text: 'Leave the computer working: transcripts, themes, moments and the interview log, with a report here in the morning.' }
     ],
     youtube: [

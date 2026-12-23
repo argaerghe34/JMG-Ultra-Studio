@@ -506,7 +506,7 @@ body.focus .main { grid-template-columns: minmax(0, 1fr); }
 
 /* Home, guided: where the project is, the next step, what you did last; the welcome becomes a quiet footer */
 .home-where { color: var(--text-2); font-size: 11.5px; }
-.home-stages { list-style: none; margin: 2px 0 4px; padding: 0; display: grid; grid-template-columns: repeat(5, 1fr); gap: 2px; }
+.home-stages { list-style: none; margin: 2px 0 4px; padding: 0; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 2px; }
 .home-stages li { position: relative; }
 .home-stages li::after { content: ""; position: absolute; top: 11px; left: calc(50% + 13px); right: calc(-50% + 13px); height: 2px; background: var(--border-2); }
 .home-stages li:last-child::after { display: none; }
@@ -519,8 +519,14 @@ body.focus .main { grid-template-columns: minmax(0, 1fr); }
 .home-stages .now button { color: var(--text); font-weight: 600; }
 .home-stages .now .home-dot { border-color: var(--accent-hi); color: var(--accent-hi); box-shadow: 0 0 0 3px var(--accent-soft); }
 .home-next-title { font-size: 15px; }
-.home-recents { display: flex; flex-direction: column; gap: 10px; } .home-recents:empty { display: none; }
-.home-recent { width: 100%; }
+.home-recents { display: flex; flex-direction: column; gap: 6px; } .home-recents:empty { display: none; }
+.tile.home-recent { width: 100%; align-items: center; padding: 6px 10px; gap: 8px; white-space: nowrap; }
+.tile.home-recent > * { flex: none; } .tile.home-recent > .home-recent-what { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--text-2); font-size: 11.5px; }
+/* every tool, by its name: small buttons under each place */
+.home-place { display: flex; flex-direction: column; gap: 6px; }
+.tiles.compact { grid-template-columns: repeat(auto-fill, minmax(126px, 1fr)); gap: 6px; }
+.tile.compact { align-items: center; gap: 8px; padding: 7px 9px; min-width: 0; } .tile.compact .icon, .tile.home-recent .icon { color: var(--accent-hi); flex: none; }
+.tile.compact .tile-name { min-width: 0; font-weight: 500; }
 .pill.okp { background: rgba(62, 207, 142, .15); color: var(--ok); }
 .pill.warnp { background: rgba(242, 184, 75, .15); color: var(--warn); }
 .hero.home-compact { background: none; padding: 10px 0 0; border: 0; border-top: 1px solid var(--border); border-radius: 0; }
