@@ -1,6 +1,7 @@
 // Turns dev/docs/guide.md (+ tools.md) into "Read me first.html" – a self-contained, offline page shipped with the installer.
 const fs = require('fs'), path = require('path');
 const dir = __dirname;
+const logo = fs.readFileSync(path.join(dir, '..', '..', 'assets', 'logo-one-colour.svg'), 'utf8').trim();   // white on the page's purple header
 let md = fs.readFileSync(path.join(dir, 'guide.md'), 'utf8');
 // the Tools section: every "### Name – …" section from tools-*.md, in the order of the panel's rail (later files win)
 const sections = {};
@@ -76,7 +77,8 @@ const html = `<!doctype html>
 * { box-sizing: border-box; } body { margin:0; background:var(--bg); color:var(--text); font:16px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif; }
 header { padding:40px 20px 28px; background:linear-gradient(135deg,#7c6cf0,#c45cff); color:#fff; }
 header .wrap { max-width:820px; margin:0 auto; display:flex; gap:16px; align-items:center; }
-.mark { width:56px; height:56px; border-radius:15px; background:rgba(255,255,255,.18); display:grid; place-items:center; font-weight:800; font-size:24px; flex:none; }
+.mark { width:56px; height:56px; border-radius:15px; background:rgba(255,255,255,.18); display:grid; place-items:center; flex:none; }
+.mark svg { width:36px; height:36px; display:block; }
 header h1 { margin:0; font-size:28px; } header p { margin:2px 0 0; opacity:.9; }
 nav { max-width:820px; margin:18px auto 0; padding:0 20px; display:flex; flex-wrap:wrap; gap:6px; }
 nav a { font-size:14px; padding:4px 10px; border:1px solid var(--border); border-radius:99px; color:var(--text); text-decoration:none; background:var(--card); }
@@ -89,7 +91,7 @@ strong { font-weight:650; } a { color:var(--accent); }
 table { border-collapse:collapse; width:100%; margin:12px 0; font-size:14px; } th, td { text-align:left; padding:7px 10px; border-bottom:1px solid var(--border); vertical-align:top; } th { color:var(--muted); font-weight:600; }
 footer { color:var(--muted); font-size:13px; text-align:center; padding:20px; }
 </style></head><body>
-<header><div class="wrap"><div class="mark">JU</div><div><h1>JMG Ultra Studio</h1><p>Your editing tools inside Premiere Pro and DaVinci Resolve Studio · version ${version}</p></div></div></header>
+<header><div class="wrap"><div class="mark">${logo}</div><div><h1>JMG Ultra Studio</h1><p>Your editing tools inside Premiere Pro and DaVinci Resolve Studio · version ${version}</p></div></div></header>
 <nav>${toc}</nav>
 <main>${out.join('\n')}</main>
 <footer>JMG Ultra Studio ${version} · works offline · your footage stays on your computer unless you choose otherwise</footer>
