@@ -378,6 +378,23 @@
   US.bus.on('secrets', drawAIChip);
   US.bus.on('settings', k => { if (/^(aiProvider|claudeModel|geminiModel|ai\.localModel|ai\.offlineProjects)$/.test(k)) drawAIChip(); });
   US.bus.on('context', US.debounce(() => drawAIChip(), 300));   // another project may be set to keep everything on this computer
+  /* the logo moves when it's clicked, and has a few hidden extras (js/extra/logo.js, read when the pointer first reaches it) */
+  const logoPlay = () => US.logoPlay ? Promise.resolve() : (logoPlay.loading = logoPlay.loading || US.loadScript('js/extra/logo.js'));
+  const play = (what, ...a) => logoPlay().then(() => US.logoPlay[what](...a)).catch(() => { /* only a bit of fun */ });
+  function wireLogo(mark, version, dot) {
+    [mark, version, dot].forEach(el => el.addEventListener('pointerenter', () => { logoPlay().catch(() => {}); }));
+    mark.addEventListener('pointerdown', e => US.logoPlay && US.logoPlay.down(e));
+    mark.addEventListener('pointermove', e => US.logoPlay && US.logoPlay.move(e));
+    ['pointerup', 'pointercancel', 'pointerleave'].forEach(t => mark.addEventListener(t, () => US.logoPlay && US.logoPlay.up()));
+    mark.addEventListener('click', () => { if (US.logoPlay && US.logoPlay.click()) return; if (!US.logoPlay) play('click'); markClick(); });
+    mark.addEventListener('contextmenu', e => { e.preventDefault(); play('withoutCut'); });
+    mark.addEventListener('wheel', e => { if (!e.altKey) return; e.preventDefault(); if (e.deltaY < 0) play('bigger'); }, { passive: false });
+    version.addEventListener('click', () => play('rename', version));
+    // one click on the dot still opens the activity log, a moment later: two are for the joke
+    let one = 0;
+    dot.addEventListener('click', e => { e.stopPropagation(); clearTimeout(one); if (e.detail > 1) return play('afterCut'); one = setTimeout(() => toggleLog(true), 320); });
+  }
+  US.bus.on('jobend', (job, r) => { if (r && r.ok && r.secs >= 20 && els.status) logoPlay().then(() => { if (US.logoPlay.exported(job, r)) US.logoPlay.whole(); }).catch(() => {}); });
   /* five quick clicks on the logo: the clapperboard (js/extra/clapper.js, read only then) */
   let markClicks = [];
   function markClick() {
@@ -391,7 +408,7 @@
     els.ctxProject = h('button.ctx-chip', { title: 'The project the tools work on', 'aria-haspopup': 'menu', 'aria-expanded': 'false', onclick: () => projectMenu() }, US.icon('folder', 13), h('span', '…'), US.icon('chevron', 11));
     els.ctxSeq = h('div.ctx-chip', { title: 'Active sequence' }, US.icon('film', 13), h('span', '…'));
     const header = h('div.header',
-      h('div.brand', h('div.brand-mark', { onclick: markClick }, US.logo(22)), h('div.brand-name', 'JMG Ultra Studio', h('small', { title: 'Version' }, `v${US.version}`),
+      h('div.brand', els.mark = h('div.brand-mark', US.logo(22)), h('div.brand-name', 'JMG Ultra Studio', els.version = h('small', { title: 'Version' }, `v${US.version}`),
         US.build ? h('span.unpublished-tag', { title: `Not a released version – ${US.build.dev ? 'running straight from the source folder' : `a test copy${US.build.at ? ' from ' + new Date(US.build.at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : ''}${US.build.from ? ` (${US.build.from})` : ''}`}. Install a release to go back.` }, 'unpublished') : null)),
       h('div.ctx', els.ctxProject, els.ctxSeq),
       els.aiChip = h('button.ai-chip', { 'aria-haspopup': 'menu', 'aria-expanded': 'false', onclick: () => aiMenu() }),
@@ -408,10 +425,11 @@
     els.stopLabel = h('span', 'Stop');
     els.stop = h('button.btn.small.secondary.status-stop', { title: 'Stop after this step – three quick clicks stop at once', onclick: e => { e.stopPropagation(); const left = US.jobs.cancel(); els.stopLabel.textContent = left > 0 ? `Stop now (${left} more)` : 'Stop'; } }, US.icon('stop', 12), els.stopLabel);
     els.status = h('div.status', { title: 'Click for the activity log', onclick: () => toggleLog(true) },
-      h('div.status-dot'),
+      els.dot = h('div.status-dot'),
       h('div.status-text', h('div.status-line', els.statusWho, els.statusMsg), els.statusBar),
       h('div.status-right', els.statusTime, els.stop));
 
+    wireLogo(els.mark, els.version, els.dot);
     els.rail = h('div.rail');
     els.view = h('div.view');
     els.placeTabs = h('div.place-tabs.hidden', { role: 'tablist' });
