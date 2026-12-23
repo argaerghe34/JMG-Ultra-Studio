@@ -165,11 +165,17 @@
   }
   /**
    * Whether a line without a time carries on the note above it, or is a request of its own: it carries on when the line
-   * above was cut by the mail program (long, its sentence not finished) or stops at a comma, or when it starts with a
-   * joining word. Otherwise it's a note by itself (apart), shown for the editor to place.
+   * above was cut by the mail program (its sentence isn't finished, and the next word wouldn't have fitted in the
+   * message's own line width) or stops at a comma, or when it starts with a joining word. Otherwise it's a note
+   * by itself (apart), shown for the editor to place.
    */
   const JOINS = /^(?:and|or|but|so|for|with|without|because|since|which|that|who|to|of|into|than|then|not|should|it|it['’]s|its|this|these|they|otherwise|\(|…)(?![\w'’])/i;
-  const goesOn = (last, line) => /[,;:–—-]\s*$/.test(last) || JOINS.test(line) || /^[(…]/.test(line) || (last.length >= 55 && !/[.!?…]["'”’)]?\s*$/.test(last));
+  const WRAP = [64, 80];   // mail programs that cut lines do it at 64 to 80 characters; longer lines mean nothing was cut
+  /** The width a message's lines were cut at, from its longest line (links aside: they are never cut); Infinity when they weren't cut. */
+  const widthOf = lines => { const w = lines.reduce((m, l) => (/https?:\/\/|www\./i.test(l) ? m : Math.max(m, l.length)), 0); return w > WRAP[1] ? Infinity : Math.max(w, WRAP[0]); };
+  /** last: the line above as it was written (its time and bullet included, as they took up room too). */
+  const wasCut = (last, line, width) => !/[.!?…]["'”’)]?\s*$/.test(last) && last.length + 1 + line.split(/\s/)[0].length > width;
+  const goesOn = (last, line, width) => /[,;:–—-]\s*$/.test(last) || JOINS.test(line) || /^[(…]/.test(line) || wasCut(last, line, width);
   function fromWriting(text, o) {
     const src = text.split('\n'), notes = [], loose = [], people = new Map();
     let from = '', subject = '', date = '', who = '', cur = null, gap = true, inHead = true, own = true, signed = false, chat = false;
@@ -177,11 +183,14 @@
     const quotedAt = src.findIndex(l => QUOTED_BY.test(l.trim()) || /^-{2,}\s*(original|forwarded) message/i.test(l.trim()));
     const timesIn = ls => ls.some(l => !CHAT.test(clean(l)) && findTimes(clean(l).replace(/^(?:>\s*)+/, ''), o).length);
     const mine = src.filter((l, i) => !/^\s*>/.test(l) && (quotedAt < 0 || i < quotedAt)), useQuoted = !timesIn(mine);
+    const unquoted = l => clean(l).replace(/^(?:>\s*)+/, '');   // the “> ” was added after the lines were cut
+    const width = src.some(l => CHAT.test(clean(l))) ? Infinity : widthOf((useQuoted ? src : mine).map(unquoted).filter(l => !HEADER.test(l) && !QUOTED_BY.test(l)));
     src.forEach((rawLine, i) => {
       let l = clean(rawLine);
       const quoted = /^>/.test(l) || (quotedAt >= 0 && i >= quotedAt);
       if (quoted && !useQuoted) return;
-      l = l.replace(/^(?:>\s*)+/, '');
+      l = unquoted(l);
+      const written = l;
       if (!l) { gap = true; if (notes.length || loose.length) inHead = false; signed = false; return; }
       const qb = QUOTED_BY.exec(l); if (qb) { if (!from) from = nameFrom(qb[1].replace(/^.*?(?:at\s+[\d:. ]+(?:[ap]m)?,?\s*|\d{4},?\s*)/i, '')); return; }
       const hd = inHead && HEADER.exec(l);
@@ -203,15 +212,15 @@
       if (times.length) {
         const text1 = wordsOf(body, times);
         times.forEach(t => { cur = { start: t.start, end: t.end, text: text1, who, color, approx: t.approx, many: times.length > 1, raw: clean(rawLine), lines: [i], done: false }; notes.push(cur); });
-        cur = { all: notes.slice(-times.length), empty: !text1, last: body }; gap = false;
-      } else if (cur && (cur.all || cur.loose) && !gap && !bullet && (cur.empty || goesOn(cur.last, body))) {   // the note goes on on the next line
+        cur = { all: notes.slice(-times.length), empty: !text1, last: written }; gap = false;
+      } else if (cur && (cur.all || cur.loose) && !gap && !bullet && (cur.empty || goesOn(cur.last, body, width))) {   // the note goes on on the next line
         const xs = cur.all || [cur.loose];
         for (const n of xs) { n.text = n.text ? `${n.text} ${body}` : body; n.raw += '\n' + clean(rawLine); n.lines.push(i); }
-        cur.empty = false; cur.last = body;
+        cur.empty = false; cur.last = written;
       } else if (cur && cur.empty && gap) {   // a time on its own line, then the words after a gap
         for (const n of cur.all) { n.text = body; n.raw += '\n' + clean(rawLine); n.lines.push(i); }
-        cur.empty = false; cur.last = body; gap = false;
-      } else { const n = { start: null, end: null, text: body, who, color, bullet, apart: !!cur && !gap && !!(cur.all || cur.loose && cur.loose.apart), raw: clean(rawLine), lines: [i], done: false }; loose.push(n); cur = { loose: n, last: body }; gap = false; }
+        cur.empty = false; cur.last = written; gap = false;
+      } else { const n = { start: null, end: null, text: body, who, color, bullet, apart: !!cur && !gap && !!(cur.all || cur.loose && cur.loose.apart), raw: clean(rawLine), lines: [i], done: false }; loose.push(n); cur = { loose: n, last: written }; gap = false; }
     });
     if (chat && !from && people.size === 1) from = Array.from(people.keys())[0];
     return { kind: chat ? 'chat' : 'text', notes: notes.concat(loose), from, subject, date };

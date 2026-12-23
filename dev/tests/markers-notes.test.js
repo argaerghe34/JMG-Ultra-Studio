@@ -42,6 +42,22 @@ test('a line without a time under a timed one: a request of its own unless it ca
   const r = N.read('0:01 too dark\nwhen she talks about the candles, hold it longer\nmusic is too loud\nyoung mum photo is upside down\n0:10 lovely shot but I would like it to stay on the screen until\nJonathan has finished speaking\n0:20 cut this\nand the one after');
   assert.deepStrictEqual(r.notes.map(n => [n.start, n.text, !!n.apart]), [[1, 'too dark', false], [10, 'lovely shot but I would like it to stay on the screen until Jonathan has finished speaking', false], [20, 'cut this and the one after', false], [null, 'when she talks about the candles, hold it longer', true], [null, 'music is too loud', true], [null, 'young mum photo is upside down', true]]);
 });
+test('a line counts as cut by the mail program only when the next word would not have fitted in the message’s own width', () => {
+  const read = ls => N.read(ls.join('\n')).notes.map(n => [n.start, n.text, !!n.apart]);
+  // two requests on neighbouring lines, the first long and with no full stop
+  assert.deepStrictEqual(read(['0:03 her dad\'s line about the open door needs a subtitle', 'Tom thinks the end stops too suddenly']), [[3, 'her dad\'s line about the open door needs a subtitle', false], [null, 'Tom thinks the end stops too suddenly', true]]);
+  const candles = 'When she talks about the candles it feels rushed, please bring the music down there', mum = 'the bit about the young mum is the heart of the film so please leave that alone';
+  assert.deepStrictEqual(read([candles, mum]).map(n => n[1]), [candles, mum], 'lines longer than a mail program leaves: nothing was cut');
+  const short = 'When she talks about the candles bring the music down there';
+  assert.deepStrictEqual(read(['0:01 this opening is lovely and I would not change a single thing here.', short, mum.slice(0, 60)]).map(n => n[1]).slice(1), [short, mum.slice(0, 60)], 'the next word would have fitted');
+  // a message cut at 72: the sentence is put back together, over three lines, with its bullet and in a quoted message
+  const cut = ['the shot of the harbour is lovely but I would like it to stay on', 'the screen until Jonathan has finished speaking about his first boat and', 'his father'];
+  assert.deepStrictEqual(read(['- 0:10 ' + cut[0], cut[1], cut[2]]), [[10, cut.join(' '), false]]);
+  assert.deepStrictEqual(read(['On 14 Dec 2026, Tom Hall <t@x.com> wrote:', '> 0:10 ' + cut[0], '> ' + cut[1], '> ' + cut[2]]), [[10, cut.join(' '), false]]);
+  assert.deepStrictEqual(read(['https://example.com/review/' + 'a'.repeat(90), '', '- 0:10 ' + cut[0], cut[1], cut[2]])[0], [10, cut.join(' '), false], 'a long link says nothing about the width');
+  // chat messages are never cut
+  assert.deepStrictEqual(read(['[12/12/2026, 10:33:21] Sarah: 1:18 the title is too small to read on a phone', 'Tom thinks the end stops too suddenly']).map(n => n[0]), [78, null]);
+});
 test('people as headings, times on their own line, several times in one note', () => {
   const r = N.read('Notes from Sam:\n1:10, 2:40 and 3:05 – the title is misspelt\n\nRachel:\n4:00\ntoo dark\n5:00 cut this');
   assert.deepStrictEqual(r.notes.map(n => [n.start, n.who, n.text]), [[70, 'Sam', 'the title is misspelt'], [160, 'Sam', 'the title is misspelt'], [185, 'Sam', 'the title is misspelt'], [240, 'Rachel', 'too dark'], [300, 'Rachel', 'cut this']]);
