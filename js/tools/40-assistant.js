@@ -68,7 +68,7 @@
     const row = (c, x) => ({ id: c.id, path: c.path, name: c.name, start: x.start, end: x.end, dur: x.dur || c.duration || 0, kind: x.kind, say: x.say });
     const rows = found.map(x => row(by.get(x.path), Object.assign({}, x, { say: x.meaning ? '' : x.text })));
     for (const c of named) if (!rows.some(r => r.path === c.path)) rows.push(row(c, { start: 0, end: c.duration || 0, kind: 'name', say: 'by its name' }));
-    const ready = paths.filter(p => U.peek(p) || (US.find && US.find.on() && US.find.knows(p))).length;
+    const ready = paths.filter(p => U.peek(p) || (US.find && US.find.on() && !US.find.needs(p))).length;
     return { rows: rows.slice(0, limit), ready, of: list.length, state: found.meaning || '' };
   }
 
@@ -669,7 +669,7 @@
     /** What a search on this computer found, with each shot ready to play or open. */
     function shotsCard(c, it) {
       const cloud = aiOn() && US.ai.provider() !== 'local', left = it.of - it.ready;
-      return [h('div', it.rows.length ? `${US.plural(it.rows.length, 'moment')} found for “${it.q}”.` : `Nothing in your footage looks or sounds like “${it.q}”.`),
+      return [h('div', it.rows.length ? `${US.plural(it.rows.length, 'moment')} found for “${it.q}”.` : it.state === 'late' ? 'The model that finds shots is still starting. Ask again in a moment.' : it.state === 'failed' ? 'The model that finds shots didn’t answer, so only names and descriptions were searched. Nothing matched.' : `Nothing in your footage looks or sounds like “${it.q}”.`),
         it.rows.length ? h('div.list.sel-like', it.rows.map(x => US.ownShots.row(x, { place: x.kind !== 'sounds' && x.kind !== 'name', say: x.say }))) : null,
         h('div.field-hint', `Searched on this computer, so no AI credits were used.${left > 0 ? ` ${it.ready ? `${left} of ${US.plural(it.of, 'clip')} haven’t` : 'None of your clips has'} been looked at yet${it.ready ? ', so shots in them may be missing' : ''}.` : ''}`),
         h('div.row', aiOn() ? ui.button(`Ask ${US.ai.label()} instead`, { small: true, kind: 'ghost', title: cloud ? 'Sends your request and what is known about the footage to the AI: this uses AI credits' : 'Runs on this computer', onClick: () => { if (c.status === 'idle') converse(c, it.text); } }) : null,

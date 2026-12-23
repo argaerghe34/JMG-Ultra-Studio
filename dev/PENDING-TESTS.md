@@ -187,15 +187,14 @@ running; a small watcher now stops it (gone 2 s after, checked in Resolve again)
   `helper-<version>.new\out` and tried with `--version` before it is used).
 
 ## Not in a version yet – one button for the models, and free footage search in Ask (23 Dec 2026)
-Checked with unit and jsdom tests and in the browser preview (Premiere look, panel width). The download addresses and sizes
-were checked without downloading. Not yet run in Premiere or Resolve, nor on Windows. Still to run:
-- `node dev/e2e/run.js 14-footage 58-understand 71-local-models` in Premiere, and 71 in Resolve.
-- **By hand, either editor:** Settings › Vision & listening models: press the one Download button in an empty models folder;
-  Stop during the second model, press it again (it carries on; the first is ticked). Then all four are ticked and in use.
-  Change “Seeing” under Choose the models yourself: the row says “now: …”, and Use the recommended models puts it back.
-- **By hand, Ask with a Claude key:** “find shots of …” answers with pictures and “no AI credits were used”; Cost doesn't
-  move; “Ask … instead” does send it; then “put the second one on the timeline” knows which one is meant.
-- **Windows:** the same button (two helper programs are unpacked).
+Checked with unit and jsdom tests, in the browser preview, and on 23 Dec 2026 in Resolve Studio 21.2 on the Mac with the real
+models: the button pressed in Settings, stopped during the second model, pressed again (it carried on from the part already
+here; 3.6 GB in about 45 s), all four ticked and in use. There 71, 74, 75, 14, 58-understand, 58-shell and 10c pass, and Ask found
+the right shot in half a second with nothing sent. Still to run:
+- **Premiere:** `node dev/e2e/run.js` with 14-footage, 58-understand, 71-local-models, 74-speakers, 75-ask-shots and 10c.
+- **By hand:** change “Seeing” under Choose the models yourself: the row says “now: …”, and Use the recommended models puts it
+  back. In Ask with a Claude key, after a search on this computer: “put the second one on the timeline” knows which is meant.
+- **Windows:** the same button from an empty models folder (two helper programs are unpacked).
 
 ## Not in a version yet – finding shots by meaning (js/core/find.js)
 Tested on the Mac on 22 Dec 2026 with the real model and helper b12359 outside the editors, and with unit and jsdom tests.

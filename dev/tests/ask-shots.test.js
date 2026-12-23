@@ -28,6 +28,7 @@ test('in the panel (jsdom): found on this computer without the AI, each shot rea
   assert.deepStrictEqual(o.taken, ['find shots where people are laughing'], 'of all the built-in commands’ examples, only the footage search’s own is answered this way: ' + o.taken);
   assert.deepStrictEqual(o.edit, { sent: 1 }, 'more than a search goes to the AI');
   assert.deepStrictEqual(o.unknown, { sent: 1, cards: 0 }, 'no clip looked at yet: the AI tries, as before');
+  assert.ok(o.indexed.sent === 0 && /Nothing in your footage looks or sounds like “a giraffe”/.test(o.indexed.text) && /1 of 2 clips haven’t/.test(o.indexed.text), JSON.stringify(o.indexed));
   assert.ok(o.noAI.sent === 0 && /None of your clips has been looked at yet/.test(o.noAI.text) && o.noAI.buttons.join() === 'Look at the rest', JSON.stringify(o.noAI));
   assert.deepStrictEqual(o.stored, { items: ['shots'], aside: 'seen' }, 'kept with the chat');
 });

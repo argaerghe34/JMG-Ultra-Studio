@@ -26,6 +26,8 @@ const { w, US, $$, tick, boot, errors } = require('./panel-dom');
     await send('find shots of a red bus and put them on the timeline'); out.edit = { sent: sent.length };
     sent.length = 0; known = new Set(); clips.pop(); const n = $$('.bubble').filter(b => /Searched on this computer/.test(b.textContent)).length;
     await send('find shots of a red bus'); out.unknown = { sent: sent.length, cards: $$('.bubble').filter(b => /Searched on this computer/.test(b.textContent)).length - n };
+    // clips only the model for finding shots has been through count as looked at too: nothing found is said here, not sent on
+    { const F = US.find; US.find = Object.assign({}, F, { on: () => true, needs: p => p !== '/f/Bus.mp4' }); sent.length = 0; await send('find shots of a giraffe'); out.indexed = { sent: sent.length, text: card().textContent }; US.find = F; }
     sent.length = 0; US.secrets.set('anthropicKey', ''); await send('find shots of a tram'); out.noAI = { sent: sent.length, text: card().textContent, buttons: btns(card()) };
     // kept with the chat
     const it = { k: 'shots', q: 'x', text: 'find shots of x', rows: [], ready: 1, of: 1 };
