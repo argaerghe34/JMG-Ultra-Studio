@@ -195,8 +195,8 @@ bin: the test project's own bin held the clips twice, from two checkouts), and c
 - **By hand, Ask with a Claude key** (it costs a little): after a search on this computer, “put the second one on the timeline”
   knows which is meant.
 - **Windows:** the same button from an empty models folder (two helper programs are unpacked).
-- **Joined with 1.3.51.1:** unit tests only so far. Run 75-ask-shots and 40-assistant again on the released version,
-  in Premiere and Resolve.
+- **Joined with 1.3.51.1:** 75-ask-shots and 58-shell pass in Premiere and Resolve on the Mac (23 Dec 2026). 40-assistant is
+  still to run.
 
 ## Not in a version yet – finding shots by meaning (js/core/find.js)
 Tested on the Mac on 22 Dec 2026 with the real model and helper b12359 outside the editors, and with unit and jsdom tests.
@@ -290,18 +290,18 @@ the editors). Not tried in an editor:
 - **Premiere and Resolve, Mac and Windows:** in Ask, “put a cross dissolve on every cut”, then “read that copy back by
   its name”. Expect the copy to be read, not “There is no sequence…”.
 
-## Pull request 54 – Markers: Client notes, carry to a new cut, the gear (version set at release)
-The passes below were on 6f43f13 merged with 1.3.51.1, with one file renamed so Client notes opens. The branch has since
-taken a rename of its own (`js/tools/35-markers-view.js`) and a change to how lines without a time are read.
-- ✅ **Premiere, Mac – passed 23 Dec 2026** (27.0.1): `35-markers-clips`, `35b-client-notes`, and by clicking the panel:
-  paste, read, add 8 notes, tick, Done next, More, Markers and the gear. Before the rename, clicking Client notes crashed.
-- ✅ **AI, Premiere on the Mac – one press, 23 Dec 2026** (Claude Opus 5.6, made-up email, 26 s cut): 8 notes, all placed
-  sensibly, $0.029.
-- ✅ **Resolve, Mac – passed 23 Dec 2026** (Studio 21.2): both tests, and by clicking the panel: paste, read 3 notes
-  (start timecode 01:00:00:00), add 3 markers, tick, More and Markers. The AI button wasn't pressed there.
-- **Mac, at the final head:** open Client notes once more and read a pasted email, in Premiere and in Resolve.
-- **Not clicked through in either editor yet:** Pictures of markers, Search every sequence, and Carry markers' own screen
-  (`35b-client-notes` checks the matching and one picture, not the buttons).
-- **Premiere, Windows:** `node dev/e2e/run.js 35`, then click Client notes and add a pasted email.
-- **Resolve, Windows:** `node dev/e2e/run.js --resolve 35`, then the same.
-- Pull request: https://github.com/argaerghe34/JMG-Ultra-Studio/pull/54
+## 1.3.53 – client notes, Pro View's two rows, readable grey text, the B-roll tab (pull requests 53, 54 and 55)
+Tested on 23 Dec 2026 on the Mac, the three joined with 1.3.52, on the test projects:
+- ✅ **Premiere 27.0.1:** 35-markers-clips, 35b-client-notes, 22w, 24-broll, 58-shell, 75-ask-shots. By clicking the panel:
+  Client notes (paste, read, add), Carry markers, Search every sequence and Pictures of markers; B-roll opens and lists its
+  tracks; Home, Podcast; Hide the details; the colours follow Premiere's theme from Darkest to Light and back.
+- ✅ **Resolve Studio 21.2:** the same tests and clicks, without the theme.
+- ✅ **AI for unclear notes:** one press in Premiere (Claude Opus 5.6, made-up email): 8 notes, all placed sensibly, $0.029.
+Still to run:
+- **Premiere, by hand:** drag a line from Pro View's two-row table to the timeline. The clip it hands over was checked; the
+  drop wasn't, because Premiere's floating window took no simulated clicks.
+- **Resolve, by hand:** the AI button for unclear notes.
+- **Windows, both editors:** `node dev/e2e/run.js 35` (and `--resolve 35`), 22w, 24-broll; then paste an email in Client notes.
+- **A real client email.** Without AI, separate requests on neighbouring lines can still be joined when the first is long.
+A note for running 22w: the interview's path must be the one the test project already knows, so run it from the main
+checkout, not from a second one.

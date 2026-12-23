@@ -1,3 +1,28 @@
+## What's new in 1.3.53
+
+**Client notes: turn a client's email into a checklist.** In *Markers › Client notes*, paste the whole email, WhatsApp chat or review export. You check the list before anything goes on the timeline, then each note becomes a marker you can tick off. Every note keeps who said it, when, and which round of feedback it came from, and you can copy a finished reply for the client.
+
+- **Work out the unclear ones with AI** splits up messages that ask for several things and finds places like “when she talks about her mum” from what's said in the cut. It runs only when you press it, and sends text only.
+- Without AI, two requests on neighbouring lines can still end up in one note, so look over the list before you add it.
+- The client's message is saved with the project, so anyone you give the project's *JMG Ultra Studio* folder to can read it.
+
+**Carry markers to a new cut** (*Markers › More*). Each marker follows its shot, and you check the doubtful ones first. Client notes move across with their ticks.
+
+**More in Markers:** sort the list, step to the previous or next marker, and find and replace. The list refreshes itself when markers change. The gear switches the extras on or off. Two are off to begin with: searching the markers of every sequence, and saving a picture of each marker.
+
+**Pro View: more room to read.** Each line now shows on two rows, and **Hide the details** gives the lines the full width. You can go back to one row in *Used lines and columns*.
+
+**Easier-to-read grey text** across the whole panel, in dark and light. The colours now follow when you change Premiere's theme with the panel open.
+
+**Fixed:**
+- **B-roll** (*Advanced › In development*) showed “Something went wrong” when it opened.
+- **Home:** the “Pick up where you left off” heading was partly covered.
+- **Podcast and MC Selects** showed an “i” instead of their own icon.
+- **Story wiki and Producer** mentioned a cost even without AI.
+- **Markers:** the search box was too narrow to read on a small panel.
+- **Memory Box** showed an empty box before you connect.
+- **The tour offer** covered buttons and messages. It's now a strip at the top.
+
 ## What's new in 1.3.52
 
 **One button for the models that see and hear your footage.** *Settings › Vision & listening models* now opens with **Download all 4 (3.6 GB)**. It gets the recommended models and starts using them, after one question about their licence. They run on your own computer and nothing leaves it. You never need to choose between them, but **Choose the models yourself** is there if you want to.
