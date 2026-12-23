@@ -270,10 +270,14 @@
     r.notes.forEach((n, i) => { n.id = 'n' + (i + 1); });
     return r;
   }
-  /** The quick box in Add markers: only the notes with a time, as markers (a spreadsheet's writer goes in the comment). */
+  /** Whether a note can be a marker: it needs a time, and not one before the start. */
+  const canMark = n => n.start != null && n.start >= 0;
+  /** Client notes › Just markers: a note as a plain marker, with no round (a spreadsheet's or review tool's writer goes in the comment). */
+  const plainMarker = (n, kind, color = 0) => ({ start: n.start, end: n.end, name: n.name, comment: [n.text !== n.name ? n.text : '', /table|json/.test(kind) && n.who ? `– ${n.who}` : ''].filter(Boolean).join(' '), color: n.color != null ? n.color : color });
+  /** A whole text as plain markers, nothing asked: every note with a time. (The screen goes through read, so the notes can be checked first.) */
   function asMarkers(text, { fps = 25, zero = 0, color = 0, drop = false, duration = 0 } = {}) {
     const r = read(text, { fps, zero, drop, duration });
-    return r.notes.filter(n => n.start != null && n.start >= 0).map(n => ({ start: n.start, end: n.end, name: n.name, comment: [n.text !== n.name ? n.text : '', /table|json/.test(r.kind) && n.who ? `– ${n.who}` : ''].filter(Boolean).join(' '), color: n.color != null ? n.color : color }));
+    return r.notes.filter(canMark).map(n => plainMarker(n, r.kind, color));
   }
 
   /* ---------- the AI: what the unclear ones mean (text only) ---------- */
@@ -346,12 +350,14 @@
 
   /* ---------- rounds of feedback, kept with the project ----------
      store key “feedback”: [{id, name, from, date, added, subject, summary, source, seqId, seqName, notes: [{id, start, end,
-     name, text, raw, lines, who, kind, how, why, context, color, seqId, guid, status: 'todo'|'done'|'skipped', doneAt,
-     reply}]}]. The marker's comment says whose note it is and which round, so it can be read – and found again when the
+     name, text, raw, lines, who, kind, how, why, context, color, seqId, guid, twin, both, off, status: 'todo'|'done'|'skipped',
+     doneAt, reply}]}]. guid is the note's marker; twin, only when new markers go on “Both”, its copy on the clip
+     (“clip:<item id>:<guid>”), and both says the clip's copy stands in for a timeline marker that was deleted. off: ids of its own old markers that still have to be taken off (a move that failed at the end). The marker's comment says whose note it is and which round, so it can be read – and found again when the
      editor gives a changed marker a new id – without this panel. */
   const pstore = () => US.projectStore((US.ctx && US.ctx.project && US.ctx.project.path) || 'none');
-  const rounds = () => pstore().get('feedback', []) || [];
-  const save = list => { pstore().set('feedback', list); };
+  // st: the project's store, for work that began before another project was opened
+  const rounds = (st = pstore()) => st.get('feedback', []) || [];
+  const save = (list, st = pstore()) => { st.set('feedback', list); };
   const nextName = (list = rounds()) => { const n = Math.max(0, ...list.map(r => +(/^Round (\d+)$/.exec(r.name) || [0, 0])[1])); return `Round ${n + 1}`; };
   /** “Sarah · Round 2 · 23 Dec 2026” */
   const label = (r, n = {}) => [n.who || r.from, r.name, niceDate(r.date)].filter(Boolean).join(' · ');
@@ -365,6 +371,19 @@
     return PEOPLE_COLOURS[i % PEOPLE_COLOURS.length];
   }
   const markerOf = (r, n) => ({ start: n.start, end: n.end, name: n.name, comment: commentOf(r, n), color: n.color != null ? n.color : 1 });
+  const onClip = g => /^clip:/.test(String(g || ''));
+  /** "clip:<item id>:<marker id>" -> the item's id, or ''. An item's id has no colon; a marker's can (Resolve: "frame:750"). */
+  const clipOf = g => (/^clip:([^:]+):./.exec(String(g || '')) || [])[1] || '';
+  /** The ids that came back for ONE note's marker -> {guid, twin}: the timeline's is the note's own, the clip's copy its twin (with “Both” the editor answers with both; where there's no clip, with one). */
+  function placed(guids) {
+    const g = (guids || []).filter(Boolean), own = g.find(x => !onClip(x)) || g[0] || '', twin = g.find(x => x !== own && onClip(x));
+    return Object.assign({ guid: own }, twin ? { twin } : {});
+  }
+  /** A note's copy on its clip, among that clip's markers (ids without “clip:…”) – by id, else by its words, as a changed marker can get a new id. -> its id, or '' */
+  function twinIn(note, words, itemId, markers, taken = new Set()) {
+    const pre = `clip:${itemId}:`, m = markers.find(x => pre + x.guid === note.twin) || markers.find(x => !taken.has(pre + x.guid) && x.name === note.name && String(x.comment || '').trim() === words);
+    return m ? pre + m.guid : '';
+  }
   /** All the notes on a sequence, in time order: [{round, note}] – those about the whole film last. */
   function notesOn(seqId, list = rounds()) {
     const out = []; for (const r of list) for (const n of r.notes) if (n.seqId === seqId) out.push({ round: r, note: n });
@@ -373,18 +392,26 @@
   const tally = xs => ({ all: xs.length, done: xs.filter(x => x.note.status === 'done').length, skipped: xs.filter(x => x.note.status === 'skipped').length, todo: xs.filter(x => x.note.status === 'todo').length });
   /**
    * Notes matched to the markers there now: by id, else by what the marker says (a marker changed in Resolve has a new
-   * id). Moves the note with its marker. -> true when something changed; note.gone: its marker isn't there any more.
+   * id). Moves the note with its marker. A note with a copy on its clip follows the timeline's marker; when that one has
+   * been deleted and the clips' markers are in the list, the copy takes its place – until that one is back (Undo). -> true when something changed;
+   * note.gone: its marker isn't there any more.
    */
   function relink(xs, markers) {
-    const by = new Map(markers.map(m => [m.guid, m])), taken = new Set(xs.map(x => x.note.guid).filter(g => by.has(g)));
+    const by = new Map(markers.map(m => [m.guid, m])), taken = new Set(xs.flatMap(x => [x.note.guid, x.note.twin].concat(x.note.off || [])).filter(g => by.has(g)));
     let changed = false;
     for (const { round, note: n } of xs) {
       if (n.start == null) continue;
       let m = n.guid && by.get(n.guid);
+      if (n.both && onClip(n.guid)) {   // only for a note that had both: one placed on the clip alone is never paired with a stranger
+        const want = commentOf(round, n), same = c => markers.filter(x => onClip(x.guid) === c && !taken.has(x.guid) && x.name === n.name && String(x.comment || '').trim() === want).sort((a, b) => Math.abs(a.start - n.start) - Math.abs(b.start - n.start))[0];
+        const back = same(false), copy = back && (m || same(true));
+        if (back) { taken.add(back.guid); n.guid = back.guid; delete n.both; if (copy) { taken.add(copy.guid); n.twin = copy.guid; } m = back; changed = true; }
+      }
       if (!m) {
         const want = commentOf(round, n);
-        m = markers.filter(x => !taken.has(x.guid) && x.name === n.name && String(x.comment || '').trim() === want).sort((a, b) => Math.abs(a.start - n.start) - Math.abs(b.start - n.start))[0];
-        if (m) { taken.add(m.guid); n.guid = m.guid; changed = true; }
+        m = markers.filter(x => !taken.has(x.guid) && x.name === n.name && String(x.comment || '').trim() === want).sort((a, b) => onClip(a.guid) - onClip(b.guid) || Math.abs(a.start - n.start) - Math.abs(b.start - n.start))[0];
+        if (!m && n.twin) m = by.get(n.twin);
+        if (m) { taken.add(m.guid); n.guid = m.guid; if (n.twin && onClip(m.guid)) { delete n.twin; n.both = true; } changed = true; }
       }
       const gone = !m; if (!!n.gone !== gone) { if (gone) n.gone = true; else delete n.gone; changed = true; }
       if (m) { const e = m.end > m.start + 1e-6 ? m.end : null; if (Math.abs(m.start - n.start) > 1e-4 || Math.abs((e || 0) - (n.end || 0)) > 1e-4) { n.start = m.start; n.end = e; changed = true; } }
@@ -398,7 +425,7 @@
     return xs.filter(y => y !== x && y.note !== n && y.note.start != null && y.note.start <= z && (y.note.end || y.note.start) >= a && (y.round !== x.round || (y.note.who || '') !== (n.who || '')));
   }
   /** The guids of notes ticked off, so other tools don't call them open. */
-  const closedGuids = seqId => { try { return notesOn(seqId).filter(x => x.note.status !== 'todo' && x.note.guid).map(x => x.note.guid); } catch (e) { return []; } };
+  const closedGuids = seqId => { try { return notesOn(seqId).filter(x => x.note.status !== 'todo').flatMap(x => [x.note.guid, x.note.twin]).filter(Boolean); } catch (e) { return []; } };
   /** The message around a note: its lines and up to `pad` lines either side. -> [{text, own}] */
   function around(r, n, pad = 3) {
     const ls = String(r.source || '').split('\n'); if (!n.lines || !n.lines.length) return n.raw ? [{ text: n.raw, own: true }] : [];
@@ -479,7 +506,7 @@
 
   /* ---------- the switches: what the Markers tab shows ---------- */
   const FEATURES = [
-    { id: 'notes', on: true, name: 'Client notes', hint: 'Paste an email or a chat; tick the notes off; see who said what, and when.' },
+    { id: 'notes', on: true, name: 'Client notes', hint: 'Where notes are pasted: an email, a chat, a list of times or a review export. Tick them off, and see who said what, and when.' },
     { id: 'ai', on: true, name: 'AI for unclear notes', hint: 'A button that works out what “the bit about her mum” means. It runs only when you press it, and sends text only.' },
     { id: 'carry', on: true, name: 'Carry markers to a new cut', hint: 'Each marker follows its shot into the next version.' },
     { id: 'list', on: true, name: 'Sort, next and previous', hint: 'A small row above the list of markers, and Find and replace for ticked ones.' },
@@ -490,5 +517,5 @@
   const on = id => { const f = FEATURES.find(x => x.id === id), v = (US.settings.get('markers.features', {}) || {})[id]; return v == null ? !!(f && f.on) : !!v; };
   const setOn = (id, v) => US.settings.set('markers.features', Object.assign({}, US.settings.get('markers.features', {}), { [id]: !!v }));
 
-  US.markerNotes = { findTimes, records, read, asMarkers, dateOf, niceDate, today, HOW, KINDS, SYSTEM, SCHEMA, aiRequest, fromAI, rounds, save, nextName, label, commentOf, colourFor, markerOf, notesOn, tally, relink, nearby, closedGuids, around, reply, notesCSV, carry, FEATURES, on, setOn };
+  US.markerNotes = { findTimes, records, read, asMarkers, canMark, plainMarker, onClip, clipOf, placed, twinIn, store: pstore, dateOf, niceDate, today, HOW, KINDS, SYSTEM, SCHEMA, aiRequest, fromAI, rounds, save, nextName, label, commentOf, colourFor, markerOf, notesOn, tally, relink, nearby, closedGuids, around, reply, notesCSV, carry, FEATURES, on, setOn };
 })();

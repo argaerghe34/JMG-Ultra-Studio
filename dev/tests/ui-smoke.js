@@ -32,7 +32,7 @@ US.host.call = async (fn, a) => {
   }
 };
 US.ctx = { project: { name: 'Test', path: path.join(process.env.HOME, 'test.prproj') }, sequence: { id: 's1', name: 'Cut', fps: 25, duration: 30 } };
-for (const f of ['22-story-glossary', '22-story-clips', '22-story-heat', '22-story-script', '22-story-reference', '22-story-crops', '22-story-drag', '22-story-voices', '22-story-proof', '22-story-ai', '22-story-board', '22-story-export', '22-story-moments', '22-story-narrative', '22-story-questions', '22-story-context', '22-story-ask', '22-story-timeline', '22-story', '14-footage', '40-assistant-chat', '40-assistant', '41-edit', '42-recipes', '29-words', '35-markers-notes', '35-markers-view', '35-markers', '36-clipcolour', '36-quickfx', '39-mvfx-fusion', '39-mvfx-looks', '39-mvfx-motion', '39-mvfx-pack', '39-mvfx', '37-producer', '38-wiki']) run(`js/tools/${f}.js`);
+for (const f of ['22-story-glossary', '22-story-clips', '22-story-heat', '22-story-script', '22-story-reference', '22-story-crops', '22-story-drag', '22-story-voices', '22-story-proof', '22-story-ai', '22-story-board', '22-story-export', '22-story-moments', '22-story-narrative', '22-story-questions', '22-story-context', '22-story-ask', '22-story-timeline', '22-story', '14-footage', '40-assistant-chat', '40-assistant', '41-edit', '42-recipes', '29-words', '35-markers-done', '35-markers-notes', '35-markers-view', '35-markers', '36-clipcolour', '36-quickfx', '39-mvfx-fusion', '39-mvfx-looks', '39-mvfx-motion', '39-mvfx-pack', '39-mvfx', '37-producer', '38-wiki']) run(`js/tools/${f}.js`);
 const T = US.transcript, S = US.story;
 US.tools.open = () => {}; // no app shell here; the test drives the Story screen directly
 
@@ -483,8 +483,10 @@ US.tools.open = () => {}; // no app shell here; the test drives the Story screen
     const search = mt.el.querySelector('input[placeholder^="Search names"]');
     search.value = 'music'; search.dispatchEvent(new w.Event('input')); await new Promise(r => setTimeout(r, 10));
     if (mt.el.querySelectorAll('.marker-row').length !== 1) errors.push('markers: search did not filter');
-    const notes = mt.el.querySelector('textarea');
-    if (US.markerKit.fromText('00:01 a\n00:02 b', { fps: 25 }).length !== 2 || !notes) errors.push('markers: notes box');
+    if (mt.el.querySelector('textarea')) errors.push('markers: notes are pasted in Client notes only, not in Add & export');
+    mt.onShow({ view: 'notes' }); await new Promise(r => setTimeout(r, 40));
+    if (US.markerKit.fromText('00:01 a\n00:02 b', { fps: 25 }).length !== 2 || !mt.el.querySelector('.note-paste')) errors.push('markers: no notes box in Client notes');
+    mt.onShow({ view: 'pad' }); await new Promise(r => setTimeout(r, 40));
     // the pad: big buttons; a press adds at the playhead; start/stop waits for the second press; a key presses too
     const pads = mt.el.querySelectorAll('.pad-btn');
     if (pads.length !== 9) errors.push(`marker pad: ${pads.length} buttons`);

@@ -48,6 +48,7 @@ const open = id => { US.ctx = { project: { name: 'P', path: path.join(process.en
   const n0 = SEQS.s1.markers.length; w.document.dispatchEvent(new w.KeyboardEvent('keydown', { key: '1', bubbles: true })); await wait(60);
   assert.ok(SEQS.s1.markers.length === n0 + 1, 'the pad’s keys work beside Add & export'); assert.ok(!$('.pad-status').closest('.hidden') && $('.pad-status').textContent, 'and its message shows there');
   assert.ok(/Exports the marker in the List/.test(t.el.textContent)); SEQS.s1.markers.length = n0; g--;
+  assert.ok(!$('textarea') && $('.notes-off').classList.contains('hidden'), 'nothing about notes in Add & export while Client notes is on');
   seg(/^Pad$/).click(); await wait(); assert.ok($('.marker-where').classList.contains('hidden') && $('.pad-status').closest('.marker-pane'));
   // an email, pasted and checked
   seg(/Client notes/).click(); await wait();

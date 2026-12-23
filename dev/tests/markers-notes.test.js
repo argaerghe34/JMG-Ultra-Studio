@@ -114,6 +114,27 @@ test('rounds: names, who and when on the marker, a colour per person, found agai
   } finally { US.ctx = was; }
 });
 
+test('just markers: the words, the spreadsheet’s writer in the comment, a written colour first; no time, no marker', () => {
+  const t = N.read('Timecode,Name,Comment,Commenter,Color\n00:00:10:00,Title,Too small,Sam,Red\n00:00:20:00,,Ok,Al,');
+  assert.deepStrictEqual(t.notes.map(n => N.plainMarker(n, t.kind, 6)), [{ start: 10, end: null, name: 'Title', comment: 'Too small – Sam', color: 1 }, { start: 20, end: null, name: 'Ok', comment: '– Al', color: 6 }]);
+  assert.strictEqual(N.plainMarker({ start: 1, end: 2, name: 'Dark', text: 'Dark', who: 'Tom', color: null }, 'chat', 3).comment, '', 'who said it in a chat isn’t written on a plain marker');
+  assert.deepStrictEqual([null, -1, 0, 5].map(start => N.canMark({ start })), [false, false, true, true]);
+});
+test('“Both”: a note keeps the timeline’s marker as its own and the clip’s copy as its twin, in whichever order they come back', () => {
+  assert.deepStrictEqual([N.placed(['clip:a:1', 't1']), N.placed(['t1', 'clip:a:1']), N.placed(['t1']), N.placed(['clip:a:1']), N.placed(null)], [{ guid: 't1', twin: 'clip:a:1' }, { guid: 't1', twin: 'clip:a:1' }, { guid: 't1' }, { guid: 'clip:a:1' }, { guid: '' }]);
+  const r = { id: 'r', name: 'Round 1', from: 'Sarah', date: '', notes: [{ id: 'n1', start: 10, end: null, name: 'Dark', text: 'Dark', who: '', guid: 't1', twin: 'clip:a:1' }] }, n = r.notes[0], xs = [{ round: r, note: n }], words = N.commentOf(r, n);
+  assert.strictEqual(N.twinIn(n, words, 'a', [{ guid: '1', name: 'x' }, { guid: '2', name: 'Dark', comment: words }]), 'clip:a:1');
+  assert.strictEqual(N.twinIn(n, words, 'a', [{ guid: '2', name: 'Dark', comment: words }]), 'clip:a:2', 'made again with a new id: found by its words');
+  assert.strictEqual(N.twinIn(n, words, 'a', [{ guid: '2', name: 'Dark', comment: words }], new Set(['clip:a:2'])), '', 'never another note’s copy');
+  const at = (guid, start) => ({ guid, start, end: start, name: 'Dark', comment: words });
+  assert.strictEqual(N.relink(xs, [at('clip:a:1', 3), at('t1', 10)]), false, 'the timeline’s marker leads');
+  N.relink(xs, [at('clip:a:9', 10), at('t9', 12)]); assert.deepStrictEqual([n.guid, n.start, n.twin], ['t9', 12, 'clip:a:1'], 'a new id on the timeline: not mistaken for the clip’s');
+  N.relink(xs, []); assert.ok(n.gone && n.twin, 'the clips weren’t read: the copy may still be there');
+  N.relink(xs, [at('clip:a:1', 11)]); assert.deepStrictEqual([n.guid, n.start, n.gone, 'twin' in n], ['clip:a:1', 11, undefined, false], 'off the timeline: the clip’s marker is the note’s now');
+  N.relink(xs, [at('clip:a:1', 11), at('t9', 12)]); assert.deepStrictEqual([n.guid, n.start, n.twin, 'both' in n], ['t9', 12, 'clip:a:1', false], 'Undo brought the timeline’s back');
+  const alone = { id: 'n2', start: 10, end: null, name: 'Dark', text: 'Dark', who: '', guid: 'clip:a:1' }; N.relink([{ round: r, note: alone }], [at('clip:a:1', 10), at('t9', 10)]); assert.deepStrictEqual([alone.guid, alone.twin], ['clip:a:1', undefined], 'put on the clip only: never paired with a stranger');
+  assert.deepStrictEqual(['clip:a:1', 'clip:a:frame:750', 'g1', ''].map(N.clipOf), ['a', 'a', '', '']);
+});
 test('a new cut: markers follow their shot; moved, trimmed, repeated, removed and already there', () => {
   const c = (itemId, start, end, i, x = {}) => Object.assign({ itemId, name: itemId, start, end, in: i, out: i + (end - start) * (x.speed || 1) }, x);
   const A = { frame: 0.04, duration: 40, video: [{ clips: [c('a', 0, 10, 0), c('b', 10, 20, 0), c('c', 20, 30, 5), c('d', 30, 40, 0)] }], audio: [] };

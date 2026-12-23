@@ -319,3 +319,16 @@ Still to run:
 - **Windows, both editors:** the same tests, and a look at each of the four screens.
 - **By hand:** the tour through Home, Markers and Settings.
 58-shell leaves the hidden games menu open; close it before looking at the panel.
+
+## Next version – one place to paste notes, and ticking off (branch claude/markers-one-notes-box)
+Unit tests (the real Resolve commands with a stand-in Resolve) and the preview only. Nothing has run in an editor yet.
+In Premiere and Resolve, Mac then Windows, on the test projects:
+- `node dev/e2e/run.js 35` (and `--resolve 35`).
+- **Client notes, New markers go on: Timeline, Clips, then Both:** paste an email, Add as a checklist, tick, untick, **Move it
+  to the playhead**, Delete. With Both, the timeline's marker and the clip's change together (also with *Turns green*).
+- **Just markers** on this sequence; then on clips selected in the Project panel / Media Pool, also with no sequence open.
+- **Stop** half-way through adding a long list, then Add again: it goes on, and nothing is on twice.
+- **Switch sequence** and press Move or Delete straight away: only the note's own sequence changes.
+- **Ticking:** the tick, and the last note of a round; quickly down a list by mouse, and with D. Ticked rows leave about a
+  second after the pointer leaves the list, also when it leaves the panel. Dark and light; Reduce motion on: nothing moves.
+- **Client notes switched off** with the gear: Add & export says where notes are pasted, and *Switch it on* opens it.

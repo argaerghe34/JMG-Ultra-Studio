@@ -1,0 +1,63 @@
+/* Client notes: ticked off (js/tools/35-markers-done.js). Only transform and opacity move, so nothing is laid out or
+   painted again while someone is editing. This file loads before markers.css: nothing here may rely on coming last. */
+.note-row, .note-bar, .md-card { position: relative; }
+/* the box: our own, so its check can be drawn. The check is two strokes, each growing from its start */
+.note-top .note-tick { --md-ink: var(--bg); -webkit-appearance: none; appearance: none; position: relative; border: 1.5px solid var(--text-3); border-radius: 5px; background: var(--bg); cursor: pointer; }
+:root.light .note-top .note-tick, :root.light .md-round { --md-ink: var(--text); }
+.note-top .note-tick:hover { border-color: var(--text); }
+.note-top .note-tick:focus-visible { outline: 2px solid var(--accent-hi); outline-offset: 2px; }
+.note-top .note-tick:checked { background: var(--ok); border-color: var(--ok); }
+.note-top .note-tick:checked::before, .note-top .note-tick:checked::after, .md-round-tick::before, .md-round-tick::after { content: ""; position: absolute; height: 2px; border-radius: 1px; background: var(--md-ink); transform-origin: 0 50%; }
+.note-top .note-tick:checked::before, .md-round-tick::before { left: 3.2px; top: 6.8px; width: 4.8px; transform: rotate(45deg); }
+.note-top .note-tick:checked::after, .md-round-tick::after { left: 5.6px; top: 10.2px; width: 9.4px; transform: rotate(-49deg); }
+
+/* decorations: over what's there, never in its way */
+.md-wash, .md-burst, .md-ring, .md-spark, .md-shine, .md-round, .md-round-ring, .md-round-burst { position: absolute; pointer-events: none; }
+.md-wash { left: 0; top: 0; right: 0; bottom: 0; border-radius: 0 var(--radius-s) var(--radius-s) 0; background: linear-gradient(90deg, var(--ok), transparent); transform-origin: 0 50%; opacity: 0; animation: md-wash .48s ease-out both; }
+.md-burst { width: 0; height: 0; margin: 12px 0 0 9px; }   /* the middle of the box: its 3px margin and half its 18px */
+.md-ring { left: -15px; top: -15px; width: 30px; height: 30px; border-radius: 50%; border: 1.5px solid var(--ok); opacity: 0; animation: md-ring .38s cubic-bezier(.2, .7, .3, 1) .06s both; }
+.md-spark { left: -3px; top: -1px; width: 6px; height: 2px; border-radius: 1px; background: var(--ok); opacity: 0; --a: 0deg; --d: 19px; animation: md-spark .36s cubic-bezier(.15, .7, .3, 1) .08s both; }
+.md-spark:nth-of-type(2n) { background: var(--accent-hi); }
+.md-burst .md-spark:nth-of-type(2) { --a: -78deg; } .md-burst .md-spark:nth-of-type(3) { --a: -22deg; } .md-burst .md-spark:nth-of-type(4) { --a: 34deg; }
+.md-burst .md-spark:nth-of-type(5) { --a: 98deg; } .md-burst .md-spark:nth-of-type(6) { --a: 158deg; } .md-burst .md-spark:nth-of-type(7) { --a: 218deg; }
+.md-row .note-tick { animation: md-spring .34s ease-out; }
+.note-top .note-tick:checked::before { --r: 45deg; } .note-top .note-tick:checked::after { --r: -49deg; }
+.md-row .note-top .note-tick:checked::before { animation: md-stroke .07s linear .05s both; }
+.md-row .note-top .note-tick:checked::after { animation: md-stroke .15s ease-out .12s both; }
+.md-row .note-text { animation: md-dim .4s ease-out; }
+input.md-small { animation: md-small .12s ease-out; }
+
+/* a round finished: the bar shines, and the count makes way for a moment */
+.note-bar .md-shine { left: 0; top: 0; bottom: 0; width: 45%; background: linear-gradient(90deg, transparent, var(--text), transparent); opacity: 0; animation: md-shine .62s ease-in-out .06s both; }
+:root.light .note-bar .md-shine { background: linear-gradient(90deg, transparent, var(--surface), transparent); }
+.md-card .card-title .right { animation: md-away .9s linear; }
+.md-round { --md-ink: var(--bg); right: 10px; top: 8px; max-width: max(calc(100% - 118px), 190px); opacity: 0; animation: md-round .9s linear both; }
+@media (max-width: 380px) { .md-round { max-width: calc(100% - 20px); } }   /* no room beside the title: over it */
+.md-round-text { position: relative; display: flex; align-items: center; gap: 7px; padding: 3px 11px 3px 5px; border-radius: 99px; background: var(--ok); color: var(--md-ink); font-weight: 650; white-space: nowrap; }
+.md-round-words { display: flex; min-width: 0; white-space: pre; }
+.md-round-words > span:first-child { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.md-round-words > span + span { flex: none; }
+.md-round-tick { position: relative; flex: none; width: 16px; height: 16px; }
+.md-round-ring { left: 0; top: 0; right: 0; bottom: 0; border-radius: 99px; border: 1.5px solid var(--ok); opacity: 0; animation: md-round-ring .5s ease-out .12s both; }
+.md-round-burst { left: 13px; top: 50%; width: 0; height: 0; }
+.md-round .md-spark { --d: 27px; animation-duration: .5s; animation-delay: .12s; }
+.md-round .md-spark:nth-of-type(1) { --a: -90deg; } .md-round .md-spark:nth-of-type(2) { --a: -48deg; } .md-round .md-spark:nth-of-type(3) { --a: 48deg; } .md-round .md-spark:nth-of-type(4) { --a: 90deg; }
+.md-round .md-spark:nth-of-type(5) { --a: 132deg; } .md-round .md-spark:nth-of-type(6) { --a: 164deg; } .md-round .md-spark:nth-of-type(7) { --a: 196deg; } .md-round .md-spark:nth-of-type(8) { --a: 228deg; }
+
+@keyframes md-spring { 0% { transform: scale(.78); } 38% { transform: scale(1.2); } 68% { transform: scale(.95); } 100% { transform: scale(1); } }
+@keyframes md-stroke { 0% { transform: rotate(var(--r)) scaleX(0); } 100% { transform: rotate(var(--r)) scaleX(1); } }
+@keyframes md-ring { 0% { transform: scale(.55); opacity: .9; } 50% { opacity: .7; } 100% { transform: scale(1.15); opacity: 0; } }
+@keyframes md-spark { 0% { transform: rotate(var(--a)) translateX(11px) scaleX(.4); opacity: 0; } 20% { opacity: 1; } 60% { opacity: 1; } 100% { transform: rotate(var(--a)) translateX(var(--d)) scaleX(.5); opacity: 0; } }
+@keyframes md-wash { 0% { transform: scaleX(.1); opacity: 0; } 35% { opacity: .22; } 60% { transform: scaleX(1); } 100% { transform: scaleX(1); opacity: 0; } }
+@keyframes md-dim { 0% { opacity: 1; } }
+@keyframes md-small { 0% { transform: scale(.86); } 60% { transform: scale(1.08); } 100% { transform: scale(1); } }
+@keyframes md-shine { 0% { transform: translateX(-100%); opacity: .75; } 100% { transform: translateX(225%); opacity: .75; } }
+@keyframes md-round { 0% { transform: translateY(5px) scale(.88); opacity: 0; } 14% { transform: translateY(0) scale(1.05); opacity: 1; } 24% { transform: translateY(0) scale(1); } 82% { transform: translateY(0) scale(1); opacity: 1; } 94% { transform: translateY(-3px) scale(1); opacity: 0; } 100% { transform: translateY(-3px) scale(1); opacity: 0; } }
+@keyframes md-away { 0% { opacity: 1; } 6% { opacity: 0; } 92% { opacity: 0; } 100% { opacity: 1; } }
+@keyframes md-round-ring { 0% { transform: scale(1); opacity: .7; } 100% { transform: scale(1.12, 1.6); opacity: 0; } }
+
+/* the script adds nothing when less motion is asked for; this is for a setting changed half-way */
+@media (prefers-reduced-motion: reduce) {
+  .md-wash, .md-burst, .md-shine, .md-round { display: none; }
+  .md-row .note-tick, .md-row .note-text, .md-card .card-title .right, input.md-small, .md-row .note-top .note-tick:checked::before, .md-row .note-top .note-tick:checked::after { animation: none; }
+}
