@@ -571,7 +571,7 @@
       const which = ui.segmented({ options: [{ value: 'selected', label: 'Selected clips' }, { value: 'playhead', label: 'Clip at the playhead' }, { value: 'all', label: 'All clips on V1' }], value: US.settings.get('colour.which', 'selected'), onChange: x => US.settings.set('colour.which', x) });
       const whichField = ui.field('Apply to', which);
       const TABS = [{ value: 'looks', label: 'Looks' }, { value: 'luts', label: 'LUTs' }, { value: 'grade', label: 'Grade' }, { value: 'match', label: 'Match' }, { value: 'log', label: 'Log' }];
-      const tabs = ui.segmented({ options: TABS, value: 'looks', onChange: t => show(t) });
+      const tabs = ui.segmented({ options: TABS, value: 'looks', onChange: t => { show(t); US.motion.enter(panes[t].children); } });
       const panes = {}; TABS.forEach(t => { panes[t.value] = h('div.colour-pane'); });
       const resolveClips = async () => {
         const s = US.ctx.sequence; if (!s) throw new US.UserError('NO_SEQUENCE');
@@ -755,6 +755,7 @@
         US.clear(matchList);
         matchList.appendChild(ui.list(results.map(r => ({ title: r.clip.name, sub: `Exposure ${r.values.exposure > 0 ? '+' : ''}${r.values.exposure.toFixed(1)}, warmth ${Math.round(r.values.temperature)}, tint ${Math.round(r.values.tint)}, contrast ${Math.round(r.values.contrast)}, saturation ${Math.round(r.values.saturation)}`, right: `${r.before.toFixed(1)} → ${r.after.toFixed(1)}`, color: r.after < 3 ? 'var(--ok)' : r.after < 6 ? 'var(--warn)' : 'var(--err)' }))));
         matchList.appendChild(h('div.field-hint', `Reference: ${ref.name}. Numbers are the colour difference before → after (under 3 is hard to see).`));
+        US.motion.enter(matchList.children);
       });
       panes.match.append(ui.card(h('div', 'Park the playhead on the shot whose colour you like (e.g. camera A), select the clips from the other camera(s) in the timeline, then press Match.'), h('div.field-hint', 'Works best when the shots were filmed at the same event and time. If one camera shot log, set it up in the Log tab first.')), matchBtn, matchList);
 
@@ -781,6 +782,7 @@
           right: isLog(r.c.current) ? 'converted by Premiere' : r.flat ? 'looks flat – probably log' : 'looks normal', color: r.flat && !isLog(r.c.current) ? 'var(--warn)' : 'var(--ok)' }))));
         if (rows.length && rows.every(r => isLog(r.c.current))) logList.appendChild(ui.note(`Premiere already recognises ${rows.length === 1 ? 'this clip' : 'these clips'} as ${rows[0].c.current} and shows ${rows.length === 1 ? 'it' : 'them'} in normal colour – nothing to do.`));
         else if (!rows.some(r => r.flat || r.c.current !== r.c.original)) logList.appendChild(ui.note('None of these look like log footage, so there’s probably nothing to do here.'));
+        US.motion.enter(logList.children);
         return { summary: `${US.plural(rows.filter(r => isLog(r.c.current)).length, 'clip')} already read as log by Premiere · ${US.plural(rows.filter(r => r.flat && !isLog(r.c.current)).length, 'clip')} look flat` };
       }), { kind: 'secondary' });
       const applyLog = ui.actionButton('Apply camera profile', () => US.jobs.run({ title: 'Setting the camera profile', tool: 'colour' }, async job => {
@@ -790,6 +792,7 @@
         const r = await setLogProfile(job, { space: logSel.get(), which: which.get() });
         const after = await renderAt(s.id, at, 'loga');
         US.clear(logCompare).append(h('figure', h('img.colour-preview', { src: before.url }), h('figcaption', 'Before')), h('figure', h('img.colour-preview', { src: after.url }), h('figcaption', 'After')));
+        US.motion.enter(logCompare.children);
         return r;
       }));
       panes.log.append(ui.card(h('div', 'Footage filmed in a log profile (Lumix V-Log, Sony S-Log, DJI D-Log…) looks flat and grey. Tell Premiere which profile it was filmed in and Premiere shows it in normal colour.'),

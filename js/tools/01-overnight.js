@@ -198,7 +198,7 @@
       r.aiSpent != null ? h('div.field-hint', `AI used about $${r.aiSpent.toFixed(2)} (${r.ai}).`) : null,
       ...r.steps.filter(s => s.ok && s.file && US.fsx.exists(s.file)).map(s => h('div.row', h('span.field-hint.grow', US.basename(s.file)), ui.button('Open', { small: true, onClick: () => US.story.openFile(s.file) }))),
       h('div.row', ui.button('Open Story', { small: true, icon: 'story', onClick: () => US.story && US.story.open('themes') }), ui.button('Open Selects', { small: true, onClick: () => US.tools.open('selects') }),
-        ui.button('Dismiss', { small: true, kind: 'ghost', onClick: () => { US.settings.set('overnight.report', Object.assign({}, r, { dismissed: true })); card.remove(); } })));
+        ui.button('Dismiss', { small: true, kind: 'ghost', onClick: () => { US.settings.set('overnight.report', Object.assign({}, r, { dismissed: true })); const rest = US.motion.below(card); US.motion.glide(() => rest, () => US.motion.leave(card)); } })));
     return card;
   }
   function setupCard() {

@@ -206,7 +206,7 @@
       const findBtn = ui.actionButton('Find the beat', () => US.jobs.run({ title: 'Finding the beat', tool: 'beats' }, async job => {
         target = await kit.resolveTarget(musicPicker, job);
         base = an = await analyse(target, job);
-        render();
+        kit.arrive(results, render); kit.sweep(tl.el);
         return { summary: `${Math.round(an.bpm)} BPM, ${US.plural(an.beats.length, 'beat')} in “${target.name}”${target.extra ? ` (used the first of ${target.extra + 1} selected clips)` : ''}` };
       }), { icon: 'beats' });
 

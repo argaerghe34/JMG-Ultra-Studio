@@ -298,7 +298,7 @@
       const letterboxPane = h('div.tool-body',
         ui.card(ui.field('Shape', lbRatio), ui.field('Bars', lbMode), h('div.field-hint', 'Bars go on their own top track called “Letterbox”. Black bars are part of your film; the grey guide is only for framing.')),
         btnLetterbox, h('div.row', btnRemoveBars));
-      const modeSel = ui.segmented({ options: [{ value: 'social', label: 'Social guides' }, { value: 'letterbox', label: 'Letterbox' }], value: mode, onChange: m => setMode(m) });
+      const modeSel = ui.segmented({ options: [{ value: 'social', label: 'Social guides' }, { value: 'letterbox', label: 'Letterbox' }], value: mode, onChange: m => { setMode(m); US.motion.enter((m === 'social' ? socialPane : letterboxPane).children); } });
       function setMode(m) { mode = m; US.settings.set('safezones.mode', m); modeSel.set(m); socialPane.classList.toggle('hidden', m !== 'social'); letterboxPane.classList.toggle('hidden', m !== 'letterbox'); draw(); }
       v.body.append(
         modeSel,

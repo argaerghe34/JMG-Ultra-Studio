@@ -260,7 +260,7 @@
       function pick(x, add) {
         const i = picked.findIndex(p => p.key === x.key);
         if (add) { if (i >= 0) picked.splice(i, 1); else picked.push({ key: x.key, text: x.text }); } else picked = i >= 0 && picked.length === 1 ? [] : [{ key: x.key, text: x.text }];
-        drawCloud(); drawDetail();
+        drawCloud(); drawDetail(); US.motion.enter(detail.children);
       }
       const mentionsOf = p => { if (!found.has(p.key)) found.set(p.key, mentions(inOrder(lines), p.key, o)); return found.get(p.key); };
       function drawDetail() {
@@ -295,7 +295,7 @@
       const opts = h('div.row.word-opts',
         ui.toggle({ label: 'Word forms together', hint: 'community + communities', value: o.forms, onChange: x => { save('forms', x); picked = []; recount(); } }),
         ui.toggle({ label: 'Phrases', hint: 'two- and three-word phrases', value: o.phrases, onChange: x => { save('phrases', x); recount(); } }));
-      const viewSeg = ui.segmented({ value: o.view, onChange: x => { save('view', x); drawCloud(); }, options: [{ value: 'cloud', label: 'Cloud' }, { value: 'list', label: 'List', title: 'Ranked, with the count of each' }] });
+      const viewSeg = ui.segmented({ value: o.view, onChange: x => { save('view', x); drawCloud(); US.motion.enter(cloud); }, options: [{ value: 'cloud', label: 'Cloud' }, { value: 'list', label: 'List', title: 'Ranked, with the count of each' }] });
       const sizeSl = ui.slider({ label: 'How many words', min: 20, max: 200, step: 10, value: o.max, onChange: x => { save('max', x); if (lines) recount(); } });
       const copyBtn = ui.button('Copy the counts', { small: true, kind: 'ghost', title: 'Word, times said, lines and interviews – paste into a spreadsheet or document', onClick: () => { ui.copy(toTable(items)); ui.toast({ type: 'ok', title: `${US.plural(items.length, 'word')} copied` }); } });
       const saveBtn = ui.button('Save as spreadsheet', { small: true, kind: 'ghost', icon: 'folder', onClick: () => {
@@ -305,7 +305,7 @@
         } catch (e) { ui.showError(new US.UserError('DISK', { detail: e.message })); }
       } });
       v.body.append(ui.card(h('div.row', ui.field('Who', whoSel), h('div.grow', ui.field('Find', search))), opts, scopeNote,
-        h('div.row', ui.button('Count again', { small: true, icon: 'refresh', onClick: () => US.jobs.run({ title: 'Counting the words', tool: 'words' }, async job => { await load(job); return { summary: `${US.plural(items.length, 'word')} from ${US.plural((lines || []).length, 'line')}` }; }) }),
+        h('div.row', ui.button('Count again', { small: true, icon: 'refresh', onClick: () => US.jobs.run({ title: 'Counting the words', tool: 'words' }, async job => { await load(job); US.motion.enter(cloud); return { summary: `${US.plural(items.length, 'word')} from ${US.plural((lines || []).length, 'line')}` }; }) }),
           ui.button('What to work on…', { small: true, kind: 'ghost', title: 'Choose interviews or a sequence in Story', onClick: () => S().open('transcripts') }))),
         ui.card(h('div.row.word-view', viewSeg, h('div.grow'), copyBtn, saveBtn), sizeSl, cloud), detail);
       return {

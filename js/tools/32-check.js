@@ -216,7 +216,7 @@
       const longShot = ui.slider({ label: 'Flag shots longer than', min: 0, max: 60, step: 1, value: o.longShot, fmt: x => x ? x + ' s' : 'off', onChange: x => { o.longShot = x; US.settings.set('check', o); } });
       const audioGap = ui.slider({ label: 'Flag sound holes longer than', min: 0.1, max: 3, step: 0.1, value: o.audioGap, fmt: x => x.toFixed(1) + ' s', onChange: x => { o.audioGap = x; US.settings.set('check', o); } });
       const btn = ui.actionButton('Check the cut', async () => {
-        const r = await US.jobs.run({ title: 'Checking the cut', tool: 'check' }, async job => { const r = await runCheck(job); last = r; render(); return { summary: r.summary }; });
+        const r = await US.jobs.run({ title: 'Checking the cut', tool: 'check' }, async job => { const r = await runCheck(job); last = r; render(); US.motion.enter(results.children); return { summary: r.summary }; });
         return r;
       });
       const seqLine = h('div.field-hint');
@@ -278,7 +278,7 @@
         await US.jobs.run({ title: 'Comparing two versions', tool: 'check' }, async job => {
           job.set({ who: 'premiere', msg: 'Reading both versions' });
           const A = await US.host.call('sequenceInfo', { seqId: oldSel.get() }), B = await US.host.call('sequenceInfo', { seqId: newSel.get() });
-          lastCmp = { A, B, r: compare(A, B) }; renderCmp();
+          lastCmp = { A, B, r: compare(A, B) }; renderCmp(); US.motion.enter(cmpResults.children);
           const st = lastCmp.r.stats;
           return { summary: `${st.added} added, ${st.removed} removed, ${st.trimmed} trimmed, ${st.moved} moved` };
         });
@@ -344,12 +344,12 @@
         job.set({ who: 'premiere', msg: 'Going through every bin and sequence' });
         const fs = require('fs');
         const a = audit((await US.host.call('tidyAudit')).items, { exists: p => { try { return fs.existsSync(p); } catch (e) { return false; } } });
-        renderProj(a);
+        renderProj(a); US.motion.enter(projResults.children);
         return { summary: `${US.plural(a.clips, 'clip')} · ${a.unused.length} unused · ${a.offline.length} offline · ${a.duplicates.length} imported twice` };
       }), { icon: 'check' });
       const projectPane = h('div.tool-body.hidden', ui.card(h('div', 'Lists clips not used in any sequence, offline media and anything imported twice. It never deletes anything.')), projBtn, projResults);
       renderProj(null);
-      const mode = ui.segmented({ options: [{ value: 'check', label: 'Check this cut' }, { value: 'compare', label: 'Compare two versions' }, { value: 'project', label: 'Check the project' }], value: 'check', onChange: m => setMode(m) });
+      const mode = ui.segmented({ options: [{ value: 'check', label: 'Check this cut' }, { value: 'compare', label: 'Compare two versions' }, { value: 'project', label: 'Check the project' }], value: 'check', onChange: m => { setMode(m); US.motion.enter({ check: checkPane, compare: comparePane, project: projectPane }[m].children); } });
       function setMode(m) { mode.set(m); checkPane.classList.toggle('hidden', m !== 'check'); comparePane.classList.toggle('hidden', m !== 'compare'); projectPane.classList.toggle('hidden', m !== 'project'); if (m === 'compare') fillSeqs(); }
       v.body.append(mode, checkPane, comparePane, projectPane);
       return { el: v.el, onShow(opt) { renderCtx(); if (opt && opt.result) { setMode('check'); last = opt.result; render(); } if (opt && opt.compare) { setMode('compare'); lastCmp = opt.compare; fillSeqs().then(() => { oldSel.set(opt.compare.A.id); newSel.set(opt.compare.B.id); }); renderCmp(); } } };

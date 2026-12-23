@@ -570,7 +570,7 @@
         for (const r of rows) {
           const got = await O.look(r.term, { limit: 6 });
           if (run !== ownRun) return;   // another search since
-          US.clear(r.el); US.append(r.el, [h('div.field-hint', O.sentence(got)), got.hits.length ? h('div.list', got.hits.map(x => O.row(x, { place: true }))) : null]);
+          US.clear(r.el); US.append(r.el, [h('div.field-hint', O.sentence(got)), got.hits.length ? h('div.list', got.hits.map(x => O.row(x, { place: true }))) : null]); US.motion.enter(r.el.children);
         }
       }
 
@@ -608,13 +608,15 @@
         return el;
       }
       const heads = new Map();
+      /** “More options”: only the cards that weren't there come in (to their own opacity – they arrive unticked, so dimmed). */
+      const addedTo = (r, at) => US.motion.wave(Array.from((heads.get(r).closest('.card') || resultsBox).querySelectorAll('.bff-card')).slice(at), (el, delay) => US.motion.play(el, [{ opacity: 0, transform: 'translateY(8px)' }, {}], { delay, key: 'enter' }));
       function drawHeads() { for (const [r, el] of heads) { const n = r.clips.filter(c => ticked.has(r.term + '\n' + c.key)).length; el.textContent = US.say(r.clips.length ? `${US.plural(r.clips.length, 'option')} · ${n} ticked` : 'Nothing found'); } }
       function drawResults() {
         US.clear(resultsBox); heads.clear();
         for (const r of found) {
           const head = h('span.field-hint');
           heads.set(r, head);
-          const more = r.pool.length > r.clips.length ? ui.button(`More options (${r.pool.length - r.clips.length})`, { small: true, kind: 'ghost', onClick: () => { const add = r.pool.slice(r.clips.length, r.clips.length + o.aim); r.clips = r.clips.concat(add); drawResults(); drawDownload(); } }) : null;
+          const more = r.pool.length > r.clips.length ? ui.button(`More options (${r.pool.length - r.clips.length})`, { small: true, kind: 'ghost', onClick: () => { const add = r.pool.slice(r.clips.length, r.clips.length + o.aim); const at = r.clips.length; r.clips = r.clips.concat(add); drawResults(); drawDownload(); addedTo(r, at); } }) : null;
           const all = r.clips.length > 1 ? ui.button(r.clips.every(c => !ticked.has(r.term + '\n' + c.key)) ? 'Tick all' : 'Untick all', { small: true, kind: 'ghost', onClick: () => { const none = r.clips.every(c => !ticked.has(r.term + '\n' + c.key)); for (const c of r.clips) { if (none) ticked.add(r.term + '\n' + c.key); else ticked.delete(r.term + '\n' + c.key); } drawResults(); drawDownload(); } }) : null;
           resultsBox.appendChild(ui.card(
             h('div.row', h('div.card-title.grow', '“', US.keep(r.term), '”'), head, all),
@@ -678,7 +680,7 @@
         found = r.results; ticked = new Set(); doneLine.textContent = '';
         // ticked to start with: everything free to use; footage that needs permission has to be ticked on purpose
         for (const x of found) for (const c of x.clips) if (c.licence && c.licence.free) ticked.add(x.term + '\n' + c.key);
-        drawResults(); drawDownload();
+        drawResults(); drawDownload(); US.motion.enter(resultsBox.children);
       }, { icon: 'search', stay: true });
       go.dataset.bf = 'find';
 

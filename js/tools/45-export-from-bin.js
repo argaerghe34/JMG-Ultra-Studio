@@ -313,7 +313,7 @@
         if (!p.plan.items.length) return ui.showError(new US.UserError('NOTHING_FOUND', { title: 'None of the clips can be ' + (p.mode === 'copy' ? 'copied.' : 'exported.'), action: 'See why under each clip.', detail: p.plan.skipped.map(s => `${s.name}: ${s.why}`).join('\n') }));
         if (!(await confirm(p, o))) return;
         const r = await US.jobs.run({ title: p.mode === 'copy' ? 'Copying the clips' : 'Exporting the clips', tool: 'binexport' }, job => run(p, o, job));
-        drawResult(r);
+        drawResult(r); US.motion.enter(results.children);
         look();
       });
 

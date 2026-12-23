@@ -227,4 +227,21 @@
   kit.COLORS = { song: 'var(--accent)', applause: 'var(--warn)', talk: 'var(--info)', silence: 'var(--text-3)', cut: 'var(--err)' };
   kit.cssColor = v => getComputedStyle(document.documentElement).getPropertyValue(v.replace(/^var\((--[\w-]+)\)$/, '$1')).trim() || v;
   kit.legend = items => US.h('div.legend', items.map(([label, color]) => US.h('span', US.h('i', { style: { background: color } }), label)));
+  /** Results the person has just asked for: the empty state gives way, `draw` shows them and they come in as one small
+      wave. Only from the run itself – a redraw, a slider or reopening the tab draws without it. */
+  kit.arrive = function (box, draw) {
+    const M = US.motion, empty = M.on() && Array.from(box.children).find(e => e.classList.contains('empty'));
+    if (empty) M.leave(empty);
+    draw();
+    M.enter(box.children);
+  };
+  /** A strip uncovering from left to right, once. The strip is drawn as usual; only a plain cover on it shrinks away. */
+  kit.sweep = function (el) {
+    if (!US.motion.on()) return;
+    el.querySelectorAll(':scope > .strip-cover').forEach(x => x.remove());
+    const c = US.h('i.strip-cover', { 'aria-hidden': 'true' }), gone = () => c.remove();
+    el.appendChild(c);
+    US.motion.play(c, [{ transform: 'none' }, { transform: 'scaleX(0)' }], { t: 'reward', ease: 'both', fill: 'both' }).finished.then(gone);
+    setTimeout(gone, 700);
+  };
 })();

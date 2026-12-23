@@ -175,7 +175,7 @@
       const findBtn = ui.actionButton('Find the songs', () => US.jobs.run({ title: 'Finding the songs', tool: 'songs' }, async job => {
         target = await kit.resolveTarget(picker, job);
         res = await analyse(target, job);
-        render();
+        kit.arrive(results, render); kit.sweep(tl.el);
         const n = res.segments.filter(s => s.type === 'song').length;
         return { summary: `${US.plural(n, 'song')} found in “${target.name}”` };
       }), { icon: 'songs' });

@@ -112,7 +112,7 @@
       }
 
       /* ---------- family ---------- */
-      const famSel = ui.select({ options: [], placeholder: 'Choose the family…', onChange: x => { set({ familyId: x, source: 'online' }); loadFamily(); } });
+      const famSel = ui.select({ options: [], placeholder: 'Choose the family…', onChange: x => { set({ familyId: x, source: 'online' }); loadFamily({ asked: true }); } });
       function drawFam() {
         US.clear(famBox);
         if (o.source === 'folder' && source && source.kind === 'folder') {
@@ -124,7 +124,7 @@
         const f = families.find(x => x.id === o.familyId);
         famBox.append(ui.field('Family', famSel),
           h('div.row',
-            ui.button('Check for updates', { small: true, icon: 'refresh', onClick: () => loadFamily({ force: true }) }),
+            ui.button('Check for updates', { small: true, icon: 'refresh', onClick: () => loadFamily({ force: true, asked: true }) }),
             f && f.portalUrl ? ui.button('Open in Memory Box', { small: true, kind: 'ghost', icon: 'cloud', onClick: () => US.app.openUrl(f.portalUrl) }) : null,
             ui.button('Refresh list', { small: true, kind: 'ghost', onClick: loadFamilies })));
       }
@@ -138,8 +138,10 @@
         } catch (e) { ui.showError(e); }
       }
       let loadN = 0;
+      /** What the person has just opened or checked comes in; the list as one card, however long it is. */
+      const arrived = () => US.motion.enter([...overview.children, browseCard]);
       /** Fetch the family's memorybox.json (unchanged since last time: the copy kept with the project is used). */
-      async function loadFamily({ force } = {}) {
+      async function loadFamily({ force, asked } = {}) {
         const n = ++loadN, id = o.familyId; if (!id) { model = null; return drawAll(); }
         US.clear(overview); overview.appendChild(h('div.field-hint', 'Reading the family from Memory Box…'));
         try {
@@ -152,7 +154,7 @@
           source = { kind: 'online', folder: o.folder || defaultFolder() };
           diff = MB.diff(model, prev && prev.snapshot);
           if (force) ui.toast({ type: 'ok', title: 'Memory Box checked', text: diff.added.length || diff.changed.length ? `${diff.added.length} new · ${diff.changed.length} changed since you last brought it in` : 'Nothing new since you last brought it in.' });
-          drawAll();
+          drawAll(); if (asked) arrived();
         } catch (e) { if (n === loadN) { US.clear(overview); ui.showError(e); } }
       }
       /** A team download on disk (folder or ZIP parts), for working without the online connection. */
@@ -168,7 +170,7 @@
           const prev = famState(model.family.id);
           diff = MB.diff(model, prev && prev.snapshot);
           set({ source: 'folder', downloadRoot: d.root });
-          drawAll();
+          drawAll(); arrived();
           return { summary: `${model.family.name}: ${US.plural(model.items.length, 'item')}` };
         });
       }
@@ -240,7 +242,7 @@
         const items = o.scope === 'shown' ? shown() : model.items;
         if (!items.length) return ui.showError(new US.UserError('NOTHING_FOUND', { title: 'No items to bring in.', action: 'Clear the filters, or choose Everything.' }));
         const r = await US.jobs.run({ title: `Bringing in ${model.family.name}`, tool: 'memorybox' }, job => bringIn(model, items, source || { kind: 'online', folder: o.folder || defaultFolder() }, o, job));
-        if (r) { diff = MB.diff(model, (famState(model.family.id) || {}).snapshot); drawOverview(); drawList(); }
+        if (r) { diff = MB.diff(model, (famState(model.family.id) || {}).snapshot); drawOverview(); drawList(); US.motion.enter(overview.children); }
       });
       function goLabel() {
         const n = model ? (o.scope === 'shown' ? shown().length : model.items.length) : 0;

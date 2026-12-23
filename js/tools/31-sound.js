@@ -256,9 +256,9 @@
           if (t.item && t.item.offline) { results.push({ target: t, offline: true }); continue; }
           try { results.push(await check(t, target, job, { from: i / targets.length, to: (i + 1) / targets.length })); }
           catch (e) { if (US.errors.cancelled(e)) throw e; results.push({ target: t, error: US.errors.explain(e) }); }
-          render();
+          if (targets.length > 1) { render(); const rows = out.querySelectorAll('.list-row'); if (i) US.motion.enter(rows[rows.length - 1]); }   // several clips: each row comes in as its clip is checked
         }
-        render();
+        if (targets.length === 1) kit.arrive(out, render); else render();
         const issues = results.reduce((n, r) => n + (r.issues ? r.issues.filter(i => i.sev === 'bad' || i.sev === 'warn').length : 1), 0);
         return { summary: targets.length === 1 && results[0].meter ? `${results[0].meter.integrated.toFixed(1)} LUFS · ${issues ? US.plural(issues, 'thing') + ' to look at' : 'all good'}` : `${US.plural(targets.length, 'clip')} checked · ${issues ? US.plural(issues, 'thing') + ' to look at' : 'all good'}` };
       }), { icon: 'sound' });
@@ -309,7 +309,7 @@
 
             ? ui.note(`${NO_VOLUME} To reach ${T.lufs} LUFS: ${manualFix(r)}`, 'info')
             : r.target.kind === 'sequence' && isFinite(L.integrated) && Math.abs(T.lufs - L.integrated) > T.tol
-            ? ui.actionButton(`Make a copy at ${T.lufs} LUFS`, () => US.jobs.run({ title: 'Fixing the loudness', tool: 'sound' }, async job => { const x = await fixLoudness(r, job); results = [x.after]; render(); return x; }), { icon: 'sound' })
+            ? ui.actionButton(`Make a copy at ${T.lufs} LUFS`, () => US.jobs.run({ title: 'Fixing the loudness', tool: 'sound' }, async job => { const x = await fixLoudness(r, job); results = [x.after]; kit.arrive(out, render); return x; }), { icon: 'sound' })
             : null);
         setTimeout(() => tl.draw({
           duration: r.duration, curve: r.curve.map(v => Math.max(0, (isFinite(v) ? v : lo) - lo)), curveMax: 30,
@@ -328,7 +328,7 @@
             if (r.offline) return h('div.list-row', h('div.list-main', h('div.list-title', r.target.name), h('div.list-sub', 'Offline – relink it in Premiere to check it.')));
             if (r.error) return h('div.list-row', h('div.list-main', h('div.list-title', r.target.name), h('div.list-sub', r.error.title + ' ' + r.error.action)));
             const probs = r.issues.filter(i => i.sev === 'bad' || i.sev === 'warn');
-            return h('div.list-row.clickable', { onclick: () => { const d = detail(r); out.appendChild(d); d.scrollIntoView({ behavior: 'smooth' }); } },
+            return h('div.list-row.clickable', { onclick: () => { const d = detail(r); out.appendChild(d); US.motion.enter(d); d.scrollIntoView({ behavior: US.motion.on() ? 'smooth' : 'auto' }); } },
               h('span.swatch', { style: { background: kit.cssColor(probs.some(p => p.sev === 'bad') ? 'var(--err)' : probs.length ? 'var(--warn)' : 'var(--ok)') } }),
               h('div.list-main', h('div.list-title', r.target.name), h('div.list-sub', probs.length ? probs.map(p => p.title).join(' · ') : 'No problems found')),
               h('div.list-right', isFinite(r.meter.integrated) ? `${r.meter.integrated.toFixed(1)} LUFS` : '–'));

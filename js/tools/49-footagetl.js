@@ -139,7 +139,7 @@
       }
       const go = ui.actionButton('Make the footage bin', () => US.jobs.run({ title: 'Footage from the timeline', tool: 'footagetl' }, async job => {
         const r = await make({ seqId: picker.get().seqId, stringOut: !!o.stringOut }, job);
-        showResult(r); picker.refresh();
+        showResult(r); US.motion.enter(results.children); picker.refresh();
         return r;
       }), { icon: 'film' });
       v.body.append(ui.card(picker.el, so), preview, go, results);

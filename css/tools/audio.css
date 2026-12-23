@@ -2,6 +2,8 @@
 .songs-actions { display: flex; gap: 2px; flex-wrap: wrap; justify-content: flex-end; }
 .songs-actions .btn { padding: 2px 6px; }
 .songs-setlist { margin: 0; padding: 8px 10px; background: var(--bg); border-radius: var(--radius-s); white-space: pre-wrap; user-select: text; max-height: 180px; overflow: auto; color: var(--text-2); }
+/* covers a strip and shrinks away, so what was found shows from left to right (US.audioKit.sweep) */
+.strip-cover { position: absolute; top: 0; right: 0; bottom: 0; left: 0; background: var(--surface-2); transform-origin: 100% 0; pointer-events: none; }
 .sound-wrap { white-space: normal !important; }
 @media (max-width: 560px) {
   .songs-list .list-row { flex-wrap: wrap; }

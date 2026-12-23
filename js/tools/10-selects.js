@@ -580,17 +580,18 @@
       const attach = ui.toggle({ label: 'Also attach them as proxies', hint: 'Only for 16:9 clips. Off by default.', value: S.attachProxies, onChange: x => { S.attachProxies = x; saveSettings(); } });
       attach.classList.toggle('hidden', !S.autoCopies);
 
+      const arrived = r => { US.motion.enter(results.children); return r; };   // only after your own run: filters, sliders and new sightings redraw without it
       const findBtn = ui.actionButton('Find selects', async () => {
         await US.jobs.run({ title: 'Finding selects', tool: 'selects' }, async job => {
           const mode = src.get().mode;
           if (mode === 'sequence') {
             if (!src.get().seqId) throw new US.UserError('NO_SEQUENCE', { title: 'No sequence chosen.', action: 'Pick a sequence in “Works on”, then try again.' });
-            return runPlan(await planForSequence(src.get().seqId, job), job);
+            return arrived(await runPlan(await planForSequence(src.get().seqId, job), job));
           }
           const { items } = await src.resolve(job);
           let label = US.plural(items.length, 'selected clip');
           if (mode === 'bin') { const bins = await US.host.call('listBins'); const b = bins.find(x => x.id === src.get().binId); label = b ? `“${b.path.split(' / ').pop()}” bin` : 'bin'; }
-          return runPlan(planForItems(items, label), job);
+          return arrived(await runPlan(planForItems(items, label), job));
         });
       }, { icon: 'selects' });
 

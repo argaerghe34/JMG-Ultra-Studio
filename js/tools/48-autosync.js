@@ -528,7 +528,8 @@
       const go = ui.actionButton('Sync into a new sequence', () => US.jobs.run({ title: 'Lining up cameras and sound', tool: 'autosync' }, async job => {
         const src = await picker.resolve(job);
         const r = await run(job, src, S);
-        last = r; draw(r);
+        last = r; draw(r); US.motion.enter(results.children);
+        Array.from(results.querySelectorAll('.as-lane-strip')).slice(0, 12).forEach(US.audioKit.sweep);
         return r;
       }), { icon: 'autosync' });
       v.body.append(

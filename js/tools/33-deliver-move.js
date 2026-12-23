@@ -220,6 +220,7 @@
         ui.list(r.files.map(f => ({ title: US.keep(f.file), sub: lit(OPEN_HOW[f.key] || '') }))),
         h('div.row', ui.button('Open the folder', { small: true, icon: 'folder', onClick: openFolder })),
         ...lostBlock(r.lost, r.notes)));
+      US.motion.enter(out.children);
     });
     // bring in
     let file = '', media = '';
@@ -238,6 +239,7 @@
         h('div.field-hint', lit(`Read as ${FROM[r.kind]} · ${r.how}${r.found ? ` · ${US.plural(r.found, 'file')} found in the media folder` : ''}`)),
         r.missing.length ? ui.note(`Not found: ${r.missing.slice(0, 8).join(', ')}${r.missing.length > 8 ? ` and ${r.missing.length - 8} more` : ''}. Choose the folder the media is in now and try again, or relink in the ${US.app.is('resolve') ? 'Media Pool' : 'Project panel'}.`, 'warn') : null,
         ...lostBlock(r.lost, [])));
+      US.motion.enter(inOut.children);
     });
     el.append(
       ui.card(h('div.card-title', 'Send this sequence to another editor'),

@@ -214,7 +214,7 @@
         const s = US.ctx.sequence;
         seqLine.textContent = s ? `Sequence: ${s.name}` : 'Open a sequence in the Timeline first.';
         if (!s) { r = null; draw(); return; }
-        await US.jobs.run({ title: 'Reading the camera angles', tool: 'cameras' }, async job => { r = await readSequence(job, s.id); draw(); return { summary: `${US.plural(r.cams.length, 'camera angle')} · ${r.via === 'transcript' ? US.plural(r.entries.length, 'transcript line') : US.plural(r.points.length, 'pause')}` }; });
+        await US.jobs.run({ title: 'Reading the camera angles', tool: 'cameras' }, async job => { r = await readSequence(job, s.id); draw(); US.motion.enter([...camsBox.children, ...peopleBox.children]); US.audioKit.sweep(strip); return { summary: `${US.plural(r.cams.length, 'camera angle')} · ${r.via === 'transcript' ? US.plural(r.entries.length, 'transcript line') : US.plural(r.points.length, 'pause')}` }; });
       }
       const reread = ui.button('Re-read the sequence', { small: true, kind: 'ghost', onClick: () => readSeq() });
       const make = ui.actionButton('Make a camera cut copy', () => US.jobs.run({ title: 'Cutting between the cameras', tool: 'cameras' }, job => makeCopy(job, r ? r.info.id : US.ctx.sequence.id, opts())), { icon: 'cameras' });
