@@ -13,7 +13,7 @@
   'use strict';
   const US = window.US, h = US.h, ui = US.ui, fs = require('fs'), path = require('path');
   const RES = US.app.is('resolve');
-  const P = () => US.mvfxPack, F = () => US.mvfxFusion, LK = () => US.mvfxLooks, M = () => US.mvfxMotion;
+  const P = () => US.mvfxPack, F = () => US.mvfxFusion, LK = () => US.mvfxLooks, M = () => US.mvfxMotion, PX = () => US.mvfxPics;
   const BIN = 'JMG Ultra Studio/mVFX';
 
   /* ---------- files ---------- */
@@ -55,16 +55,19 @@
   /* ---------- values and settings ---------- */
   const get = (k, d) => US.settings.get('mvfx.' + k, d), set = (k, x) => US.settings.set('mvfx.' + k, x);
   let fonts = null;
+  /** The panel's own fonts (assets/fonts) are read before anything is drawn with them. */
+  const fontsReady = (() => { let p = null; return () => p || (p = Promise.all(Object.keys(P().FAMILIES).filter(f => P().FAMILIES[f].ours).reduce((a, f) => a.concat([`400 20px "${f}"`, `700 20px "${f}"`]), []).map(f => { try { return document.fonts.load(f).catch(() => null); } catch (e) { return null; } })).then(() => true)); })();
   function fontsNow() { if (!fonts) { const av = P().available(fontCheck); fonts = Object.assign({ serif: av.serif[0], sans: av.sans[0], mono: av.mono[0], hand: av.hand[0] }, get('fonts', {})); } return fonts; }
   /** The values for a preset: its defaults, the user's pack-wide colours and fonts, and what they last typed for it. */
   function valuesFor(preset) {
     const v = P().defaults(preset, fontsNow());
     Object.assign(v.colours, get('colours', {}));
     const saved = get('values.' + preset.id, null);
-    if (saved) { Object.assign(v.text, saved.text || {}); for (const k of ['scale', 'dx', 'dy', 'duration', 'alpha', 'cx', 'cy', 'seconds', 'shadow', 'rot', 'stretch', 'push', 'editable']) if (saved[k] != null) v[k] = saved[k]; if (saved.opt) v.opt = Object.assign(v.opt || {}, saved.opt); }
+    if (saved) { Object.assign(v.text, saved.text || {}); for (const k of ['scale', 'dx', 'dy', 'duration', 'alpha', 'cx', 'cy', 'seconds', 'shadow', 'rot', 'stretch', 'push', 'editable']) if (saved[k] != null) v[k] = saved[k]; if (saved.opt) v.opt = Object.assign(v.opt || {}, saved.opt); for (const k of ['pics', 'boxes', 'points']) if (saved[k]) v[k] = saved[k]; }
+    if (preset.pics) { const p = v.pics || {}, there = f => { try { return !!f && fs.existsSync(f); } catch (e) { return false; } }; v.pics = {}; for (const d of preset.pics) if (!d.frame) v.pics[d.id] = d.multi ? [].concat(p[d.id] || []).filter(there) : there(p[d.id]) ? p[d.id] : ''; }   // a picture that has gone is forgotten; a held frame is always taken afresh
     return v;
   }
-  function remember(preset, v) { set('values.' + preset.id, { text: v.text, scale: v.scale, dx: v.dx, dy: v.dy, duration: v.duration, alpha: v.alpha, cx: v.cx, cy: v.cy, seconds: v.seconds, shadow: v.shadow, rot: v.rot, stretch: v.stretch, opt: v.opt, push: v.push, editable: v.editable }); set('colours', v.colours); set('fonts', v.fonts); fonts = v.fonts; }
+  function remember(preset, v) { set('values.' + preset.id, { text: v.text, scale: v.scale, dx: v.dx, dy: v.dy, duration: v.duration, alpha: v.alpha, cx: v.cx, cy: v.cy, seconds: v.seconds, shadow: v.shadow, rot: v.rot, stretch: v.stretch, opt: v.opt, push: v.push, editable: v.editable, pics: v.pics, boxes: v.boxes, points: v.points }); set('colours', v.colours); set('fonts', v.fonts); fonts = v.fonts; }
   /** Names Story knows (the people in the transcripts), for the name fields. */
   function storyPeople() {
     try {
@@ -130,7 +133,8 @@
   const textDrawn = () => { const d = !RES && get('textDrawn', null); return !!d && (!d.app || !US.ctx.app || d.app === String(US.ctx.app)); };   // a newer Premiere is tried again
   const noteDrawn = () => { if (!RES) set('textDrawn', { at: Date.now(), app: US.ctx.app ? String(US.ctx.app) : '' }); };
   /** A title (or a freeze frame's name tag) at `start`. -> the host's result */
-  async function addTitle(preset, v, seq, start, seconds, job) {
+  async function addTitle(preset, v0, seq, start, seconds, job) {
+    const v = P().installedFonts(v0, fontCheck);   // the editor can't see the panel's own fonts
     if (RES) {
       const tpl = F().title(preset, v, seq);
       job && job.set({ who: 'premiere', msg: 'Writing the template' });
@@ -194,19 +198,23 @@
     return { dir, first: file(0), frames: n, drawn };
   }
   /** What decides how an animated title looks – the same values give the same frames (so they're drawn once). */
-  const motionKey = (preset, v, W, H, fps, total, art) => P().hashOf(Object.assign({ id: preset.id, t: v.text, c: v.colours, f: v.fonts, s: [v.scale, v.dx, v.dy, v.shadow, v.rot, v.stretch], o: v.opt, W, H, fps, total, e: 1 }, art ? { art: 1 } : {}));
+  const motionKey = (preset, v, W, H, fps, total, art) => P().hashOf(Object.assign({ id: preset.id, t: v.text, c: v.colours, f: v.fonts, s: [v.scale, v.dx, v.dy, v.shadow, v.rot, v.stretch], o: v.opt, W, H, fps, total, e: 1 }, art ? { art: 1 } : {}, preset.pics ? { pics: PX().sign(preset, v), b: v.boxes, p: v.points } : {}));
+  /** Lay an animated preset out with its pictures. */
+  const layOut = (ctx, W, H, preset, v, total, opts) => M().prepare(ctx, W, H, preset, v, total, Object.assign({}, opts || {}, preset.pics ? { pics: PX().resolver(preset, v) } : {}));
   /**
    * Draw an animated title's frames as PNGs with transparency (the still stretch in the middle is one picture, linked).
    * opts.text === false: the rules and strokes only (the words go on as the editor's own text layers).
    * -> {dir, first, frames, drawn, reused, scene}
    */
   async function renderMotion(preset, v, size, total, job, opts = {}) {
-    const W = size.width, H = size.height, fps = Number(size.fps) || 25, artOnly = opts.text === false;
-    const dir = path.join(artDir(), `${preset.id}-${motionKey(preset, v, W, H, fps, total, artOnly)}`), file = i => path.join(dir, `${preset.id}_${String(i + 1).padStart(4, '0')}.png`), done = path.join(dir, 'title.json');
+    const W = size.width, H = size.height, fps = Number(size.fps) || 25, artOnly = opts.text === false, ext = preset.opaque ? 'jpg' : 'png';   // a picture that fills the frame needs no see-through, and is a tenth of the size
+    await fontsReady();
+    if (preset.pics) await PX().ready(preset, v);
+    const dir = path.join(artDir(), `${preset.id}-${motionKey(preset, v, W, H, fps, total, artOnly)}`), file = i => path.join(dir, `${preset.id}_${String(i + 1).padStart(4, '0')}.${ext}`), done = path.join(dir, 'title.json');
     const c = document.createElement('canvas'); c.width = W; c.height = H;
     const ctx = c.getContext('2d');
     if (!ctx) throw new US.UserError('HOST_SCRIPT', { title: 'The title couldn’t be drawn.', action: 'Close and reopen the panel, then try again.', detail: 'no 2D canvas' });
-    const scene = M().prepare(ctx, W, H, preset, v, total, artOnly ? { text: false } : null), list = M().frames(scene, fps);
+    const scene = layOut(ctx, W, H, preset, v, total, artOnly ? { text: false } : null), list = M().frames(scene, fps);
     if (fs.existsSync(done) && fs.existsSync(file(list.length - 1))) return { dir, first: file(0), frames: list.length, drawn: 0, reused: true, scene };
     fs.mkdirSync(dir, { recursive: true });
     let drawn = 0;
@@ -215,13 +223,13 @@
       if (fr.same != null) { try { fs.linkSync(file(fr.same), file(fr.i)); } catch (e) { fs.copyFileSync(file(fr.same), file(fr.i)); } continue; }
       ctx.clearRect(0, 0, W, H);
       M().draw(ctx, scene, fr.t);
-      const blob = await new Promise(r => c.toBlob(r, 'image/png'));
+      const blob = await new Promise(r => (preset.opaque ? c.toBlob(r, 'image/jpeg', 0.93) : c.toBlob(r, 'image/png')));
       fs.writeFileSync(file(fr.i), Buffer.from(await blob.arrayBuffer()));
       drawn++;
       job && job.progress(0.05 + 0.75 * (fr.i + 1) / list.length, `Drawing the title · frame ${fr.i + 1} of ${list.length}`);
     }
     // what made it: lets the tab load a title's words back, and marks the folder complete
-    fs.writeFileSync(done, JSON.stringify({ preset: preset.id, values: { text: v.text, colours: v.colours, fonts: v.fonts, scale: v.scale, dx: v.dx, dy: v.dy, shadow: v.shadow, rot: v.rot, stretch: v.stretch, opt: v.opt, duration: total }, width: W, height: H, fps, frames: list.length, artOnly: artOnly || undefined }, null, 1));
+    fs.writeFileSync(done, JSON.stringify({ preset: preset.id, values: { text: v.text, colours: v.colours, fonts: v.fonts, scale: v.scale, dx: v.dx, dy: v.dy, shadow: v.shadow, rot: v.rot, stretch: v.stretch, opt: v.opt, pics: v.pics, boxes: v.boxes, points: v.points, duration: total }, width: W, height: H, fps, frames: list.length, artOnly: artOnly || undefined }, null, 1));
     return { dir, first: file(0), frames: list.length, drawn, reused: false, scene };
   }
   /** An animated title at `start`: drawn, imported as one clip, laid on a free mVFX track (Premiere: with a slow push in if asked). */
@@ -231,9 +239,10 @@
     if (beforePlacing) await beforePlacing();
     job && job.set({ who: 'premiere', msg: 'Placing it' }); job && job.progress(0.85);
     const name = `${preset.label} · ${String(Object.values(v.text || {})[0] || '').replace(/\s+/g, ' ').slice(0, 40)}`.replace(/ · $/, '');
-    const out = await US.host.call('mvfxClip', { seqId: seq.id, first: r.first, frames: r.frames, fps, start, seconds: r.frames / fps, name, binPath: BIN });
+    const out = await US.host.call('mvfxClip', { seqId: seq.id, first: r.first, frames: r.frames, fps, start, seconds: r.frames / fps, name, binPath: BIN, anim: preset.opaque && preset.group !== 'freeze' && !RES ? { type: 'fade', inSec: 0.5, outSec: 0.5, peak: 1 } : undefined });
     const notes = [out.note].filter(Boolean);
-    if (v.push && !RES) {
+    if (preset.pics && PX().files(preset, v).some(x => x.d.cut && (PX().get(x.file) || {}).nobody)) notes.push('nobody could be told apart from the background in that picture, so it moves as one');
+    if (v.push && !RES && !preset.opaque) {
       const len = out.end - out.start, mv = await US.host.call('mvfxMove', { seqId: seq.id, targets: [{ kind: 'video', track: out.track, start: out.start, end: out.end }], keys: [{ at: 0, scale: 100, x: 0, y: 0 }, { at: Math.max(0.1, len - 1 / fps), scale: 104, x: 0, y: 0 }], ease: false });
       if (!mv.done) notes.push('the slow push wasn’t added');
     }
@@ -247,12 +256,12 @@
    * -> {ok, layers (how many text layers), why}
    */
   function editablePlan(preset, v, size) {
-    if (preset.kind !== 'motion') return { ok: false, layers: 0, why: '' };
+    if (preset.kind !== 'motion' || preset.drawnOnly) return { ok: false, layers: 0, why: '' };
     if (RES) return { ok: false, layers: 0, why: 'In Resolve an animated title is one clip – the Plain text presets are Fusion titles you can change in the Inspector.' };
     if (textDrawn()) return { ok: false, layers: 0, why: 'This Premiere doesn’t let add-ons set a text layer’s words, so titles are drawn – their words can’t be edited in Properties.' };
     const ctx = measureCtx();
     if (!ctx) return { ok: false, layers: 0, why: '' };
-    const W = (size && size.width) || 1920, H = (size && size.height) || 1080, n = M().nativeText(M().prepare(ctx, W, H, preset, v, Number(v.duration || preset.duration || 5))).length;
+    const W = (size && size.width) || 1920, H = (size && size.height) || 1080, n = M().nativeText(layOut(ctx, W, H, preset, v, Number(v.duration || preset.duration || 5))).length;
     if (!n) return { ok: false, layers: 0, why: '' };
     if (n > MAX_TEXT_LAYERS) return { ok: false, layers: n, why: `This one is made of ${n} separate pieces of text – too many to be text layers, so it’s added as one clip.` };
     return { ok: true, layers: n, why: '' };
@@ -262,10 +271,11 @@
    * colour change in the Properties panel). The rules, strokes and bars are still drawn frame by frame and laid as one
    * clip underneath; each piece of text sits where the design puts it and fades (or rises) in when its letters would.
    */
-  async function addEditable(preset, v, seq, start, seconds, job) {
+  async function addEditable(preset, v0, seq, start, seconds, job) {
+    const v = P().installedFonts(v0, fontCheck);
     const fps = seq.fps || 25, size = { width: seq.width, height: seq.height, fps }, ctx = measureCtx();
     if (!ctx) throw new US.UserError('HOST_SCRIPT', { title: 'The title couldn’t be laid out.', action: 'Close and reopen the panel, then try again.', detail: 'no 2D canvas' });
-    const scene = M().prepare(ctx, seq.width, seq.height, preset, v, seconds), texts = M().nativeText(scene);
+    const scene = layOut(ctx, seq.width, seq.height, preset, v, seconds), texts = M().nativeText(scene);
     if (!texts.length) throw new US.UserError('BAD_INPUT', { title: 'There are no words to add.', action: 'Type some words first.' });
     let art = null, len = Math.round(seconds * fps) / fps;
     if (M().hasArt(scene)) {
@@ -346,6 +356,7 @@
       Object.assign(values.text, made.values.text || {}); Object.assign(values.colours, made.values.colours || {}); Object.assign(values.fonts, made.values.fonts || {});
       for (const k of ['scale', 'dx', 'dy', 'shadow', 'rot', 'stretch', 'duration']) if (made.values[k] != null) values[k] = made.values[k];
       if (made.values.opt) values.opt = Object.assign({}, values.opt, made.values.opt);
+      for (const k of ['pics', 'boxes', 'points']) if (made.values[k]) values[k] = made.values[k];
       return { preset, values, target: { kind: 'video', track: x.track, start: clip.start, end: clip.end } };
     }
     throw none();
@@ -382,11 +393,22 @@
    * -> {summary, result}
    */
   async function apply(preset, values, opts = {}, job) {
-    const v = values || valuesFor(preset), ready = P().readiness(preset, RES);
+    let v = values || valuesFor(preset);
+    const ready = readyFor(preset);
     if (!ready.ok) throw new US.UserError('BAD_INPUT', { title: ready.why, action: 'Choose another preset, or do this one in the editor.' });
     const seq = await seqNow(), start = opts.at != null ? opts.at : seq.playhead, seconds = Math.max(0.5, Number(v.duration || preset.duration || 5));
     const where = `at ${US.fmtDur(start)}`;
     if (preset.kind === 'motion') {
+      const none = preset.pics && PX().missing(preset, v);
+      if (none) throw new US.UserError('BAD_INPUT', { title: `Choose ${none.multi ? 'the photos' : 'a picture'} for ${preset.label} first.`, action: `Press “Choose…” beside ${none.label} in the settings under the tiles.` });
+      const framed = (preset.pics || []).find(d => d.frame);
+      if (framed && !(opts.replace && (v.pics || {})[framed.id])) {   // the frame at the playhead, taken now (a title being changed keeps its own)
+        job && job.set({ who: 'premiere', msg: 'Taking the frame at the playhead' });
+        v = Object.assign({}, v, { pics: Object.assign({}, v.pics, { [framed.id]: await grabFrame(seq, opts.replace ? opts.replace.start : start) }) });
+        job && job.set({ who: 'computer', msg: 'Cutting the person out' });
+        const [a] = await PX().ready(preset, v);
+        if (a.nobody) throw new US.UserError('NOTHING_FOUND', { title: 'Nobody could be told apart from the background in this frame.', action: 'Move the playhead to a frame where the person is clear of the background, or use Freeze · spotlight.' });
+      }
       // replacing a title already on the timeline: the new one is drawn first, then the old clip goes and the new takes its place
       const old = opts.replace, at = old ? old.start : start;
       if (v.editable && !old && editablePlan(preset, v, seq).ok) {
@@ -456,6 +478,16 @@
     }
     throw new US.UserError('BAD_INPUT', { title: 'Unknown preset kind.' });
   }
+  /** Can this preset be used here: what the pack says, and what this computer can do. */
+  function readyFor(preset) {
+    if (preset.mac && !(PX() && PX().canCut())) return { ok: false, why: 'Cutting a person out is done by macOS (14 or later), so this one needs a Mac. Freeze · spotlight works here.' };
+    return P().readiness(preset, RES);
+  }
+  /** The frame at `at`, saved as a picture in the pack's folder. -> its path */
+  async function grabFrame(seq, at) {
+    const dir = path.join(artDir(), 'frames'); fs.mkdirSync(dir, { recursive: true });
+    return US.host.call('exportFrame', { seqId: seq.id, seconds: at, outBase: path.join(dir, `frame-${P().hashOf(seq.id)}-${Math.round(at * 1000)}-${Date.now().toString(36)}`) });
+  }
   /** Resolve: write every template of the pack into the Effects Library. -> {dir, written, restart} */
   async function installAll(job) {
     const seq = US.ctx.sequence ? await US.host.call('sequenceInfo', { seqId: US.ctx.sequence.id, clips: false }) : { width: 1920, height: 1080 };
@@ -512,7 +544,7 @@
         if (p.kind === 'motion') {
           plate(ctx, W, H, 'footage', sec);
           const total = Number(vv.duration || p.duration || 5);
-          if (!st.scene || st.rev !== rev) { st.scene = M().prepare(ctx, W, H, p, big ? vv : Object.assign({}, vv, { scale: (vv.scale || 1) * (M().TILE[p.id] || 1.5) }), total); st.rev = rev; }   // small tiles: the type enlarged so it reads
+          if (!st.scene || st.rev !== rev) { st.scene = layOut(ctx, W, H, p, big ? vv : Object.assign({}, vv, { scale: (vv.scale || 1) * (M().TILE[p.id] || 1.5) }), total); st.rev = rev; }   // small tiles: the type enlarged so it reads
           M().draw(ctx, st.scene, sec < 0 ? M().holdTime(st.scene) : sec % (total + 0.6));
           return;
         }
@@ -619,7 +651,7 @@
       /** Apply preset p now. how: {dropped: it was dragged out of the panel} */
       function run(p, how = {}) {
         if (US.jobs.current) { say('Something else is still running – wait for it to finish, then try again.', 'warn'); return Promise.resolve(null); }
-        const ready = P().readiness(p, RES);
+        const ready = readyFor(p);
         if (!ready.ok) { say(ready.why, 'warn'); return Promise.resolve(null); }
         const swap = p === preset && p.kind === 'motion' && replacing && !how.dropped ? replacing : null;
         return US.jobs.run({ title: `mVFX: ${p.label}`, tool: 'mvfx' }, async job => {
@@ -667,7 +699,7 @@
         w.timer = setTimeout(look, 500);
       }
       function dragStart(e, p) {
-        if (!P().readiness(p, RES).ok) { e.preventDefault(); return; }
+        if (!readyFor(p).ok) { e.preventDefault(); return; }
         const file = isPicture(p) ? pictureFile(p) : null;
         if (file && RES) {   // a real file drag from Electron; the page gets no dragend, so watch for the drop straight away
           e.preventDefault();
@@ -696,7 +728,7 @@
         if (io && io.disconnect) { io.disconnect(); io.observe(preview); }
         tiles = [];
         for (const p of P().PRESETS.filter(x => x.group === group)) {
-          const c = h('canvas', { width: p.kind === 'motion' ? 480 : 240, height: p.kind === 'motion' ? 270 : 135 }), ready = P().readiness(p, RES), ok = ready.ok, badge = textBadge(p);
+          const c = h('canvas', { width: p.kind === 'motion' ? 480 : 240, height: p.kind === 'motion' ? 270 : 135 }), ready = readyFor(p), ok = ready.ok, badge = textBadge(p);
           const add = h('button.mvfx-tile-add', { title: US.say(btnLabel(p)), disabled: !ok, onclick: e => { e.stopPropagation(); choose(p); run(p); }, ondblclick: e => e.stopPropagation() }, US.icon('plus', 14));
           const el = h('div.mvfx-tile' + (p.id === preset.id ? '.on' : '') + (ok ? '' : '.off'), { role: 'button', tabIndex: 0, draggable: ok, title: ok ? `${p.sub} – double-click to add it, or drag it to the editor` : ready.why,
             onclick: () => choose(p), ondblclick: () => { choose(p); run(p); }, onkeydown: e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); choose(p); } }, ondragstart: e => dragStart(e, p) },
@@ -720,17 +752,109 @@
         for (const t of tiles) t.el.classList.toggle('on', t.p === p);   // the tiles stay as they are (a double-click needs the same tile twice)
         drawEditor(); play();
       }
+      /* ---------- the preset's pictures ---------- */
+      let looking = 0;   // goes up with each picture asked for: a slower earlier one doesn't redraw over a later one
+      /** Load what's chosen (cutting out or reading takes a second), then show it in place of the stand-in. */
+      function showPictures(again) {
+        if (!preset.pics || PX().loaded(preset, values)) return;
+        const n = ++looking, p = preset;
+        PX().ready(p, values).then(() => { if (n === looking && p === preset) { rev++; drawPreview(); again && drawEditor(); } }).catch(e => { if (n === looking) say((e.title || e.message || String(e)) + (e.action ? ' ' + e.action : ''), 'warn'); });
+      }
+      function picturesCard(change) {
+        const rows = [], set = (id, x) => { values.pics = Object.assign({}, values.pics, { [id]: x }); values.boxes = []; values.points = []; change(); drawEditor(); };
+        const onDrop = d => ({ ondragover: e => { e.preventDefault(); }, ondrop: e => { e.preventDefault(); const got = Array.from((e.dataTransfer && e.dataTransfer.files) || []).map(f => f.path).filter(f => f && PX().EXT.includes(path.extname(f).slice(1).toLowerCase())); if (got.length) set(d.id, d.multi ? [].concat(values.pics[d.id] || [], got).slice(0, d.multi) : got[0]); } });
+        for (const d of preset.pics) {
+          if (d.frame) {
+            rows.push(ui.field(d.label, h('div.row', ui.button('Try it on the frame at the playhead', { small: true, icon: 'film', onClick: async () => { try { const seq = await seqNow(); say('Taking the frame…'); values.pics = { [d.id]: await grabFrame(seq, seq.playhead) }; say('Cutting the person out…'); const n = ++looking, [a] = await PX().ready(preset, values); if (n !== looking) return; rev++; drawPreview(); play(); say(a.nobody ? 'Nobody could be told apart from the background in this frame – try another.' : 'This is your frame. Adding it takes the frame at the playhead again.', a.nobody ? 'warn' : 'ok'); } catch (e) { say((e.title || e.message || String(e)) + (e.action ? ' ' + e.action : ''), 'warn'); } } }), h('span.field-hint', 'The person is cut out by macOS, on this computer. It’s added where the playhead is, so the shot freezes there.'))));
+            continue;
+          }
+          const chosen = d.multi ? values.pics[d.id] || [] : values.pics[d.id] ? [values.pics[d.id]] : [];
+          const pickIt = () => { const got = US.app.pickFiles({ multi: !!d.multi, title: 'Choose ' + (d.multi ? 'photos' : 'a picture'), ext: PX().EXT }) || []; if (got.length) set(d.id, d.multi ? chosen.concat(got).slice(0, d.multi) : got[0]); };
+          const list = chosen.map((f, i) => h('div.mvfx-pic', h('span.mvfx-pic-name', { title: f }, US.keep(path.basename(f))),
+            d.multi && i ? h('button.btn.small.ghost', { title: 'Earlier', onclick: () => { const l = chosen.slice(); l.splice(i - 1, 0, l.splice(i, 1)[0]); set(d.id, l); } }, '↑') : null,
+            h('button.btn.small.ghost', { title: 'Take it out', onclick: () => set(d.id, d.multi ? chosen.filter((_, k) => k !== i) : '') }, US.icon('close', 12))));
+          rows.push(ui.field(d.label, h('div.mvfx-pics', onDrop(d), ...list, h('div.row', ui.button(d.multi ? (chosen.length ? 'Add more…' : 'Choose photos…') : chosen.length ? 'Choose another…' : 'Choose…', { small: true, icon: 'folder', onClick: pickIt }),
+            d.multi ? null : ui.button('Use the frame at the playhead', { small: true, kind: 'ghost', onClick: async () => { try { const seq = await seqNow(); set(d.id, await grabFrame(seq, seq.playhead)); } catch (e) { say((e.title || e.message || String(e)) + (e.action ? ' ' + e.action : ''), 'warn'); } } }), chosen.length ? null : h('span.field-hint', 'or drop ' + (d.multi ? 'files' : 'a file') + ' here')))));
+        }
+        const first = preset.pics[0], file = !first.multi && !first.frame && values.pics[first.id], a = file && PX().get(file);
+        if (file && (preset.boxes || preset.points)) rows.push(a ? markOn(a, change) : h('div.field-hint', preset.boxes && PX().canRead() ? 'Reading the page…' : 'Loading the picture…'));
+        if (first.cut && !first.frame && !PX().canCut()) rows.push(h('div.field-hint', 'Lifting the person off the background needs a Mac with macOS 14 or later. Here the photo moves as one.'));
+        showPictures(true);
+        return ui.card(...rows);
+      }
+      /** The picture whole, to mark on: a box over the words of a page, or the places along a route. */
+      function markOn(a, change) {
+        const W = 640, k = Math.min(W / a.w, 460 / a.h), c = h('canvas.mvfx-mark', { width: Math.round(a.w * k), height: Math.round(a.h * k) }), at = e => { const b = c.getBoundingClientRect(); return [Math.max(0, Math.min(1, (e.clientX - b.left) / b.width)), Math.max(0, Math.min(1, (e.clientY - b.top) / b.height))]; }, note = h('div.field-hint'), pen = values.colours.pen || '#b8402a';
+        let drag = null;
+        const draw = () => {
+          const x = c.getContext('2d'); if (!x) return; x.drawImage(a.img, 0, 0, c.width, c.height); x.lineWidth = 2; x.strokeStyle = pen; x.fillStyle = pen;
+          if (preset.points) { const ps = (values.points || []).map(p => [p[0] * c.width, p[1] * c.height]); x.beginPath(); ps.forEach((p, i) => (i ? x.lineTo(p[0], p[1]) : x.moveTo(p[0], p[1]))); x.stroke(); ps.forEach((p, i) => { x.beginPath(); x.arc(p[0], p[1], 8, 0, 7); x.fill(); x.fillStyle = '#fff'; x.font = 'bold 11px sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(String(i + 1), p[0], p[1] + 0.5); x.fillStyle = pen; }); note.textContent = ps.length ? `${US.plural(ps.length, 'place')} – click for the next one.` : 'Click the places on the map, in the order the line should go. One place on its own gets a pin.'; return; }
+          const own = (values.boxes || []).length > 0, boxes = own ? values.boxes : US.mvfxMine.findPhrase(a.words, values.text.phrase);
+          for (const b of drag ? [drag] : boxes) x.strokeRect(b[0] * c.width, b[1] * c.height, b[2] * c.width, b[3] * c.height);
+          note.textContent = own ? 'Marking the boxes you drew.' : boxes.length ? `Found it, on ${US.plural(boxes.length, 'line')}.` : a.words && a.words.length ? 'That phrase isn’t in this page as it was read – check the spelling, or drag a box over the words.' : 'Drag a box over the words to mark (one box a line).';
+        };
+        c.addEventListener('pointerdown', e => { const p = at(e); if (preset.points) { values.points = (values.points || []).concat([p]).slice(0, 12); change(); draw(); return; } c.setPointerCapture && c.setPointerCapture(e.pointerId); drag = [p[0], p[1], 0, 0]; const from = p; c.onpointermove = m => { const q = at(m); drag = [Math.min(from[0], q[0]), Math.min(from[1], q[1]), Math.abs(q[0] - from[0]), Math.abs(q[1] - from[1])]; draw(); }; });
+        c.addEventListener('pointerup', () => { c.onpointermove = null; if (drag && drag[2] > 0.01 && drag[3] > 0.003) values.boxes = (values.boxes || []).concat([drag]).slice(0, 8); drag = null; change(); draw(); });
+        draw(); redrawMark = draw;
+        return h('div', c, note, h('div.row', preset.points ? ui.button('Take back the last', { small: true, kind: 'ghost', onClick: () => { values.points = (values.points || []).slice(0, -1); change(); draw(); } }) : null, ui.button(preset.points ? 'Start again' : 'Clear my boxes', { small: true, kind: 'ghost', onClick: () => { values.points = []; values.boxes = []; change(); draw(); } })));
+      }
+      let redrawMark = null;
+      /** The pack's styles: fonts and colours together, one press. */
+      function styleRow() {
+        const now = JSON.stringify([values.colours.text, values.colours.accent]);
+        return h('div.mvfx-styles', h('span.field-label', 'Style'), ...P().STYLES.map(s => { const sv = P().styleValues(s, fontCheck), on = JSON.stringify([sv.colours.text, sv.colours.accent]) === now && sv.fonts.serif === values.fonts.serif;
+          return h('button.mvfx-style' + (on ? '.on' : ''), { title: s.hint, style: { fontFamily: `"${sv.fonts.serif}", serif` }, onclick: () => { Object.assign(values.colours, sv.colours); values.fonts = Object.assign({}, values.fonts, sv.fonts); rev++; remember(preset, values); drawEditor(); play(); } }, h('i', { style: { background: s.colours.accent } }), s.name); }));
+      }
+
+      /* ---------- for the whole film: names, markers, one style ---------- */
+      const FM = () => US.mvfxFilm;
+      let lastAdded = [];
+      const filmBox = h('div');
+      const takeOffBtn = () => (lastAdded.length ? ui.button(`Take ${lastAdded.length === 1 ? 'it' : 'them'} off again`, { small: true, kind: 'ghost', onClick: () => US.jobs.run({ title: 'mVFX: take titles off', tool: 'mvfx' }, async () => { const n = await FM().takeOff(lastAdded); lastAdded = []; US.clear(filmBox); say(`${US.plural(n, 'title')} taken off.`, 'ok'); return { summary: `${US.plural(n, 'title')} taken off` }; }).catch(() => null) }) : null);
+      const tell = r => `${US.plural(r.added.length, 'title')} added${r.failed.length ? ` · ${r.failed.length} didn’t go on: ${r.failed[0].why}` : ''}`;
+      /** A list to look through before anything is added: a tick, a time, what it says. */
+      function checklist(rows, addLabel, make) {
+        const go = ui.actionButton('Add', () => US.jobs.run({ title: `mVFX: ${addLabel}`, tool: 'mvfx' }, async job => { const picked = rows.filter(r => r.on); if (!picked.length) return { summary: 'Nothing ticked' }; const r = await FM().addAll(picked.map(make), job); lastAdded = r.added; US.clear(filmBox); put(filmBox, ui.note(tell(r), r.failed.length ? 'warn' : 'info'), takeOffBtn()); say(tell(r), r.failed.length ? 'warn' : 'ok'); return { summary: tell(r) }; }).catch(() => null));
+        const count = () => { const n = rows.filter(r => r.on).length; const s = go.querySelector('span'); if (s) s.textContent = `Add ${US.plural(n, 'title')}`; go.disabled = !n; };
+        const el = h('div.mvfx-list', ...rows.map(r => h('div.mvfx-list-row', h('input', { type: 'checkbox', checked: r.on, onchange: e => { r.on = e.target.checked; count(); } }), h('span.mvfx-list-at', US.fmtDur(r.start)), r.body)), h('div.row', go));
+        count(); return el;
+      }
+      const nameStyles = () => P().PRESETS.filter(p => p.group === 'names' && p.id !== 'nm-place');
+      let nameStyle = get('film.name', 'nm-rule'), cardStyle = get('film.card', 'ti-chapter');
+      const filmRun = (title, fn) => () => { US.clear(filmBox); return US.jobs.run({ title: 'mVFX: ' + title, tool: 'mvfx' }, async job => { const r = await fn(job); return r || { summary: '' }; }).catch(() => null); };
+      const nameEveryone = filmRun('find who speaks', async job => {
+        const r = await FM().findPeople(job), rows = r.list.map(p => { const o = Object.assign({ on: !p.have && p.sure }, p); o.body = h('div.mvfx-list-body', h('b', US.keep(p.name)), ui.input({ value: p.role, placeholder: 'Title or role', onInput: x => { o.role = x; FM().rememberRole(p.name, x); } }), p.have ? h('span.field-hint', 'already has a title') : !p.sure ? h('span.field-hint', 'the AI wasn’t sure of this name') : !p.seen ? h('span.field-hint', 'other footage covers them when they first speak') : null); return o; });
+        put(filmBox, h('div.field-hint', `Everyone who speaks in “${r.seq.name}”, at the first moment they’re on screen while speaking${r.unnamed ? ` · ${US.plural(r.unnamed, 'voice')} without a name left out (name them in Story › Timeline › Who is who)` : ''}.`),
+          ui.field('Look', ui.select({ value: nameStyle, options: nameStyles().map(p => ({ value: p.id, label: p.label + ' – ' + p.sub })), onChange: x => { nameStyle = x; set('film.name', x); } })),
+          checklist(rows, 'name everyone', p => { const pr = P().byId(nameStyle) || P().byId('nm-rule'), v = valuesFor(pr); v.text = { name: p.name, role: p.role || '' }; v.duration = p.seconds; return { preset: pr, values: v, at: p.start }; }));
+        return { summary: `${US.plural(rows.length, 'person', 'people')} found` };
+      });
+      const fromMarkers = filmRun('titles from markers', async () => {
+        const info = await FM().openSeq(), list = FM().planMarkers(info.markers, info, 4.5);
+        if (!list.length) throw new US.UserError('NOTHING_FOUND', { title: 'There are no named markers in this sequence.', action: 'Add markers where the cards should go and give each one its words as its name.' });
+        const cards = P().PRESETS.filter(p => p.kind === 'motion' && ['titles', 'time', 'names'].includes(p.group) && (p.fields || []).length), rows = list.map(m => Object.assign({ on: !m.have }, m, { body: h('div.mvfx-list-body', h('b', US.keep(m.text)), m.have ? h('span.field-hint', 'already has a title') : null) }));
+        put(filmBox, h('div.field-hint', `A card at each named marker in “${info.name}”. A marker with a length sets how long its card stays. For a card with two lines, put a slash in the marker’s name: “Chapter two / The flood”.`),
+          ui.field('Look', ui.select({ value: cardStyle, options: cards.map(p => ({ value: p.id, label: p.label + ' – ' + p.sub })), onChange: x => { cardStyle = x; set('film.card', x); } })),
+          checklist(rows, 'titles from markers', m => { const pr = P().byId(cardStyle) || P().byId('ti-chapter'), v = valuesFor(pr), parts = m.text.split(/\s+\/\s+/); v.text = {}; (pr.fields || []).forEach((f, i) => { v.text[f.id] = parts[i] || ''; }); v.duration = m.seconds; return { preset: pr, values: v, at: m.start }; }));
+        return { summary: `${US.plural(rows.length, 'marker')} found` };
+      });
+      const restyle = filmRun('restyle every title', async job => { const r = await FM().restyleAll({ fonts: values.fonts, colours: values.colours }, job), t = `${US.plural(r.done, 'title')} restyled${r.kept ? ` · ${r.kept} already that way` : ''}${r.failed.length ? ` · ${r.failed.length} couldn’t be: ${r.failed[0].why}` : ''}`; put(filmBox, ui.note(t, r.failed.length ? 'warn' : 'info')); say(t, r.failed.length ? 'warn' : 'ok'); return { summary: t }; });
+      const film = ui.section('For the whole film', [
+        h('div.mvfx-film', ui.button('Name everyone…', { small: true, icon: 'mvfx', title: 'From Story’s transcripts: each person’s name, the first time they speak on screen', onClick: nameEveryone }), ui.button('Titles from markers…', { small: true, icon: 'mvfx', title: 'A card at every named marker', onClick: fromMarkers }), ui.button('Restyle every title', { small: true, icon: 'mvfx', title: 'The fonts and colours chosen here, on every animated title in the open sequence', onClick: restyle })),
+        h('div.field-hint', 'Name everyone and Titles from markers show you a list first. Restyle gives every animated title in the open sequence the fonts and colours chosen above.'), filmBox], { open: get('film.open', true), hint: 'many titles at once' });
+
       function drawBar() {
         US.clear(bar);
-        const ready = P().readiness(preset, RES), swap = preset.kind === 'motion' && replacing;
+        const ready = readyFor(preset), swap = preset.kind === 'motion' && replacing;
         const go = ui.actionButton(swap ? 'Replace the title on the timeline' : btnLabel(preset), () => run(preset), { block: false });
         if (!ready.ok) go.setEnabled(false);
         put(bar, h('div.mvfx-bar-what', h('div.mvfx-bar-name', h('span.mvfx-bar-kicker', 'Chosen'), h('span', preset.label), h('span.mvfx-bar-sub', preset.sub)), status), go);
       }
       function drawEditor() {
         US.clear(editor);
-        const ready = P().readiness(preset, RES), people = storyPeople();
-        const change = () => { rev++; remember(preset, values); drawPreview(); };
+        const ready = readyFor(preset), people = storyPeople();
+        redrawMark = null;
+        const change = () => { rev++; remember(preset, values); drawPreview(); if (redrawMark) redrawMark(); };
         const nudge = () => { rev++; drawPreview(); };
         const fields = (preset.fields || []).map(f => {
           const input = f.multiline ? h('textarea.input', { rows: 4, value: values.text[f.id] || '', oninput: e => { values.text[f.id] = e.target.value; change(); } }) : ui.input({ value: values.text[f.id] || '', placeholder: f.value, onInput: x => { values.text[f.id] = x; change(); } });
@@ -738,12 +862,13 @@
           const pick = people.length && /^(name|who|a|b|c)$/.test(f.id) ? ui.select({ placeholder: 'From Story…', options: people.map(n => ({ value: n, label: US.keep(n) })), onChange: n => { if (!n) return; values.text[f.id] = n; input.value = n; change(); } }) : null;
           return ui.field(f.label, pick ? h('div.row', input, pick) : input);
         });
+        const pictures = preset.pics ? picturesCard(change) : null;
         const motion = preset.kind === 'motion', use = motion ? M().uses(preset, values) : null;
         const roles = motion ? use.roles : Array.from(new Set((preset.layers || []).filter(l => l.type === 'text').map(l => l.role)));
         const av = P().available(fontCheck);
-        const fontSel = roles.map(r => ui.field(P().ROLES[r], ui.select({ value: values.fonts[r], options: av[r].concat(Object.keys(P().FAMILIES).filter(f => P().FAMILIES[f].role === r && !av[r].includes(f))).map(f => ({ value: f, label: f + (av[r].includes(f) ? '' : ' (not on this computer)') })), onChange: x => { values.fonts[r] = x; change(); } })));
+        const fontSel = roles.map(r => ui.field(P().ROLES[r], ui.select({ value: values.fonts[r], options: Array.from(new Set(av[r].concat(values.fonts[r] || [], Object.keys(P().FAMILIES).filter(f => P().FAMILIES[f].role === r)))).map(f => ({ value: f, label: f + ((P().FAMILIES[f] || {}).ours ? ' (comes with Ultra Studio)' : fontCheck(f) ? '' : ' (not on this computer)') })), onChange: x => { values.fonts[r] = x; change(); } })));
         const colourRoles = motion ? use.colours : Array.from(new Set((preset.layers || []).map(l => l.colour).concat(preset.kind === 'freeze' && preset.paint === 'box' ? ['accent'] : [])));
-        const colours = colourRoles.map(r => h('label.mvfx-colour', h('input', { type: 'color', value: values.colours[r] || '#ffffff', oninput: e => { values.colours[r] = e.target.value; change(); } }), h('span', { text: motion && !roles.length ? 'Line' : 'Text', accent: motion ? 'Marker' : 'Accent', muted: 'Second line', ink: 'Bar' }[r] || r)));
+        const colours = colourRoles.map(r => h('label.mvfx-colour', h('input', { type: 'color', value: values.colours[r] || '#ffffff', oninput: e => { values.colours[r] = e.target.value; change(); } }), h('span', { text: motion && !roles.length ? 'Line' : 'Text', accent: motion && preset.group === 'marks' ? 'Marker' : 'Accent', muted: 'Second line', ink: 'Bar', pen: 'Pen' }[r] || r)));
         const options = (preset.options || []).map(o => ui.field(o.label, ui.segmented({ value: (values.opt || {})[o.id] || o.value, options: o.choices, onChange: x => { values.opt = Object.assign({}, values.opt, { [o.id]: x }); change(); } })));
         const sliders = [];
         if (motion) {
@@ -758,7 +883,7 @@
         if (preset.kind === 'overlay' || preset.paint === 'paper') sliders.push(ui.slider({ label: 'Strength', min: 0.05, max: 1, step: 0.05, value: values.alpha != null ? values.alpha : (preset.alpha || 1), fmt: x => Math.round(x * 100) + '%', onInput: x => { values.alpha = x; nudge(); }, onChange: () => change() }));
         if (preset.kind === 'freeze' && preset.paint) sliders.push(h('div.row', ui.slider({ label: 'Spot across', min: 0.1, max: 0.9, step: 0.01, value: values.cx != null ? values.cx : 0.5, fmt: x => Math.round(x * 100) + '%', onInput: x => { values.cx = x; nudge(); }, onChange: () => change() }), ui.slider({ label: 'Spot down', min: 0.1, max: 0.9, step: 0.01, value: values.cy != null ? values.cy : 0.5, fmt: x => Math.round(x * 100) + '%', onInput: x => { values.cy = x; nudge(); }, onChange: () => change() })));
         if (preset.kind !== 'move' && preset.kind !== 'look') sliders.push(ui.slider({ label: preset.kind === 'transition' ? 'Length' : 'Length on the timeline', min: 0.3, max: 15, step: 0.1, value: preset.kind === 'transition' ? (values.seconds || preset.seconds || 1) : (values.duration || preset.duration || 5), fmt: x => x.toFixed(1) + ' s', onChange: x => { if (preset.kind === 'transition') values.seconds = x; else values.duration = x; change(); }, hint: RES && preset.kind !== 'transition' ? 'Resolve lays titles and generators 5 s long – trim them in the Timeline.' : '' }));
-        const push = motion && !RES ? ui.toggle({ label: 'Slow push in while it’s on screen', value: !!values.push, onChange: x => { values.push = x; remember(preset, values); } }) : null;
+        const push = motion && !RES && !preset.opaque ? ui.toggle({ label: 'Slow push in while it’s on screen', value: !!values.push, onChange: x => { values.push = x; remember(preset, values); } }) : null;
         // Premiere: the words as its own text layers (the Properties panel), or the whole title as one drawn clip
         const plan = motion ? editablePlan(preset, values, seqSize()) : null;
         const editable = plan && plan.ok ? ui.toggle({ label: 'Words as text layers (change them in Premiere’s Properties panel)', value: !!values.editable, hint: `${US.plural(plan.layers, 'text layer')} of Premiere’s own, in the same place, face, size and colour – its lines and pen strokes stay animated underneath. The letters fade in together instead of one by one.`, onChange: x => { values.editable = x; remember(preset, values); drawEditor(); } }) : null;
@@ -775,12 +900,14 @@
           h('div.mvfx-preview-wrap', preview, h('button.btn.small.ghost.mvfx-play', { title: 'Play it again', onclick: play }, US.icon('play', 14), h('span', 'Play'))),
           !ready.ok ? ui.note(ready.why, 'warn') : null,
           how,
+          pictures,
           fields.length || options.length ? ui.card(...fields, ...options) : null,
+          motion || preset.kind === 'title' ? styleRow() : null,
           editable ? ui.card(editable) : null,
           (colours.length || fontSel.length) ? ui.section('Colours and fonts', [colours.length ? h('div.mvfx-colours', colours) : null, ...fontSel].filter(Boolean), { open: false, hint: 'for the whole pack' }) : null,
           sliders.length ? ui.card(...sliders.concat(push ? [push] : [])) : null,
           film,
-          motion && !(editable && values.editable) ? h('div.field-hint', 'Added as one clip with a see-through background, drawn at this sequence’s size and frame rate. To change the words later, change them here and add it again, then delete the old clip.' + (RES ? '' : ' It’s kept in the project’s JMG Ultra Studio › mVFX folder.')) : null,
+          motion && !(editable && values.editable) ? h('div.field-hint', (preset.opaque ? 'Added as one clip that fills the frame, drawn at this sequence’s size and frame rate.' : 'Added as one clip with a see-through background, drawn at this sequence’s size and frame rate.') + ' To change it later, select it in the Timeline and press “Change the selected title…”.' + (RES ? '' : ' It’s kept in the project’s JMG Ultra Studio › mVFX folder.')) : null,
           onClipsKind(preset) ? ui.card(h('div.field-label', 'Apply to'), scopeSeg) : null,
           swap ? ui.note(`Changing the title at ${US.fmtDur(replacing.start)} – it will be replaced where it is.`, 'info') : null,
           loadBtn);
@@ -788,8 +915,9 @@
         drawPreview();
       }
       const install = RES ? ui.section('Resolve’s Effects Library', [h('div.field-hint', 'Every preset is also a Fusion title or generator you can drag from Effects Library › Titles / Generators › JMG Ultra Studio. The one you add from here is written (with your words in it) just before it’s inserted.'), h('div.row', { style: { marginTop: '6px' } }, ui.button('Install the whole pack', { small: true, icon: 'check', onClick: () => US.jobs.run({ title: 'mVFX: install the pack', tool: 'mvfx' }, async job => { const r = await installAll(job); say(r.summary, 'ok'); return r; }) }), h('span.field-hint', (() => { const i = get('installed', null); return i ? `${i.n} templates installed ${new Date(i.at).toLocaleDateString()}` : 'not installed yet'; })()))], { open: !get('installed', null), hint: 'Fusion templates' }) : null;
-      put(v.body, groupSeg, grid, editor, install, bar);
+      put(v.body, groupSeg, grid, editor, film, install, bar);
       drawGrid(); drawEditor();
+      fontsReady().then(() => { fonts = null; rev++; if (!shown) return; drawEditor(); });
       return { el: v.el, onShow() { shown = true; t0 = performance.now(); drawPreview(); wake(); }, onHide() { shown = false; once = null; if (raf) cancelAnimationFrame(raf); raf = null; } };
     }
   });
@@ -814,5 +942,5 @@
     }
   });
 
-  US.mvfx = { apply, presetNamed, installAll, valuesFor, storyPeople, artDir, lutFile, paintPNG, renderMotion, renderFilm, selectedTitle, clipUnder, editablePlan, plateAnim };
+  US.mvfx = { apply, presetNamed, installAll, valuesFor, storyPeople, artDir, lutFile, paintPNG, renderMotion, renderFilm, selectedTitle, clipUnder, editablePlan, plateAnim, readyFor, grabFrame };
 })();

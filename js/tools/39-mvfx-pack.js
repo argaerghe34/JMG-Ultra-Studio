@@ -11,6 +11,10 @@
   /* ---------- fonts: a family per role, present on this computer; PostScript names for Premiere ---------- */
   // ps: [regular, bold]; Resolve takes the family + "Regular"/"Bold"
   const FAMILIES = {
+    // three that come with Ultra Studio (assets/fonts, open licence): the same on a Mac and a PC, for titles that are drawn
+    'EB Garamond': { ps: ['Georgia', 'Georgia-Bold'], role: 'serif', ours: true },
+    'Inter': { ps: ['ArialMT', 'Arial-BoldMT'], role: 'sans', ours: true },
+    'JetBrains Mono': { ps: ['CourierNewPSMT', 'CourierNewPS-BoldMT'], role: 'mono', ours: true },
     'Georgia': { ps: ['Georgia', 'Georgia-Bold'], role: 'serif' },
     'Baskerville': { ps: ['Baskerville', 'Baskerville-Bold'], role: 'serif' },
     'Palatino': { ps: ['Palatino-Roman', 'Palatino-Bold'], role: 'serif' },
@@ -44,9 +48,9 @@
   const ROLES = { serif: 'Serif (titles, quotes)', sans: 'Sans (names, roles)', mono: 'Typewriter (stamps, dates)', hand: 'Handwriting (notes, signatures)' };
   // the first family of each role that this computer has (document.fonts.check), else the last (always there)
   const PREFER = {
-    serif: ['Baskerville', 'Cochin', 'Cambria', 'Georgia', 'Palatino', 'Palatino Linotype', 'Cambria', 'Hoefler Text', 'Garamond', 'Times New Roman'],
-    sans: ['Helvetica Neue', 'Avenir Next', 'Segoe UI', 'Gill Sans', 'Calibri', 'Bahnschrift', 'Open Sans', 'Arial'],
-    mono: ['Menlo', 'American Typewriter', 'Consolas', 'Courier New'],
+    serif: ['Baskerville', 'EB Garamond', 'Cochin', 'Cambria', 'Georgia', 'Palatino', 'Palatino Linotype', 'Cambria', 'Hoefler Text', 'Garamond', 'Times New Roman'],
+    sans: ['Helvetica Neue', 'Avenir Next', 'Inter', 'Segoe UI', 'Gill Sans', 'Calibri', 'Bahnschrift', 'Open Sans', 'Arial'],
+    mono: ['Menlo', 'JetBrains Mono', 'American Typewriter', 'Consolas', 'Courier New'],
     hand: ['Bradley Hand', 'Noteworthy', 'Ink Free', 'Segoe Print', 'Segoe Script', 'Marker Felt', 'Comic Sans MS']
   };
   /** Which families this computer has. check(family) -> bool (document.fonts.check in the panel, a stub in tests). */
@@ -57,6 +61,28 @@
       out[role] = list.length ? list : [PREFER[role][PREFER[role].length - 1]];
     }
     return out;
+  }
+  /**
+   * Styles for the whole pack: fonts (the first of each list this computer has) and colours, set together.
+   * -> applied with styleValues(kit, available).
+   */
+  const STYLES = [
+    { id: 'quiet', name: 'Quiet', hint: 'classic serif capitals, off-white', fonts: { serif: ['Baskerville', 'EB Garamond'], sans: ['Avenir Next', 'Inter'], mono: ['Menlo', 'JetBrains Mono'] }, colours: { text: '#f4f1ea', muted: '#b9b4a8', accent: '#c9a96a', pen: '#b8402a' } },
+    { id: 'archive', name: 'Archive', hint: 'warm, like an old print', fonts: { serif: ['Cochin', 'EB Garamond'], sans: ['Gill Sans', 'Inter'], mono: ['American Typewriter', 'Courier New'] }, colours: { text: '#f0e4c8', muted: '#b8a67e', accent: '#c4813d', pen: '#8f3a22' } },
+    { id: 'modern', name: 'Modern', hint: 'clean sans, white', fonts: { serif: ['Inter', 'Avenir Next'], sans: ['Inter', 'Avenir Next'], mono: ['JetBrains Mono', 'Menlo'] }, colours: { text: '#ffffff', muted: '#aeb4bb', accent: '#ff6b3d', pen: '#ff4a2e' } },
+    { id: 'case', name: 'Case file', hint: 'typewriter, red pencil', fonts: { serif: ['American Typewriter', 'Courier New'], sans: ['JetBrains Mono', 'Menlo'], mono: ['JetBrains Mono', 'Menlo'] }, colours: { text: '#e9e6df', muted: '#9a978f', accent: '#d0402f', pen: '#d0402f' } },
+    { id: 'literary', name: 'Literary', hint: 'book type, cool grey', fonts: { serif: ['EB Garamond'], sans: ['Gill Sans', 'Inter'], mono: ['Menlo', 'JetBrains Mono'] }, colours: { text: '#f2f3f1', muted: '#a3aaad', accent: '#8fb0b8', pen: '#2f6f86' } }
+  ];
+  /** A style's fonts and colours for this computer. has(family) -> bool. */
+  function styleValues(style, has) {
+    const fonts = {}; for (const r of Object.keys(style.fonts)) fonts[r] = style.fonts[r].find(has) || style.fonts[r][style.fonts[r].length - 1];
+    return { fonts, colours: Object.assign({}, style.colours) };
+  }
+  /** The values with every font one the editor itself can find (ours are only known to the panel): for text layers and Fusion titles. */
+  function installedFonts(v, has) {
+    const fonts = Object.assign({}, v.fonts);
+    for (const r of Object.keys(fonts)) if ((FAMILIES[fonts[r]] || {}).ours) fonts[r] = (PREFER[r] || []).find(f => !(FAMILIES[f] || {}).ours && has(f)) || { serif: 'Georgia', sans: 'Arial', mono: 'Courier New' }[r];
+    return Object.assign({}, v, { fonts });
   }
   /** The PostScript name Premiere wants. Unknown families: a guess from the name. */
   function psName(family, bold) {
@@ -71,7 +97,7 @@
   // colour (text|accent|muted|ink), x, y (fractions of the frame; y = the line's middle), align (left|centre|right),
   // anim (fade|rise|slide|wipe|none), maxWidth (fraction)} or rect {x, y, w, h (fractions, top-left), colour,
   // anim (fade|grow|growY|none), radius?}. Colours are roles the user can change; values below are the defaults.
-  const DOC = { text: '#f4f1ea', accent: '#c9a96a', muted: '#b9b4a8', ink: '#101010' };
+  const DOC = { text: '#f4f1ea', accent: '#c9a96a', muted: '#b9b4a8', ink: '#101010', pen: '#b8402a' };
   const NAME = { id: 'name', label: 'Name', value: 'Ruth Adler' }, ROLE = { id: 'role', label: 'Title or role', value: 'Founder, Riverside Trust' };
   const T = (o) => Object.assign({ type: 'text', role: 'sans', size: 0.045, bold: false, caps: false, tracking: 0, colour: 'text', align: 'left', anim: 'fade' }, o);
   const R = (o) => Object.assign({ type: 'rect', colour: 'accent', anim: 'fade' }, o);
@@ -532,5 +558,5 @@
   /** A short file-safe tag of the values, so the same picture is painted once. */
   function hashOf(obj) { let h = 2166136261; for (const ch of JSON.stringify(obj)) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619) >>> 0; } return h.toString(36); }
 
-  US.mvfxPack = { PRESETS, GROUPS, FAMILIES, ROLES, PREFER, DOC, FILM, byId, defaults, wordsOf, available, psName, paint, paintArt, paintDustFilm, filmPlan, premiereLayers, textPlacement, moveKeys, readiness, hashOf, rng, ease, wrap, cssFont, hexToRgb, fontFor, sourceTextFB, readSourceTextFB, FB_BASIC_TITLE };
+  US.mvfxPack = { STYLES, styleValues, installedFonts, PRESETS, GROUPS, FAMILIES, ROLES, PREFER, DOC, FILM, byId, defaults, wordsOf, available, psName, paint, paintArt, paintDustFilm, filmPlan, premiereLayers, textPlacement, moveKeys, readiness, hashOf, rng, ease, wrap, cssFont, hexToRgb, fontFor, sourceTextFB, readSourceTextFB, FB_BASIC_TITLE };
 })();

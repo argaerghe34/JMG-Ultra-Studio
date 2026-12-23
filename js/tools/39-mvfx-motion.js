@@ -32,11 +32,12 @@
   //          at (s), dur (s, one letter's fade), spread (s, first letter to last), maxWidth, lineHeight, until (s),
   //          base (a size: sit on the baseline a line of that size would have – small text beside larger)}
   //          – or the span's keys on the item itself for one style
-  //  line   {x1, y1, x2, y2, w, colour, at, dur, from ('start'|'centre')}
+  //  line   {x1, y1, x2, y2, w, colour, at, dur, from ('start'|'centre'), even}
   //  ticks  {x, y, w, n, every, h, colour, at, dur, slide (tick spacings moved across the clip)}
   //  stroke {pts:[[x, y]…], w, colour, at, dur, wobble, head (an arrow head), close}
   //  plate  {colour, alpha, at, dur}           a dimming layer over the whole frame
   //  bar    {x, y, w, h, colour, alpha, at, dur}   a marker-pen bar that draws on
+  //  – and whatever TYPES adds (see below)
   // Sizes are fractions of the frame height (of a 16:9 frame as wide as this one, if the frame is taller than that);
   // x and y are fractions of the frame. Colours are roles: text, muted, accent.
   const F = (id, label, value, o) => Object.assign({ id, label, value }, o);
@@ -259,6 +260,16 @@
     { id: 'marks', name: 'Marks', hint: 'arrows, circles, pointers' }
   ];
 
+  /**
+   * More kinds of item than the ones drawn here (numbers: 39-mvfx-numbers.js, pictures: 39-mvfx-my-pictures.js):
+   * TYPES[t] = {lay(it, env) -> a laid-out item (or several, or null), draw(ctx, item, t, how), uses?(it) -> {roles, colours}}.
+   * env: {W, H, unit, sc, px(x, y, turn), colour(role), fonts, width(font, text), v, preset, total, pic(id), seen(t), scene}.
+   * how: {scene, leave (1 → 0 as it goes), shadow(on)}. add() puts presets and groups in the pack; it has to run
+   * before 39-mvfx-pack.js, which is why those files sort before it.
+   */
+  const TYPES = {};
+  const add = (presets, groups, tile) => { PRESETS.push(...presets); GROUPS.push(...(groups || [])); Object.assign(TILE, tile || {}); };
+
   /** A slightly uneven hand-drawn ring round (cx, cy), a little more than once round so the ends cross. */
   function ring(cx, cy, rx, ry, seed) {
     const r = rng(seed), pts = [], n = 22, a0 = -2.2 + r() * 0.4;
@@ -303,10 +314,11 @@
       return [ax * W + dx + (Number(v.dx) || 0) * W, ay * H + dy + (Number(v.dy) || 0) * H];
     };
     const fonts = Object.assign({ serif: 'Georgia', sans: 'Arial', mono: 'Courier New', hand: 'cursive' }, v.fonts || {});
-    const colour = role => (v.colours && v.colours[role]) || { text: '#f4f1ea', muted: '#b9b4a8', accent: '#c9a96a' }[role] || role || '#f4f1ea';
-    const src = preset.build ? preset.build(v, total) : preset.items;
+    const colour = role => (v.colours && v.colours[role]) || { text: '#f4f1ea', muted: '#b9b4a8', accent: '#c9a96a', pen: '#b8402a' }[role] || role || '#f4f1ea';
+    const pic = id => (opts && opts.pics ? opts.pics(id) : null) || null;
+    const src = preset.build ? preset.build(v, total, pic) : preset.items;
     // opts.text === false: the words are left out of the drawing (they go on as the editor's own text layers instead)
-    const scene = { W, H, unit, total, outSec, outStart, inEnd: 0, busy: [], items: [], shadow: v.shadow != null ? Number(v.shadow) : (preset.shadow || 0), noText: !!(opts && opts.text === false) };
+    const scene = { W, H, unit, total, outSec, outStart, inEnd: 0, busy: [], items: [], shadow: v.shadow != null ? Number(v.shadow) : (preset.shadow || 0), noText: !!(opts && opts.text === false), opaque: !!preset.opaque };
     const wCache = {};
     const width = (font, s) => { const k = font + '|' + s; if (wCache[k] == null) { ctx.font = font; wCache[k] = ctx.measureText(s).width; } return wCache[k]; };
     const seen = t => { if (t > scene.inEnd) scene.inEnd = t; };
@@ -402,12 +414,17 @@
         scene.items.push({ t: 'text', reveal, native, glyphs: ink, blur: reveal === 'letters' ? 0.14 : reveal === 'fade' ? 0.06 : 0, rise: reveal === 'rise' ? basePx * 0.35 : 0, box: { x: Math.min(...glyphs.map(g => g.x)), y: top - basePx * 0.6, w: blockW, h: rows.length * lh }, lh: basePx * 1.15 });
         return;
       }
+      if (TYPES[it.t]) {
+        const got = TYPES[it.t].lay(it, { W, H, unit, sc, px, colour, fonts, width, v, preset, total, pic, seen, scene });
+        for (const x of Array.isArray(got) ? got : [got]) if (x) scene.items.push(Object.assign({ t: it.t }, x));
+        return;
+      }
       const dur = it.dur != null ? it.dur : 0.8, lw = Math.max(1, (it.w || 0.002) * unit * Math.sqrt(sc));
       if (it.t === 'line') {
         const a = px(it.x1, it.y1, true), b = px(it.x2, it.y2, true);
         // stretch: the line's length about its middle
         const k = preset.stretch && v.stretch ? Number(v.stretch) : 1, mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2;
-        scene.items.push({ t: 'line', a: [mx + (a[0] - mx) * k, my + (a[1] - my) * k], b: [mx + (b[0] - mx) * k, my + (b[1] - my) * k], lw, colour: colour(it.colour || 'text'), at, dur, from: it.from || 'start' });
+        scene.items.push({ t: 'line', a: [mx + (a[0] - mx) * k, my + (a[1] - my) * k], b: [mx + (b[0] - mx) * k, my + (b[1] - my) * k], lw, colour: colour(it.colour || 'text'), at, dur, from: it.from || 'start', even: !!it.even });
       } else if (it.t === 'ticks') {
         const a = px(it.x, it.y, false), b = px(it.x + it.w, it.y, false);
         scene.items.push({ t: 'ticks', x: a[0], y: a[1], w: b[0] - a[0], n: it.n, every: it.every || 5, h: (it.h || 0.012) * unit * sc, lw: Math.max(1, 0.0014 * unit), colour: colour(it.colour || 'muted'), at, dur, slide: it.slide || 0, slideAt: it.slideAt || 0, slideDur: it.slideDur || 1 });
@@ -415,7 +432,7 @@
       } else if (it.t === 'stroke') {
         const raw = it.pts.map(p => px(p[0], p[1], true)), pts = it.straight ? raw : smooth(raw, 14), len = [0];
         for (let i = 1; i < pts.length; i++) len.push(len[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
-        scene.items.push({ t: 'stroke', pts, len, lw, colour: colour(it.colour || 'text'), at, dur, head: it.head ? it.head * unit * sc : 0 });
+        scene.items.push({ t: 'stroke', pts, len, lw, colour: colour(it.colour || 'text'), at, dur, head: it.head ? it.head * unit * sc : 0, even: !!it.even });
       } else if (it.t === 'plate') {
         scene.items.push({ t: 'plate', colour: it.colour || '#000000', alpha: it.alpha != null ? it.alpha : 0.5, at, dur });
       } else if (it.t === 'bar') {
@@ -429,6 +446,8 @@
   }
 
   /* ---------- drawing a scene at a time ---------- */
+  /** How much of a line is drawn at t: eased, or at one steady pace (even: a chart, where dots open as the line reaches them). */
+  const pace = (it, t) => (it.even ? clamp01((t - it.at) / it.dur) : easeInOut((t - it.at) / it.dur));
   /** Draw the scene as it looks t seconds in, over whatever is on the canvas already (nothing is cleared). */
   function draw(ctx, scene, t) {
     const { unit, outStart, outSec } = scene, leave = 1 - easeIn((t - outStart) / outSec);
@@ -440,6 +459,7 @@
     const shadow = on => { if (on && scene.shadow > 0) { ctx.shadowColor = `rgba(0,0,0,${Math.min(0.9, 0.75 * scene.shadow)})`; ctx.shadowBlur = unit * 0.014; ctx.shadowOffsetY = unit * 0.002; } else { ctx.shadowColor = 'rgba(0,0,0,0)'; ctx.shadowBlur = 0; ctx.shadowOffsetY = 0; } };
     shadow(true);
     for (const it of scene.items) {
+      if (TYPES[it.t]) { ctx.save(); TYPES[it.t].draw(ctx, it, t, { scene, leave, shadow }); ctx.restore(); if ('filter' in ctx) ctx.filter = 'none'; shadow(true); continue; }
       if (it.t === 'text') {
         if (scene.noText) continue;
         for (const g of it.glyphs) {
@@ -454,7 +474,7 @@
         }
         if ('filter' in ctx) ctx.filter = 'none';
       } else if (it.t === 'line') {
-        const p = easeInOut((t - it.at) / it.dur);
+        const p = pace(it, t);
         if (p <= 0 || leave <= 0.003) continue;
         const ax = it.from === 'centre' ? (it.a[0] + it.b[0]) / 2 - (it.b[0] - it.a[0]) * p / 2 : it.a[0], ay = it.from === 'centre' ? (it.a[1] + it.b[1]) / 2 - (it.b[1] - it.a[1]) * p / 2 : it.a[1];
         const bx = it.from === 'centre' ? (it.a[0] + it.b[0]) / 2 + (it.b[0] - it.a[0]) * p / 2 : it.a[0] + (it.b[0] - it.a[0]) * p, by = it.from === 'centre' ? (it.a[1] + it.b[1]) / 2 + (it.b[1] - it.a[1]) * p / 2 : it.a[1] + (it.b[1] - it.a[1]) * p;
@@ -476,7 +496,7 @@
         }
         ctx.lineCap = 'round';
       } else if (it.t === 'stroke') {
-        const p = easeInOut((t - it.at) / it.dur);
+        const p = pace(it, t);
         if (p <= 0 || leave <= 0.003) continue;
         const total = it.len[it.len.length - 1], want = total * p;
         ctx.globalAlpha = leave; ctx.strokeStyle = it.colour; ctx.lineWidth = it.lw;
@@ -553,9 +573,10 @@
     for (const it of src) {
       if (it.t === 'text') for (const sp of it.spans || [it]) { roles.add(sp.role || it.role || 'serif'); colours.add(sp.colour || it.colour || 'text'); }
       else if (it.t === 'plate') continue;
+      else if (TYPES[it.t]) { const u = TYPES[it.t].uses ? TYPES[it.t].uses(it) : {}; (u.roles || []).forEach(r => roles.add(r)); (u.colours || []).forEach(c => colours.add(c)); }
       else colours.add(it.colour || (it.t === 'bar' ? 'accent' : it.t === 'ticks' ? 'muted' : 'text'));
     }
-    return { roles: Array.from(roles), colours: Array.from(colours).filter(c => /^(text|muted|accent)$/.test(c)) };
+    return { roles: Array.from(roles), colours: Array.from(colours).filter(c => /^(text|muted|accent|pen)$/.test(c)) };
   }
 
   /** The words of a scene as text layers for the editor: [{text, family, bold, italic, px, colour, cx, cy, width, tracking, anim}]. */
@@ -563,5 +584,5 @@
   /** Is there anything but words in a scene (rules, strokes, bars) – what's still drawn when the words go on as text layers. */
   const hasArt = scene => scene.items.some(it => it.t !== 'text');
 
-  US.mvfxMotion = { PRESETS, GROUPS, TILE, uses, prepare, draw, frames, holdTime, nativeText, hasArt, parseDate, weekday, ring, wobble, smooth, rng, easeOut, easeIn, easeInOut, cssFont, rgba };
+  US.mvfxMotion = { PRESETS, GROUPS, TILE, TYPES, add, make: M, field: F, CAP, lines, pair, clamp01, uses, prepare, draw, frames, holdTime, nativeText, hasArt, parseDate, weekday, ring, wobble, smooth, rng, easeOut, easeIn, easeInOut, cssFont, rgba };
 })();
