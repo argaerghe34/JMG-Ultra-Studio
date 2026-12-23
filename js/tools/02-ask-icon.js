@@ -102,7 +102,7 @@
   }
   function tell(btn) {
     if (close) close();
-    const [start, end] = next(), icon = btn.querySelector('.askicon'), still = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
+    const [start, end] = next(), icon = btn.querySelector('.askicon'), still = !US.motion.wanted() || US.motion.reduced();
     const box = h('div.ask-joke', { role: 'status' }, h('div', US.keep(start)), h('div.ask-joke-end', US.keep(end)));
     const r = (icon || btn).getBoundingClientRect(), up = Math.max(6, window.innerHeight - r.bottom - 6);
     box.style.left = (btn.getBoundingClientRect().right + 8) + 'px'; box.style.bottom = up + 'px';

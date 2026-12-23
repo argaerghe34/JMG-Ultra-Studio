@@ -4,7 +4,7 @@
    (US.chatView – Producer's chat is the same screen with its own persona). Dictation is in 40-assistant-dictate.js. */
 (function () {
   'use strict';
-  const US = window.US, h = US.h, ui = US.ui;
+  const US = window.US, h = US.h, ui = US.ui, M = US.motion;
 
   /* ---------- planning (pure, unit-tested) ---------- */
   /** Resolve's words back to the Premiere words the actions' match() expect ("timeline" also means a sequence). */
@@ -246,19 +246,15 @@
     for (const sel of [modeSel, modelSel, limitSel]) sel.addEventListener('change', () => drawSettings());
 
     const DOT = { thinking: 'The AI is thinking', working: 'Working in the editor', waiting: 'Waiting its turn', asking: 'Waiting for you' };
+    // The tabs are made anew only when something on them changed, so a chat's progress never cuts a move (or a click) short.
+    let tabSig = null;
+    const tabEls = () => tabs.querySelectorAll('[data-key]'), tabOf = c => Array.from(tabEls()).find(e => e.dataset.key === c.id), tabIn = { key: e => e.dataset.key, enter: e => M.enter([e], { from: 'left' }) };
+    /** The person switches chat: the chosen mark slides over. */
+    function pick(c) { const was = M.on() && M.box(tabs.querySelector('.chat-tab.on')); show(c); if (was) M.slide(tabs, was, tabs.querySelector('.chat-tab.on'), { cls: 'chat-mark' }); }
     function drawTabs() {
-      US.clear(tabs);
-      for (const c of chats) {
-        tabs.appendChild(h('button.chat-tab' + (c === cur ? '.on' : ''), { title: c.status !== 'idle' ? `${c.title} – ${DOT[c.status] || ''}` : c.title, onclick: () => show(c) },
-          c.status !== 'idle' ? h('span.chat-dot.' + c.status) : null, h('span.chat-tab-name', c.title),
-          chats.length > 1 || c.items.length ? h('span.chat-tab-x', { title: c.status !== 'idle' ? 'Stop and close this chat' : 'Close this chat (it stays under Earlier)', onclick: e => { e.stopPropagation(); close(c); } }, '×') : null));
-      }
-      tabs.appendChild(h('button.chat-tab.chat-new', { title: 'New chat – it can work while the others do', onclick: () => show(add()) }, '+'));
-      const old = earlier();
-      if (old.length) {
-        const sel = ui.select({ options: old.slice(0, 30).map(x => ({ value: x.id, label: x.title })), placeholder: 'Earlier…', onChange: id => { const s = earlier().find(x => x.id === id); if (s) { const c = C.fromStored(s); chats.push(c); mount(c); show(c); keep(); } } });
-        sel.classList.add('chat-earlier'); tabs.appendChild(sel);
-      }
+      const old = earlier(), sig = JSON.stringify([chats.map(c => [c.id, c === cur, c.status, c.title, !!c.items.length]), old.slice(0, 30).map(x => [x.id, x.title])]);
+      if (sig !== tabSig) { tabSig = sig; makeTabs(old); }
+      for (const c of chats) c.logEl.classList.toggle('asking', c.status === 'asking');
       const busy = chats.filter(c => c.status !== 'idle').length;
       counter.textContent = busy ? `${US.plural(busy, 'chat')} working` : '';
       const mine = cur && cur.status !== 'idle';
@@ -269,6 +265,19 @@
       undoAllBtn.disabled = !!mine;
       drawCost(); drawWorking(); drawAnswers(); drawSettings(); drawFollow(); railMark();
     }
+    function makeTabs(old) {
+      Array.from(tabs.children).forEach(e => { if (!e.classList.contains('thumb')) e.remove(); });
+      for (const c of chats) {
+        tabs.appendChild(h('button.chat-tab' + (c === cur ? '.on' : ''), { dataset: { key: c.id }, title: c.status !== 'idle' ? `${c.title} – ${DOT[c.status] || ''}` : c.title, onclick: () => pick(c) },
+          c.status !== 'idle' ? h('span.chat-dot.' + c.status) : null, h('span.chat-tab-name', c.title),
+          chats.length > 1 || c.items.length ? h('span.chat-tab-x', { title: c.status !== 'idle' ? 'Stop and close this chat' : 'Close this chat (it stays under Earlier)', onclick: e => { e.stopPropagation(); M.glide(tabEls, () => { const t = tabOf(c); if (t) M.leave(t); close(c); }, tabIn); } }, '×') : null));
+      }
+      tabs.appendChild(h('button.chat-tab.chat-new', { dataset: { key: '+' }, title: 'New chat – it can work while the others do', onclick: () => { M.glide(tabEls, () => show(add()), tabIn); arrive(cur.logEl.lastChild); } }, '+'));
+      if (old.length) {
+        const sel = ui.select({ options: old.slice(0, 30).map(x => ({ value: x.id, label: x.title })), placeholder: 'Earlier…', onChange: id => { const s = earlier().find(x => x.id === id); if (s) { const c = C.fromStored(s); M.glide(tabEls, () => { chats.push(c); mount(c); show(c); }, tabIn); keep(); } } });
+        sel.classList.add('chat-earlier'); sel.dataset.key = 'earlier'; tabs.appendChild(sel);
+      }
+    }
     /** Chats kept with the project: the open ones and, under Earlier, the ones closed (the newest 30). */
     // in the project's own store (not projectSettings: that falls back to the last project's value, and chats belong to one project)
     const pstore = () => US.projectStore((US.ctx && US.ctx.project && (US.ctx.project.path || US.ctx.project.name)) || 'none');
@@ -277,8 +286,8 @@
     const earlier = () => stored().closed.filter(x => !chats.some(c => c.id === x.id));
     const keep = US.debounce(() => { try { const s = stored(); store({ open: chats.filter(c => c.items.length).map(C.toStored), closed: s.closed.filter(x => !chats.some(c => c.id === x.id)).slice(0, 30) }); } catch (e) { /* a convenience */ } }, 600);
     function add() { const c = C.newChat({ model: set('model', 'auto'), always: !!set('always', false), persona: PERSONA }); chats.push(c); mount(c); return c; }
-    function mount(c) { c._resume = (chat, f) => converse(chat, f.text, { unattended: true }); c._changed = () => { drawTabs(); keep(); }; c.logEl = h('div.chat.hidden'); c.bubbles = []; logs.appendChild(c.logEl); if (c.items.length) { for (const it of c.items) render(c, it, true); } else greet(c); }
-    function show(c) { cur = c; for (const x of chats) x.logEl.classList.toggle('hidden', x !== c); drawTabs(); drawModels(); const last = c.logEl.lastChild; if (last && last.scrollIntoView) last.scrollIntoView({ block: 'end' }); setTimeout(() => input.focus(), 30); }
+    function mount(c) { c._resume = (chat, f) => converse(chat, f.text, { unattended: true }); c._changed = () => { drawTabs(); keep(); }; c.logEl = h('div.chat.hidden'); c.bubbles = []; logs.appendChild(c.logEl); quietly(() => { if (c.items.length) { for (const it of c.items) render(c, it, true); } else greet(c); }); }
+    function show(c) { cur = c; for (const x of chats) x.logEl.classList.toggle('hidden', x !== c); drawTabs(); drawModels(); land(); setTimeout(() => input.focus(), 30); }
     function close(c) {
       for (const f of c.followups || []) C.cancelFollowUp(c, f.id);
       C.disarm(c);
@@ -293,14 +302,21 @@
     /* ----- the working row: what it is doing right now, with the live steps one click away ----- */
     const workText = h('span.chat-working-text'), liveList = h('ol.chat-trace');
     const liveBox = h('div.chat-behind.hidden', liveList);
-    const liveBtn = h('button.btn.small.ghost.chat-behind-btn', { title: 'Everything it is doing, step by step, as it happens', onclick: () => { liveBox.classList.toggle('hidden'); liveBtn.classList.toggle('open', !liveBox.classList.contains('hidden')); } }, US.icon('chevron', 12), h('span', 'Behind the scenes'));
+    const liveBtn = h('button.btn.small.ghost.chat-behind-btn', { title: 'Everything it is doing, step by step, as it happens', onclick: () => liveFold() }, US.icon('chevron', 12), h('span', 'Behind the scenes'));
     const working = h('div.chat-working.hidden', { role: 'status', 'aria-live': 'polite' }, h('div.row', h('span.chat-working-dots', { 'aria-hidden': 'true' }, h('i'), h('i'), h('i')), workText, liveBtn), liveBox);
+    /** The list opens inside the pinned bottom, which grows upwards: what is above it glides too. */
+    function liveFold() {
+      M.glide(() => [followBar, working.firstChild].concat(M.below(working)), () => { liveBox.classList.toggle('hidden'); liveBtn.classList.toggle('open', !liveBox.classList.contains('hidden')); }, { t: 'settle' });
+      if (!liveBox.classList.contains('hidden')) M.enter(liveBox, { by: 6 });
+    }
     const KIND = { read: 'Reading', ai: 'AI', plan: 'Plan', call: 'Step', result: 'Result', check: 'Check', retry: 'Retry', error: 'Problem', ask: 'You', risk: 'Warning', report: 'Report', undo: 'Undo' };
     const clock = at => { try { return new Date(at).toLocaleTimeString('en-GB', { hour12: false }); } catch (e) { return ''; } };
     const traceRow = t => h('li.chat-trace-row.kind-' + t.kind, h('span.chat-trace-time', clock(t.at)), h('span.chat-trace-kind', KIND[t.kind] || t.kind), h('span.chat-trace-text', US.say(t.text), t.detail ? h('div.chat-trace-detail', US.say(t.detail)) : null));
+    let workFor = null;   // the chat the row was last drawn for
     function drawWorking() {
-      const line = cur ? C.workingLine(cur) : '';
+      const line = cur ? C.workingLine(cur) : '', starts = line && workFor === cur && working.classList.contains('hidden'); workFor = cur;
       working.classList.toggle('hidden', !line);
+      if (starts) M.enter(working, { by: 6 });   // it has just begun: not on another chat's, or on its next line
       working.classList.toggle('waiting', !!cur && (cur.status === 'asking' || cur.status === 'waiting'));
       workText.textContent = US.say(line);
       if (!line) return;
@@ -349,7 +365,7 @@
     document.documentElement.addEventListener('mouseenter', railLook);
 
     /* ----- answers to a question: buttons just above the one chat box ----- */
-    const answers = h('div.chat-answers.hidden');
+    const answers = h('div.chat-answers.hidden'), asked = new WeakSet();   // questions already shown: redrawn often, but they come in once
     function drawAnswers() {
       const a = cur && cur.status === 'asking' ? cur.ask : null;
       US.clear(answers);
@@ -357,6 +373,7 @@
       if (a) {
         if (a.options && a.options.length) answers.appendChild(h('div.chat-chips', a.options.map(x => h('button.chip.chat-option', { title: 'Answer with this', onclick: () => a.done(x) }, US.say(x)))));
         if (a.picker) answers.appendChild(a.picker);
+        if (!asked.has(a)) { asked.add(a); M.enter(answers, { by: 6 }); land(true); }
       }
       const p = cur && cur.status === 'asking' && cur.pending ? cur.pendingKind : '';
       input.placeholder = p === 'question' ? US.say(`Your answer to: ${cur.ask ? cur.ask.question : 'the question'}`) : p === 'approve' ? 'Type yes to go ahead – or say what you’d like instead' : p === 'limit' ? 'Type “carry on”, or “stop”' : PLACEHOLDER;
@@ -368,7 +385,7 @@
     const micLevel = h('span.chat-mic-level', h('i')), micTime = h('span.chat-mic-time');
     const micBtn = h('button.icon-btn.chat-mic', { title: 'Dictate – speak your request. It is turned into words on this computer; nothing you say is sent anywhere.', 'aria-label': 'Dictate', onclick: () => mic() }, US.icon('mic', 18));
     const micRow = h('div.chat-mic-row.hidden', micLevel, micTime, h('span.grow'), ui.button('Cancel', { small: true, kind: 'ghost', onClick: () => micCancel() }), ui.button('Done', { small: true, kind: 'primary', onClick: () => mic() }));
-    function micDraw(text) { micBtn.classList.toggle('recording', micState === 'recording'); micBtn.classList.toggle('busy', micState === 'busy'); micRow.classList.toggle('hidden', micState === 'idle'); micRow.classList.toggle('busy', micState === 'busy'); if (text != null) micTime.textContent = text; }
+    function micDraw(text) { micBtn.classList.toggle('recording', micState === 'recording'); micBtn.classList.toggle('busy', micState === 'busy'); const shown = !micRow.classList.contains('hidden'); micRow.classList.toggle('hidden', micState === 'idle'); if (!shown && micState !== 'idle') M.enter(micRow, { by: 6 }); micRow.classList.toggle('busy', micState === 'busy'); if (text != null) micTime.textContent = text; }
     function micCancel() { if (rec) { try { rec.cancel(); } catch (e) { /* stopped */ } rec = null; } micState = 'idle'; micDraw(''); }
     async function mic() {
       if (!D) return;
@@ -389,17 +406,30 @@
       if (!eng.id) { ui.toast({ type: 'warn', title: eng.why, text: eng.action, timeout: 12000 }); return; }
       try {
         micState = 'busy'; micDraw('Starting the microphone…');
-        rec = await D.start({ onLevel: (lv, secs) => { micLevel.firstChild.style.width = Math.round(lv * 100) + '%'; micTime.textContent = `Listening… ${US.fmtDur ? US.fmtDur(secs) : Math.round(secs) + ' s'} – press Done when you’ve finished`; }, onLimit: () => mic() });
+        rec = await D.start({ onLevel: (lv, secs) => { micLevel.firstChild.style.transform = `scaleX(${Math.max(0, Math.min(1, lv)).toFixed(2)})`; micTime.textContent = `Listening… ${US.fmtDur ? US.fmtDur(secs) : Math.round(secs) + ' s'} – press Done when you’ve finished`; }, onLimit: () => mic() });
         micState = 'recording'; micDraw('Listening… press Done when you’ve finished');
       } catch (e) { rec = null; micState = 'idle'; micDraw(''); ui.showError(e); }
     }
 
     /* ----- what a chat shows ----- */
+    /** To the newest message: the end of what scrolls, as the chat box is pinned over the last of it. */
+    function land(smooth) {
+      const v = logs.closest('.view');
+      if (v && v.scrollTo) v.scrollTo({ top: v.scrollHeight, behavior: smooth && M.on() ? 'smooth' : 'auto' });
+    }
+    let quiet = false;   // a conversation drawn again (opened, another project, a new AI key): nothing in it is new
+    function quietly(fn) { quiet = true; try { fn(); } finally { quiet = false; } }
+    /** A new message comes in once: the person's own out of the chat box, everything else softly. Never on a redraw. */
+    function arrive(b) {
+      if (!b || quiet || !M.on() || away()) return;
+      if (b.classList.contains('me')) M.play(b, [{ opacity: 0, transform: 'translateY(28px)' }, { opacity: 1, transform: 'none' }], { t: 'settle', key: 'enter' });
+      else M.enter(b);
+    }
     function bubble(c, who, ...kids) {
       const b = h('div.bubble.' + who.replace(/ /g, '.'), kids);
       c.logEl.appendChild(b); c.bubbles.push(b);
       while (c.bubbles.length > 160) c.bubbles.shift().remove();
-      if (c === cur && b.scrollIntoView) b.scrollIntoView({ block: 'end', behavior: 'smooth' });
+      if (c === cur && !quiet) { land(true); arrive(b); }
       return b;
     }
     const chips = list => h('div.chat-chips', list.map(x => h('button.chip', { onclick: () => { input.value = US.say(x); submit(); } }, x)));
@@ -442,7 +472,7 @@
         const steps = card.steps || [], on = steps.map(() => true);
         const rowsEl = steps.length ? h('ol.plan-steps', steps.map((s, i) => {
           const more = h('div.edit-targets.hidden', s.targets.slice(0, 40).map(t => h('button.chip', { title: 'Go there', onclick: () => goTo(card.model, t) }, targetName(t))), s.targets.length > 40 ? h('span.field-hint', `…and ${s.targets.length - 40} more`) : null);
-          return h('li.edit-step', h('label.row', h('input', { type: 'checkbox', checked: true, onchange: e => { on[i] = e.target.checked; } }), h('div.grow', h('b', E.describe(s)), s.why ? h('div.field-hint', s.why) : null)), h('button.btn.small.ghost', { onclick: () => more.classList.toggle('hidden') }, 'Which'), more);
+          return h('li.edit-step', h('label.row', h('input', { type: 'checkbox', checked: true, onchange: e => { on[i] = e.target.checked; } }), h('div.grow', h('b', E.describe(s)), s.why ? h('div.field-hint', s.why) : null)), h('button.btn.small.ghost', { onclick: () => M.fold(more, () => more.classList.toggle('hidden'), more) }, 'Which'), more);
         })) : null;
         // things the step would take (clips to download): each can be unticked
         const picks = card.items || [], onP = picks.map(() => true);
@@ -557,8 +587,9 @@
         tr.length ? h('div', h('div.field-label', 'Step by step'), h('ol.chat-trace', tr.map(traceRow)))
           : steps.length ? h('div', h('div.field-label', 'What I did'), h('ol.agent-plan-list', steps.map(s => h('li', s.text, s.result ? h('span.agent-res', ' → ' + s.result) : null)))) : null,
         end.k === 'end' ? h('div.field-hint', `${end.model || 'AI'} · ${US.plural(end.steps || 0, 'step')}${tokens}${end.spent > 0.004 ? ` · about ${usd(end.spent)}` : ' · no charge'}${steps.some(x => x.tool === 'look') ? ' · text and the stills you approved were sent' : steps.some(x => x.tool === 'watch') ? ' · text was sent, and footage only as you approved' : ' · only text was sent'}`) : null);
-      const btn = h('button.btn.small.ghost.chat-why-btn.chat-behind-btn', { title: 'Everything it did, step by step', onclick: () => { body.classList.toggle('hidden'); btn.classList.toggle('open', !body.classList.contains('hidden')); } }, US.icon('chevron', 12), h('span', 'Behind the scenes'));
-      return h('div.chat-behind-wrap', btn, body);
+      const btn = h('button.btn.small.ghost.chat-why-btn.chat-behind-btn', { title: 'Everything it did, step by step', onclick: () => M.fold(wrap, () => { body.classList.toggle('hidden'); btn.classList.toggle('open', !body.classList.contains('hidden')); }, body) }, US.icon('chevron', 12), h('span', 'Behind the scenes'));
+      const wrap = h('div.chat-behind-wrap', btn, body);
+      return wrap;
     }
     /** Undo one reply's changes (turn) or everything the AI did in the chat (turn null): shown first, then done. */
     async function doUndo(c, turn) {
@@ -581,6 +612,7 @@
       drawTabs(); keep();
     }
     /** The plan as a list that ticks itself off while it is worked through. (Kept from before 1.3.55: just the list.) */
+    const ticks = new WeakMap();   // plan -> how many steps had their tick when it was last drawn
     function drawPlan(it) {
       if (!it.el) return;
       const n = it.plan.length, live = it.state === 'live', now = it.now || 0, ticked = it.state === 'done' ? n : Math.max(0, now - 1);
@@ -589,6 +621,8 @@
       const said = { live: now ? `Step ${now} of ${n}` : `${US.plural(n, 'step')}`, done: 'All done', part: 'Not all of it – see the report', stopped: 'Stopped', changed: 'Changed – the new plan is below' }[it.state] || '';
       US.append(US.clear(it.el), [h('div.row', h('div.field-label.grow', 'Plan'), said ? h('span.field-hint', said) : null),
         h('ol.agent-plan-list' + (it.state ? '.plan-check' : ''), it.plan.map((p, i) => { const m = mark(i); return h('li' + (m ? '.p-' + m : ''), m ? h('span.plan-mark', { 'aria-hidden': 'true' }) : null, h('span', m ? h('span.sr-only', SAY[m]) : null, US.say(p))); }))]);
+      const had = ticks.get(it); ticks.set(it, ticked);
+      if (had < ticked && it.el.offsetParent) M.wave(Array.from(it.el.querySelectorAll('.plan-mark')).slice(had, ticked), (e, delay) => M.play(e, [{ transform: 'scale(.4)' }, { transform: 'none' }], { t: 'settle', ease: 'spring', delay }));
     }
     const undoable = (c, turn) => { const p = C.undoPlan(c, { turn }); return p.can.length + p.cant.length; };
     function render(c, it, old = false) {
@@ -787,7 +821,7 @@
     const foot = h('div.chat-foot', followBar, working, answers, micRow, h('div.chat-bar', input, D && D.supported() ? micBtn : null, sendBtn, stopBtn), costLine);
     function load() {
       for (const c of chats) c.logEl.remove();
-      chats = [];
+      chats = []; tabSig = null;
       try { for (const s of stored().open.slice(0, 8)) { const c = C.fromStored(s); chats.push(c); mount(c); C.rearm(c); } } catch (e) { chats = []; }
       show(chats.length ? chats[chats.length - 1] : add());
     }
@@ -795,7 +829,7 @@
     load();
     US.chatsBusy = () => chats.some(c => c.status !== 'idle');   // the top bar won't change project under one that's working
     US.bus.on('settings', US.debounce(drawModels, 300));
-    US.bus.on('secrets', US.debounce(() => { drawModels(); if (cur && !cur.items.length) { US.clear(cur.logEl); cur.bubbles = []; greet(cur); } }, 300));
+    US.bus.on('secrets', US.debounce(() => { drawModels(); if (cur && !cur.items.length) { US.clear(cur.logEl); cur.bubbles = []; quietly(() => greet(cur)); } }, 300));
     // another project: its own chats (ones still working carry on and stay)
     US.bus.on('context', US.debounce(() => { const p = (US.ctx && US.ctx.project && (US.ctx.project.path || US.ctx.project.name)) || ''; if (p !== project) { project = p; if (!chats.some(c => c.status !== 'idle')) load(); } }, 800));
     return { parts: [head, logs, foot], onShow() { railSeen(); drawModels(); drawTabs(); setTimeout(() => input.focus(), 50); }, _chats: () => chats, _submit: submit, _show: show, _add: add, _undo: doUndo, _mic: mic };

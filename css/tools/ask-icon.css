@@ -105,7 +105,8 @@
 .ask-clappy[data-state=ask] .gaze { transform:translateY(.1233em); }
 .ask-clappy[data-state=ask] .eye { transform:scale(1.06); }
 .ask-clappy[data-state=ask] .lid { animation:clappy-blink .3s ease-out; }
-.ask-clappy[data-state=ask] .rig { animation:clappy-jump .9s backwards, clappy-nudge 4.6s .9s infinite; }
+.ask-clappy[data-state=ask] .rig { animation:clappy-jump .9s backwards; }
+.ask-clappy[data-state=ask] .bob { animation:clappy-nudge 4.6s .9s infinite; }   /* on a layer of its own: two moves on one element would keep the processor busy for as long as he waits */
 .ask-clappy[data-state=ask] .q { opacity:1; transform:none; transition:transform .34s cubic-bezier(.34,1.5,.5,1) .5s, opacity .06s .5s; }
 .ask-clappy[data-state=ask] .q span { animation:clappy-hop 4.6s .9s infinite; }
 .ask-clappy[data-state=ask] .arm { animation:clappy-beckon 4.6s .9s infinite; }
