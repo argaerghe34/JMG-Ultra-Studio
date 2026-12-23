@@ -46,6 +46,7 @@ Use a tab a lot? Press the **☆** beside its title to give it its own button on
 - **Updates** is at the top of General: one button, **Check for updates and install**.
 - **AI (optional)**, in AI – add a Claude or Gemini key if you want AI. Everything works without one, and you can use a model on this computer instead.
 - **Vision & listening models**, also in AI – lets you search your footage in plain words and sort good shots from bad. One button downloads the recommended models (the size is on it) and sets everything up. They run on your computer, free, with no AI credits. To use other models, open **Choose the models yourself**.
+- **Animations**, in Layout – the panel's buttons, lists and screens move briefly. Switch it off if you'd rather nothing moved.
 - **Take the tour** – a one-minute tour, and the **Full guide**, which walks through every tab step by step.
 - **Quick start** opens this page again.
 
