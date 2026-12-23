@@ -37,6 +37,7 @@ const ph = async (t, seconds) => US.host.call('setPlayhead', { seqId: id(t), sec
 const THREE = 'From: Sarah <s@x.com>\n\n0:10 too dark\n0:20 lovely\n0:30 too loud', ALL3 = [[250, 'too dark'], [500, 'lovely'], [750, 'too loud']], CLIP3 = ALL3.map(([f, n]) => [f + 500, n]);
 const three = async where => { US.settings.set('markers.where', where); await ph(s2, 3); await ph(s1, 5); await paste(THREE); btn(/^Add 3 notes/).click(); await wait(300); assert.strictEqual(notes().length, 3); };
 const failOn = (name, nth) => { let n = 0; before = fn => fn === name && ++n === nth; };
+const refuse = (where, nth) => { const o = where === 'clips' ? A : s1, real = o.AddMarker; let n = 0; o.AddMarker = (...a) => { if (++n !== nth) return real(...a); o.AddMarker = real; return false; }; };   // once
 const stopSoon = async ms => { await wait(ms); US.jobs.current.cancelled = true; };
 const plainOn = async (text, where) => { await paste(text); btn(/^Just markers$/).click(); await wait(); btn(where).click(); await wait(); };
 const many = Array.from({ length: 60 }, (_, i) => `${Math.floor((i + 1) / 60)}:${String((i + 1) % 60).padStart(2, '0')} note ${i + 1}`).join('\n');
@@ -148,6 +149,88 @@ const T = {
     A._markers[1000].customData = 'their:own:id'; A._markers[1250].customData = ''; const item = id(A), seqId = id(s1);
     const u = await US.host.call('updateMarkers', { seqId, markers: [{ guid: `clip:${item}:their:own:id`, name: 'Theirs' }] }); eq([u.done, A._markers[1000].name], [1, 'Theirs']);
     assert.strictEqual(await US.host.call('removeSequenceMarkers', { seqId, guids: [`clip:${item}:frame:1250`] }), 1); assert.ok(!A._markers[1250]);
+  },
+  // A: only an id that wasn't there before is ours: the same words at the same time, from before, are the user's
+  async stranger() {
+    US.settings.set('markers.where', 'both'); const two = '0:02 one\n0:03 two', s3 = F.addTimeline('Cut3', [{ item: A, in: 500, out: 3000 }]);
+    await plainOn(two, /^This sequence$/); btn(/^Add 2 markers/).click(); await wait(250); const clip = marks(A); eq(clip, [[550, 'one'], [575, 'two']]);
+    open(s3); await wait(150); await plainOn(two, /^This sequence$/); failOn('addSequenceMarkers', 1); btn(/^Add 2 markers/).click(); await wait(250); before = null; eq([marks(A), marks(s3)], [clip, []], 'the user’s own are left alone');
+    btn(/^Add 2 markers/).click(); await wait(250); eq([marks(A).length, marks(s3)], [4, [[50, 'one'], [75, 'two']]], 'and never counted as the new ones');
+  },
+  async strangerSequence() {
+    const two = '0:02 one\n0:03 two'; await plainOn(two, /^This sequence$/); btn(/^Add 2 markers/).click(); await wait(250); await plainOn(two, /^This sequence$/); failOn('addSequenceMarkers', 1); btn(/^Add 2 markers/).click(); await wait(250); before = null;
+    assert.ok(!/are on “Cut1” already/.test(el().textContent)); btn(/^Add 2 markers/).click(); await wait(250); assert.strictEqual(marks(s1).length, 4);
+  },
+  async repeated() {   // the same line twice, over a clip with picture and sound: each note gets its own marker, never both
+    for (const where of ['sequence', 'clips', 'both']) {
+      US.settings.set('markers.where', where); await plainOn('0:10 trim\n0:10 trim\n0:20 other', /^This sequence$/); refuse(where, 3); btn(/^Add 3 markers/).click(); await wait(300); btn(/^A checklist$/).click(); await wait(); btn(/^Add 3 notes/).click(); await wait(400);
+      for (const o of where === 'both' ? [s1, A] : [where === 'clips' ? A : s1]) eq(marks(o).map(m => m[1]), ['trim', 'trim', 'other']);
+      assert.ok(notes().every(n => n.guid && !!n.twin === (where === 'both')), JSON.stringify(notes())); btn(/^Remove…/, $$('.note-round')[0]).click(); await wait(300); eq([marks(s1), marks(A)], [[], []]);
+    }
+  },
+  // B: a note that's on isn't changed in the box; one changed in the text is a new note, and it says so
+  async editOn() {
+    for (const as of [/^A checklist$/, /^Just markers$/]) for (const where of ['sequence', 'clips', 'both']) {
+      US.settings.set('markers.where', where); await paste(THREE); btn(as).click(); await wait(); refuse(where, 2); btn(/^Add 3/).click(); await wait(250);
+      const r = $$('.nd-row')[0]; assert.ok(/Already on/.test(r.textContent) && Array.from(r.querySelectorAll('input')).every(i => i.disabled) && r.querySelector('input').checked, r.outerHTML); assert.ok(!/Already on/.test($$('.nd-row')[1].textContent) && !$$('.nd-text')[1].disabled);
+      type($$('.note-paste')[0], THREE.replace('too dark', 'much too dark'), 'input'); await wait(320); type($$('.note-paste')[0], THREE, 'input'); await wait(320); assert.ok($$('.nd-text')[0].disabled && /nothing is added twice/.test(el().textContent), 'typed and put back: still on');
+      type($$('.note-paste')[0], THREE.replace('too dark', 'much too dark') , 'input'); await wait(320); assert.ok(!$$('.nd-text')[0].disabled); refuse(where, 2); btn(/^Add 3/).click(); await wait(250);
+      assert.ok(/1 of 3 markers is on/.test(el().textContent) && /A line you have changed in the text is a new note, and the marker it had stays/.test(el().textContent) && !/added twice/.test(el().textContent), el().textContent.slice(-500));
+      btn(/^Add 3/).click(); await wait(300); for (const o of where === 'both' ? [s1, A] : [where === 'clips' ? A : s1]) eq(marks(o).map(m => m[1]), ['too dark', 'much too dark', 'lovely', 'too loud']); for (const o of [s1, A]) for (const f of Object.keys(o._markers)) o.DeleteMarkerAtFrame(+f);
+    }
+  },
+  // C: where the marker is, not where it was when the list was read
+  async moveStale() {
+    await three('both'); await openRow(/too dark/); await ph(s1, 10); s1._markers[600] = s1._markers[250]; delete s1._markers[250]; btn(/Move it to the playhead/, row(/too dark/)).click(); await wait(300); eq([marks(s1), marks(A)], [ALL3, CLIP3]);
+  },
+  async moveStaleSequence() {
+    await three('sequence'); await openRow(/too dark/); await ph(s1, 10); s1._markers[600] = s1._markers[250]; delete s1._markers[250]; btn(/Move it to the playhead/, row(/too dark/)).click(); await wait(300); eq(marks(s1), ALL3);
+  },
+  async moveStaleClips() {
+    await three('clips'); await openRow(/too dark/); await ph(s1, 10); A._markers[1100] = A._markers[750]; delete A._markers[750]; btn(/Move it to the playhead/, row(/too dark/)).click(); await wait(300); eq([marks(s1), marks(A)], [[], CLIP3]);
+  },
+  // D: Add waits behind a slow read, and the text is typed in meanwhile
+  async lateRids() {
+    US.settings.set('markers.where', 'both'); await paste(THREE); slow.sequenceInfo = 600; US.bus.emit('context', US.ctx); US.tools.open('home'); US.tools.open('markers', { view: 'notes' }); await wait(20); failOn('addSequenceMarkers', 2); btn(/^Add 3 notes/).click(); await wait(30);
+    type($$('.note-paste')[0], THREE + '\n0:35 four', 'input'); await wait(3200); slow.sequenceInfo = 0; before = null; btn(/^Add 4 notes/).click(); await wait(500); eq([N.rounds().map(r => r.notes.length), marks(s1).length, marks(A).length], [[4], 4, 4]);
+  },
+  // E: a move that fails half-way leaves nothing behind – and what couldn't be taken off is, next time
+  async halfMove() {
+    await three('both'); await openRow(/too dark/); const real = s1.AddMarker; let n = 0; s1.AddMarker = (...a) => (++n === 1 ? false : real(...a)); btn(/Move it to the playhead/, row(/too dark/)).click(); await wait(300); eq([marks(s1), marks(A), notes()[0].off], [ALL3, CLIP3, undefined]);
+    btn(/Move it to the playhead/, row(/too dark/)).click(); await wait(300); eq([marks(s1)[0], marks(A)[0], marks(A).length], [[125, 'too dark'], [625, 'too dark'], 3]);
+  },
+  async moveOff() {
+    for (const next of [/Move it to the playhead/, /^Delete…/]) {
+      await three('both'); const i = N.rounds().length - 1; await openRow(/too dark/); before = fn => fn === 'removeSequenceMarkers'; btn(/Move it to the playhead/, row(/too dark/)).click(); await wait(300); before = null;
+      eq([marks(A).length, notes(i)[0].off.length], [4, 1]); await again(); await openRow(/too dark/); btn(next, row(/too dark/)).click(); await wait(300); const gone = next.source[0] === '^' ? 1 : 0; eq([marks(s1).length, marks(A).length], [3 - gone, 3 - gone]);
+      btn(/^Remove…/, $$('.note-round')[0]).click(); await wait(300); eq([marks(s1), marks(A)], [[], []]);
+    }
+  },
+  // F: another message says nothing about the one before it
+  async otherText() {
+    await plainOn('0:10 one\n0:20 two', /^Clips selected/); F.selected = [A, B]; failOn('addClipMarkers', 2); btn(/^Add 2 markers/).click(); await wait(200); before = null; assert.ok(/Already on “A/.test(el().textContent)); type($$('.note-paste')[0], '0:40 quite another message', 'input'); await wait(320); assert.ok(!/Already on|added twice/.test(el().textContent));
+  },
+  // G: half a checklist, finished as plain markers: the round is only taken away when asked, and the markers stay
+  async offer() {
+    US.settings.set('markers.where', 'both'); await paste(THREE); failOn('addSequenceMarkers', 2); btn(/^Add 3 notes/).click(); await wait(250); before = null; btn(/^Just markers$/).click(); await wait(); btn(/^Add 3 markers/).click(); await wait(300);
+    assert.strictEqual(N.rounds().length, 1); const t = Array.from(w.document.querySelectorAll('.toast')).find(x => /half-added round is still in the checklist/.test(x.textContent)); assert.ok(t && /Round 1/.test(t.textContent)); btn(/^Remove the round$/, t).click(); await wait(300);
+    eq([N.rounds(), marks(s1), marks(A)], [[], ALL3, CLIP3]); for (const o of [s1, A]) assert.ok(Object.values(o._markers).every(m => !/Round/.test(m.note)), 'plain ones now');
+  },
+  // H: plain markers taken into a checklist: one that couldn't be told whose it is, is told by the next Add
+  async adoptFails() {
+    US.settings.set('markers.where', 'both'); await plainOn(THREE, /^This sequence$/); failOn('addSequenceMarkers', 3); btn(/^Add 3 markers/).click(); await wait(250); btn(/^A checklist$/).click(); await wait(); failOn('updateMarkers', 3); btn(/^Add 3 notes/).click(); await wait(300); before = null; assert.ok(!/Round 1/.test(s1._markers[500].note));
+    btn(/^Add 3 notes/).click(); await wait(400); eq([marks(s1), marks(A), N.rounds().length], [ALL3, CLIP3, 1]); for (const o of [s1, A]) assert.ok(Object.values(o._markers).every(m => /— Sarah · Round 1/.test(m.note)), JSON.stringify(o._markers));
+  },
+  // the everyday way, wherever markers go
+  async ordinary() {
+    US.settings.set('markers.doneColour', 'green');
+    for (const where of ['sequence', 'clips', 'both']) {
+      const own = where !== 'clips', clip = where !== 'sequence'; await three(where); eq([marks(s1), marks(A)], [own ? ALL3 : [], clip ? CLIP3 : []]);
+      row(/lovely/).querySelector('.note-tick').click(); await wait(100); for (const [o, f, on] of [[s1, 500, own], [A, 1000, clip]]) if (on) assert.strictEqual(o._markers[f].color, 'Green');
+      await openRow(/too dark/); btn(/Move it to the playhead/, row(/too dark/)).click(); await wait(200); eq([marks(s1)[0] || 0, marks(A)[0] || 0], [own ? [125, 'too dark'] : 0, clip ? [625, 'too dark'] : 0]);
+      await openRow(/too loud/); btn(/^Delete…/, row(/too loud/)).click(); await wait(200); eq([marks(s1).length, marks(A).length], [own ? 2 : 0, clip ? 2 : 0]);
+      btn(/^Remove…/, $$('.note-round')[0]).click(); await wait(200); eq([marks(s1), marks(A), N.rounds(), shown], [[], [], [], []]);
+    }
   },
   // 8: the sequence is open but couldn't be read: it says so, and one press tries again
   async unread() {

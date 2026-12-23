@@ -96,11 +96,11 @@
       x.note.guid = to;
       // our own change isn't news: changed() compares with these
       if (seq && seq.id === seqId) for (const ms of new Set([seq.markers, seq.info && seq.info.markers])) for (const m of ms || []) if (m.guid === g) Object.assign(m, fields, { guid: to });
-      await setTwins([x], () => fields, seqId, st);
+      if (fields.start == null) await setTwins([x], () => fields, seqId, st);   // a clip has its own time: here() sees to that
     }
     /** The notes whose marker also has a copy on its clip, with the copies' ids as they are now; one that isn't on its clip any more is let go. words: what the copies say, when the note has just changed. */
     async function findTwins(those, st, words = x => N.commentOf(x.round, x.note)) {
-      const by = new Map(), taken = new Set(list(st).flatMap(r => r.notes.map(n => n.twin)).filter(Boolean));
+      const by = new Map(), taken = new Set(list(st).flatMap(r => r.notes.flatMap(n => [n.twin].concat(n.off || []))).filter(Boolean));
       for (const x of those) { const id = N.clipOf(x.note.twin); if (!id) continue; if (!by.has(id)) by.set(id, []); by.get(id).push(x); }
       const out = [];
       for (const [id, its] of by) {
@@ -158,25 +158,72 @@
       setStatus(x, status);
       if (next) go(next, rowOf(keyOf(x))); else { setNow(''); ui.toast({ type: 'ok', title: 'That was the last one', text: 'Copy the reply for the client when you’re ready.' }); }
     }
-    /** The note's marker put at the playhead – or made there, when it has none. */
-    const here = clicked => { const st = N.store(), seqId = clicked.note.seqId; return inTurn(async () => {
-      try {
-        const x = noteNow(clicked, st, seqId); if (!x) return;
-        const now = await light(seqId), t = now.playhead; if (t == null) throw new US.UserError('NOTHING_FOUND', { title: 'Couldn’t read where the playhead is.' });
-        const n = x.note, end = n.end != null && n.start != null && n.end > n.start ? t + n.end - n.start : null, there = !!n.guid && !n.gone, onClip = N.onClip(n.guid), both = !!n.twin;
-        const moved = () => { n.start = t; n.end = end; n.how = 'you'; delete n.why; };
-        if (both) await findTwins([x], st);
-        if (there && Math.abs(n.start - t) < now.frame / 2) moved();   // it's there already (and a second marker can't share its frame in Resolve)
-        else if (there && !onClip && !both) { await setMarker(x, { start: t, end: end != null ? end : t }, seqId, st); moved(); }
-        else {
-          // another moment is another place on a clip, or another clip: put on afresh, and only then is the old one taken off
-          const off = [n.twin, there ? n.guid : ''].filter(Boolean), m = N.markerOf(x.round, Object.assign({}, n, { start: t, end })); if (n.status === 'done' && US.settings.get('markers.doneColour', 'keep') === 'green') m.color = 0;
-          const put = N.placed(await US.host.call('addSequenceMarkers', { seqId, markers: [m], where: both ? 'both' : onClip ? 'clips' : 'sequence' }));
-          delete n.twin; delete n.both; delete n.gone; Object.assign(n, put); moved(); looked.delete(seqId + keyOf(x)); saveIn(st, [x.round]);
-          if (off.length) await US.host.call('removeSequenceMarkers', { seqId, guids: off });
+    /** The clips under a time of the sequence, on every track, and where in the clip that is. -> [{ owner: item id, at }] */
+    const under = (info, t) => (info.video || []).concat(info.audio || []).flatMap(tr => (tr.clips || []).filter(c => !c.disabled && c.itemId && t >= c.start - 1e-6 && t < c.end).map(c => ({ owner: c.itemId, at: c.in + (t - c.start) * (Math.abs(c.speed || 1) || 1) })));
+    /**
+     * The markers that are there before some are added, so that after a failure the new ones can be told from the user's
+     * own: only an id that wasn't there before is ours – the same words at the same time prove nothing. It's read once,
+     * from the timeline and the clips concerned (clipId: that clip alone); a place that can't be read proves nothing either.
+     */
+    async function watch(seqId, ms, where, clipId = '') {
+      const info = clipId || where === 'sequence' ? null : await US.host.call('sequenceInfo', { seqId }), ids = new Map();   // '' (the timeline) or an item's id -> the marker ids there
+      const spots = m => (clipId ? [{ owner: clipId, at: m.start }] : [{ owner: '', at: m.start }].concat(info ? under(info, m.start) : []));
+      const look = async o => (o ? ((await US.host.call('clipMarkers', { id: o })) || []).map(m => Object.assign({}, m, { guid: `clip:${o}:${m.guid}` })) : (await light(seqId)).markers);
+      for (const o of new Set(ms.flatMap(m => spots(m).map(s => s.owner)))) try { ids.set(o, new Set((await look(o)).map(m => m.guid))); } catch (e) { /* nothing can be told there */ }
+      return {
+        told(guids) { for (const g of guids) if (ids.has(N.clipOf(g))) ids.get(N.clipOf(g)).add(g); },
+        /** Surely not there any more (undone, or deleted by hand). */
+        gone: guids => guids.every(g => { const s = ids.get(N.clipOf(g)); return !!s && !s.has(g); }),
+        /** After a failure: the new ids for each of these markers. */
+        async news(these) {
+          const now = new Map(), held = new Set(list().flatMap(r => r.notes.flatMap(n => [n.guid, n.twin].concat(n.off || []))));
+          for (const o of ids.keys()) now.set(o, await look(o));
+          return these.map(m => {   // one on the timeline and one on a clip at most (a clip's picture and sound are the same clip)
+            const mine = [];
+            for (const { owner, at } of spots(m)) {
+              if (mine.some(g => !N.clipOf(g) === !owner)) continue;
+              const x = (now.get(owner) || []).find(y => !ids.get(owner).has(y.guid) && !held.has(y.guid) && (y.name || '') === m.name && String(y.comment || '').trim() === String(m.comment || '').trim() && Math.abs(y.start - at) < 0.3);
+              if (x) { ids.get(owner).add(x.guid); mine.push(x.guid); }
+            }
+            return mine;
+          });
         }
-        saveIn(st, [x.round]); read();
-      } catch (e) { ui.showError(e); }
+      };
+    }
+    /** Takes off what a note (or a pasted one) still has to lose; kept there until it's really gone. */
+    async function sweep(seqId, holder) { if (!(holder.off || []).length) return; await US.host.call('removeSequenceMarkers', { seqId, guids: holder.off }); delete holder.off; }
+    /**
+     * The note's marker put at the playhead – or made there, when it has none. The timeline's own is moved in place. One on
+     * a clip is put on afresh, as another moment is another place on the clip or another clip; the old one goes last.
+     */
+    const here = clicked => { const st = N.store(), seqId = clicked.note.seqId; return inTurn(async () => {
+      let x = null;
+      try {
+        x = noteNow(clicked, st, seqId); if (!x) return;
+        const n = x.note, mine = N.notesOn(seqId, list(st)), now = n.twin || mine.some(y => N.onClip(y.note.guid)) ? await K().readSequence(seqId, { clipMarkers: true }) : await light(seqId), t = now.info.playhead;
+        if (t == null) throw new US.UserError('NOTHING_FOUND', { title: 'Couldn’t read where the playhead is.' });
+        if (n.twin) await findTwins([x], st);
+        N.relink(mine, now.markers);   // where its marker really is: it may have been dragged since the list was read
+        const onClip = N.onClip(n.guid), old = onClip ? (n.gone ? '' : n.guid) : n.twin, places = under(now.info, t), close = (a, b) => Math.abs(a - b) < now.frame / 2, row = g => now.markers.find(m => m.guid === g);
+        const end = n.end != null && n.start != null && n.end > n.start ? t + n.end - n.start : null, m = N.markerOf(x.round, Object.assign({}, n, { start: t, end })); if (n.status === 'done' && US.settings.get('markers.doneColour', 'keep') === 'green') m.color = 0;
+        const add = async where => {
+          const w = await watch(seqId, [m], where);
+          try { return ((await US.host.call('addSequenceMarkers', { seqId, markers: [m], where })) || [])[0] || ''; } catch (e) { n.off = (n.off || []).concat(await w.news([m]).then(r => r[0], () => [])); throw e; }
+        };
+        const copy = old && row(old), stays = !!copy && places.some(p => p.owner === copy.itemId && close(p.at, copy.srcStart)), fresh = !stays && (onClip || (old && places.length)) ? await add('clips') : '';
+        if (!onClip) try {
+          if (!n.guid || n.gone) { n.guid = await add('sequence'); delete n.gone; } else if (!close(row(n.guid).start, t)) await setMarker(x, { start: t, end: end != null ? end : t }, seqId, st);
+        } catch (e) { if (fresh) n.off = (n.off || []).concat(fresh); throw e; }
+        if (!stays) {
+          if (onClip) { n.guid = fresh; delete n.gone; } else if (N.onClip(fresh)) n.twin = fresh; else { delete n.twin; if (fresh) n.off = (n.off || []).concat(fresh); }
+          if (old) n.off = (n.off || []).concat(old);
+        }
+        n.start = t; n.end = end; n.how = 'you'; delete n.why; delete n.both; looked.delete(seqId + keyOf(x));
+        saveIn(st, [x.round]); await sweep(seqId, n); saveIn(st, [x.round]); read();
+      } catch (e) {
+        if (x) { try { await sweep(seqId, x.note); } catch (e2) { /* it stays on the note for the next Move or Delete */ } saveIn(st, [x.round]); }
+        ui.showError(e);
+      }
     }); };
 
     const saveSoon = US.debounce(() => saveNow(), 400);
@@ -215,7 +262,7 @@
     }
     const drop = (clicked, roundId) => { const st = N.store(), seqId = clicked.length ? clicked[0].note.seqId : ''; return inTurn(async () => {
       try {
-        const gone = clicked.map(x => noteNow(x, st, seqId)).filter(Boolean), g = gone.filter(x => x.note.guid && !x.note.gone).map(x => x.note.guid).concat((await findTwins(gone, st)).map(x => x.note.twin));
+        const gone = clicked.map(x => noteNow(x, st, seqId)).filter(Boolean), g = gone.filter(x => x.note.guid && !x.note.gone).map(x => x.note.guid).concat((await findTwins(gone, st)).map(x => x.note.twin), gone.flatMap(x => x.note.off || []));
         if (g.length) await US.host.call('removeSequenceMarkers', { seqId, guids: g });
         const ids = new Set(gone.map(keyOf)), l = list(st).map(r => roundNow(r.id, st)); for (const r of l) r.notes = r.notes.filter(n => !ids.has(r.id + '/' + n.id));
         N.save(l.filter(r => r.notes.length && r.id !== roundId), st); if (isNow(st) && onCount) onCount(); read();
@@ -341,18 +388,33 @@
         n.mine = o.mine;
       }
     }
-    /** What has already gone on from these notes, when adding them was stopped or failed half-way – kept when they're read again, so Add goes on from there: put, plain markers by where they went; rounds, the round begun on a sequence (rids: the notes in it). */
+    /* What has already gone on when adding was stopped or failed half-way is kept with each pasted note, and handed on when
+       the text is read again, so Add goes on from there: on – plain markers, by where they went (a sequence's id, or
+       “clip:<item id>”); rids – the note it is in the round begun on a sequence (rounds: that round's id). */
+    const marked = n => !!n.guid && !n.gone;
+    const inRound = (n, r, d) => (r && r.notes.find(y => y.id === n.rids[d.seq.id])) || null;
+    /** The round these notes were being added to on this sequence, when that was left half-way. */
+    function begunRound(d, st = N.store()) { const r = roundNow(d.rounds[d.seq.id], st); return r && d.notes.some(n => inRound(n, r, d)) ? r : null; }
+    /** A pasted note that is on already, where the notes are going now: as it went on – or null. It isn't changed here any more. */
+    function onAs(n, d) {
+      if (d.seq.clips) { const k = Object.keys(n.on).find(x => /^clip:/.test(x)); return k ? n.on[k].as : null; }
+      if (n.on[d.seq.id]) return n.on[d.seq.id].as;
+      const y = inRound(n, roundNow(d.rounds[d.seq.id], N.store()), d); return y && (marked(y) || (!plain() && y.start == null)) ? y : null;
+    }
+    const wanted = (n, d) => !!onAs(n, d) || (n.take && (!plain() || N.canMark(n)));
+    const begunAtAll = n => Object.keys(n.on).length + Object.keys(n.rids).length > 0;
     function follow(old, r) {
-      r.put = old ? old.put : {}; r.rounds = old ? old.rounds : {}; if (!old) return;
-      const left = old.notes.slice(), take = f => { const i = left.findIndex(f); return i < 0 ? null : left.splice(i, 1)[0]; };
+      r.rounds = old ? old.rounds : {}; const left = old ? old.notes.concat(old.lost) : [], take = f => { const i = left.findIndex(f); return i < 0 ? null : left.splice(i, 1)[0]; };
       const pairs = r.notes.map(n => [n, take(o => o.raw === n.raw && o.lines.join() === n.lines.join())]);   // the same words in the same place first, or a repeated line could take another's
-      for (const [n, o] of pairs) { const p = o || take(q => q.text === n.text && q.start === n.start); if (p && p.rids) n.rids = p.rids; }
+      for (const [n, o] of pairs) { const p = o || take(q => q.text === n.text && q.start === n.start) || { on: {}, rids: {} }; n.on = p.on; n.rids = p.rids; }
+      r.lost = left.filter(begunAtAll);   // changed in the text, or gone from it – perhaps only while it's being typed
     }
     function setDraft(r, b, was) {
       draft = Object.assign(r, { seq: b }); follow(was, r);
       for (const n of r.notes) n.take = n.warn ? false : n.start != null || r.ai || n.apart ? true : !!n.bullet || r.kind === 'table' || r.kind === 'json';
       if (!touched.from) from.value = r.from || ''; if (!touched.date) date.value = r.date || N.today(); if (!touched.name) name.value = N.nextName(list());
       if (was && !was.ai && !r.ai) keepEdits(was, r);
+      for (const n of r.notes) { const a = onAs(n, r); if (a) Object.assign(n, { start: a.start, end: a.end, name: a.name, text: a.text, who: a.who || n.who, warn: '' }); }
       drawDraft();
     }
     /** The notes counted against somewhere else: read again from the words – but what the AI worked out for this cut is kept as it is. */
@@ -390,9 +452,9 @@
         else if (box.value.trim() && err) { const e = US.errors.explain(err); review.append(ui.note(h('span', 'The notes can’t be listed yet: the sequence couldn’t be read. ', e.title, e.action ? ' ' + e.action : ''), 'warn'), h('div.row.note-acts', ui.button('Read it again', { small: true, icon: 'refresh', onClick: () => read() }))); }
         else if (box.value.trim()) review.appendChild(h('div.field-hint', 'Reading the sequence…'));
         return; }
-      const d = draft, can = n => !plain() || N.canMark(n), take = d.notes.filter(n => n.take && can(n)), left = d.notes.filter(n => !can(n)).length, timed = take.filter(n => n.start != null).length, unclear = d.notes.filter(n => n.start == null || n.approx || n.many || n.warn).length;
+      const d = draft, can = n => !plain() || N.canMark(n), take = d.notes.filter(n => wanted(n, d)), left = d.notes.filter(n => !can(n)).length, timed = take.filter(n => n.start != null).length, unclear = d.notes.filter(n => n.start == null || n.approx || n.many || n.warn).length;
       if (N.on('ai') && !d.seq.clips) {
-        if (US.ai && US.ai.available()) aiRow.appendChild(h('div.note-ai', ui.button(d.ai ? 'Ask the AI again' : 'Work out the unclear ones with AI', { small: true, icon: 'spark', disabled: busy, onClick: async () => { if (US.jobs.current) return; busy = true; try { await askAI(); } catch (e) { /* the job showed it */ } busy = false; drawDraft(); } }),
+        if (US.ai && US.ai.available()) aiRow.appendChild(h('div.note-ai', ui.button(d.ai ? 'Ask the AI again' : 'Work out the unclear ones with AI', { small: true, icon: 'spark', disabled: busy, onClick: async () => { if (US.jobs.current || busy) return; busy = true; try { await askAI(); } catch (e) { /* the job showed it */ } busy = false; drawDraft(); } }),
           h('div.field-hint', d.ai ? `Read by ${US.ai.label()}${d.saidRead ? ', with what’s said in the cut' : ' – this cut has no transcript, so it went by the clip names'}. Check the places before adding.` : `${unclear ? `${unclear} ${unclear === 1 ? 'isn’t' : 'aren’t'} clear. ` : ''}${US.ai.label()} gets the message, the clip names and what’s said in this cut – text only.`)));
         else aiRow.appendChild(ui.needsAI('Working out unclear notes needs AI. The rest works without.'));
       }
@@ -401,20 +463,21 @@
       /** After a box was ticked: the list is made again, so the pop and the focus go to the new box. */
       const popped = i => { redraw(); const b = review.querySelectorAll('.nd-row > input')[i]; if (b) { b.focus({ preventScroll: true }); US.markerDone.small(b); } };
       review.append(h('div.note-draft', d.notes.slice(0, 300).map((n, i) => {
-        const time = h('input.input.nd-time', { value: n.start != null ? K().tc(n.start, d.seq.fps, d.seq.zero, d.seq.drop) : '', placeholder: 'No time', title: 'Where it goes – empty for the whole film', onchange: e => {
+        const on = !!onAs(n, d), fixed = on ? 'Already on – change it in the checklist or in the List' : '';
+        const time = h('input.input.nd-time', { value: n.start != null ? K().tc(n.start, d.seq.fps, d.seq.zero, d.seq.drop) : '', placeholder: 'No time', disabled: on, title: fixed || 'Where it goes – empty for the whole film', onchange: e => {
           const v = e.target.value.trim(); (n.mine = n.mine || {}).time = true; if (!v) { n.start = n.end = null; n.warn = ''; redraw(); return; }
           let t = K().parseTime(v, d.seq.fps, d.seq.drop); if (t == null) { redraw(); return; }
           if (d.seq.zero > 0 && t >= d.seq.zero - 0.001) t -= d.seq.zero;
           const len = n.end != null && n.start != null ? n.end - n.start : 0; n.start = t; n.end = len ? t + len : null; n.how = 'you'; n.why = ''; n.approx = false; n.warn = warnOf(t, d.seq); n.take = !n.warn; redraw(); } });
-        const tag = n.warn ? h('span.note-tag.warn', n.warn) : n.how && n.how !== 'said' ? h('span.note-tag' + (n.how === 'guess' ? '.warn' : ''), { title: n.why || '' }, N.HOW[n.how]) : n.missed ? h('span.note-tag', 'The AI left this out') : n.approx ? h('span.note-tag', 'About here') : n.start == null && n.apart ? h('span.note-tag.warn', 'No time written – where?') : null;
+        const tag = on ? h('span.note-tag', 'Already on') : n.warn ? h('span.note-tag.warn', n.warn) : n.how && n.how !== 'said' ? h('span.note-tag' + (n.how === 'guess' ? '.warn' : ''), { title: n.why || '' }, N.HOW[n.how]) : n.missed ? h('span.note-tag', 'The AI left this out') : n.approx ? h('span.note-tag', 'About here') : n.start == null && n.apart ? h('span.note-tag.warn', 'No time written – where?') : null;
         const theirs = String(n.raw || '').trim(), differs = d.ai && theirs && theirs.replace(/\W+/g, '') !== n.text.replace(/\W+/g, '');
-        return h('div.nd-row' + (n.take && can(n) ? '' : '.off'),
-          h('input', { type: 'checkbox', checked: !!n.take && can(n), disabled: !can(n), title: can(n) ? 'Add this note' : 'A marker needs a time in the film', onchange: e => { n.take = e.target.checked; (n.mine = n.mine || {}).take = true; popped(i); } }),
-          h('div.grow', h('div.nd-line', time, n.start != null && !n.warn && !d.seq.clips ? h('button.icon-btn', { title: 'Look at this place in the sequence', onclick: () => jump(d.seq.id, n.start) }, US.icon('play', 13)) : null, plain() && !/table|json/.test(d.kind) && colourPick.get() !== 'person' ? null : h('input.input.nd-who', { value: n.who || '', placeholder: from.value || 'Who', title: 'Whose note it is, when it isn’t the sender’s', onchange: e => { n.who = e.target.value.trim(); (n.mine = n.mine || {}).who = true; } }), tag),
-            h('input.input.nd-text', { value: n.text, onchange: e => { const v = e.target.value.trim(); if (v) { n.text = v; n.name = v.slice(0, 60); (n.mine = n.mine || {}).words = true; } } }),
+        return h('div.nd-row' + (wanted(n, d) ? '' : '.off'),
+          h('input', { type: 'checkbox', checked: wanted(n, d), disabled: on || !can(n), title: fixed || (can(n) ? 'Add this note' : 'A marker needs a time in the film'), onchange: e => { n.take = e.target.checked; (n.mine = n.mine || {}).take = true; popped(i); } }),
+          h('div.grow', h('div.nd-line', time, n.start != null && !n.warn && !d.seq.clips ? h('button.icon-btn', { title: 'Look at this place in the sequence', onclick: () => jump(d.seq.id, n.start) }, US.icon('play', 13)) : null, plain() && !/table|json/.test(d.kind) && colourPick.get() !== 'person' ? null : h('input.input.nd-who', { value: n.who || '', disabled: on, placeholder: from.value || 'Who', title: fixed || 'Whose note it is, when it isn’t the sender’s', onchange: e => { n.who = e.target.value.trim(); (n.mine = n.mine || {}).who = true; } }), tag),
+            h('input.input.nd-text', { value: n.text, disabled: on, title: fixed, onchange: e => { const v = e.target.value.trim(); if (v) { n.text = v; n.name = v.slice(0, 60); (n.mine = n.mine || {}).words = true; } } }),
             n.why ? h('div.field-hint', keep(n.why)) : null, differs ? h('div.field-hint.nd-theirs', keep(`“${theirs}”`)) : null));
       })));
-      const begun = soFar(d, take); if (begun) review.appendChild(ui.note(begun, 'info'));
+      const begun = soFar(d); if (begun) review.appendChild(ui.note(begun, 'info'));
       review.append(plain() ? h('div.row.note-acts', ui.button(take.length ? `Add ${US.plural(take.length, 'marker')}` : left === d.notes.length ? 'None of these has a time' : 'Tick the notes to add', { kind: 'primary', disabled: !take.length, onClick: addPlain }),
         h('span.field-hint', !take.length ? '' : d.seq.clips ? 'on every clip selected in the Project panel' : 'on ', take.length && !d.seq.clips ? keep(`“${d.seq.name}”`) : '', left ? `${take.length ? ' · ' : ''}${left} left out: a marker needs a time in the film` : ''))
       : h('div.row.note-acts', ui.button(take.length ? `Add ${US.plural(take.length, 'note')}` : 'Tick the notes to add', { kind: 'primary', disabled: !take.length, onClick: addRound }), h('span.field-hint', take.length ? `${US.plural(timed, 'marker')} on `: '', take.length ? keep(`“${d.seq.name}”`) : '', take.length > timed ? ` · ${take.length - timed} for the whole film` : '')));
@@ -423,52 +486,37 @@
     const colourer = (from, all) => { const c = colourPick.get(); return n => (n.color != null ? n.color : c === 'person' ? N.colourFor(n.who || from, all) : +c); };
     function cleared() { box.value = ''; off.value = ''; draft = held = null; picked = {}; touched.from = touched.date = touched.name = false; from.value = date.value = name.value = ''; adding = false; drawDraft(); }
     const WHERE = () => { const w = US.settings.get('markers.where', 'sequence'); return w === 'clips' || w === 'both' ? w : 'sequence'; };
-    const marked = n => !!n.guid && !n.gone;
-    /** The round these notes were being added to on this sequence, when that was left half-way. */
-    function begunRound(d, st = N.store()) { const r = roundNow(d.rounds[d.seq.id], st); return r && d.notes.some(n => inRound(n, r, d)) ? r : null; }
-    const inRound = (n, r, d) => (r && n.rids && r.notes.find(y => y.id === n.rids[d.seq.id])) || null;
-    const sigOfMarker = m => JSON.stringify([Math.round(m.start * 1000), Math.round((m.end || 0) * 1000), m.name, m.comment]);
-    /** The markers in ms that haven't gone on there yet (two of the same words and time count as two). ms: [{ m, sig }] */
-    function rest(T, ms) { const had = T ? T.got.map(g => g.sig) : []; return ms.filter(p => { const i = had.indexOf(p.sig); if (i < 0) return true; had.splice(i, 1); return false; }); }
-    /** Among the markers there now, the one that is m (Resolve moves one on by a frame when its place is taken). */
-    const same = (now, m, used, clip) => { const x = now.find(y => !used.has(y.guid) && (clip == null || N.onClip(y.guid) === clip) && (y.name || '') === m.name && String(y.comment || '').trim() === String(m.comment || '').trim() && Math.abs(y.start - m.start) < 0.3); if (x) used.add(x.guid); return x; };
-    /** What went on earlier may have been undone since: only what's still there counts. */
-    const still = (T, now) => { const ids = new Set(now.map(y => y.guid)), used = new Set(T.got.flatMap(g => g.guids)); T.got = T.got.filter(g => { if (g.guids.some(x => ids.has(x))) return true; const x = same(now, g.m, used); if (x) g.guids = [x.guid]; return !!x; }); };
-    /** What to say above the button when some are on already. */
-    function soFar(d, take) {
-      const more = 'Add goes on with the rest – nothing is added twice.';
-      if (d.seq.clips) { const on = Object.values(d.put).filter(T => T.clip && T.got.length); return on.length ? h('span', 'Already on ', on.slice(0, 3).map((T, i) => [i ? ', ' : '', keep(`“${T.name}”`)]), on.length > 3 ? ` and ${on.length - 3} more` : '', `. ${more}`) : null; }
-      const r = begunRound(d), T = d.put[d.seq.id];
-      if (plain()) { const ms = take.filter(n => !marked(inRound(n, r, d) || {})).map(n => ({ sig: sigOfMarker(N.plainMarker(n, d.kind)) })), on = take.length - rest(T, ms).length; return on ? h('span', `${on} of ${US.plural(take.length, 'marker')} ${on === 1 ? 'is' : 'are'} on `, keep(`“${d.seq.name}”`), ` already. ${more}`) : null; }
-      if (!r) return null;
-      const timed = take.filter(n => n.start != null), on = timed.filter(n => marked(inRound(n, r, d) || {})).length;
-      return h('span', keep(`“${r.name}”`), ` was left half-way: ${on} of ${US.plural(timed.length, 'marker')} ${on === 1 ? 'is' : 'are'} on `, keep(`“${d.seq.name}”`), `. ${more}`);
+    /** What to say above the button when some of the notes in the box are on already. */
+    function soFar(d) {
+      const on = d.notes.filter(n => onAs(n, d)); if (!on.length) return null;
+      const more = `Add goes on with the rest${d.lost.some(n => onAs(n, d)) ? '. A line you have changed in the text is a new note, and the marker it had stays.' : ' – nothing is added twice.'}`;
+      if (d.seq.clips) { const names = Array.from(new Map(on.flatMap(n => Object.entries(n.on).filter(([k]) => /^clip:/.test(k)).map(([k, v]) => [k, v.clip]))).values()); return h('span', 'Already on ', names.slice(0, 3).map((x, i) => [i ? ', ' : '', keep(`“${x}”`)]), names.length > 3 ? ` and ${names.length - 3} more` : '', `. ${more}`); }
+      const r = plain() ? null : begunRound(d), all = d.notes.filter(n => wanted(n, d) && n.start != null).length, k = on.filter(n => n.start != null).length;
+      return h('span', r ? [keep(`“${r.name}”`), ' was left half-way: '] : '', `${k} of ${US.plural(all, 'marker')} ${k === 1 ? 'is' : 'are'} on `, keep(`“${d.seq.name}”`), r ? '. ' : ' already. ', more);
     }
     /**
      * Markers onto a sequence in lots, each in its turn, so a tick or a Remove in between is never lost. make(k) gives
      * the marker as it should be by then (null: not wanted any more); done(k, ids) is told of each as soon as it's on –
-     * those of a lot that failed half-way too. “Both” answers with two ids for a marker with a clip under it and one for
-     * a marker without, so those go one at a time.
+     * those of a lot that failed half-way too, as far as w can tell; holder(k) keeps what then has to come off. “Both”
+     * answers with two ids for a marker with a clip under it and one for a marker without, so those go one at a time.
      */
-    async function putOn(j, seqId, where, total, make, done) {
+    async function putOn(j, seqId, where, w, total, make, done, holder) {
       const lot = where === 'both' ? 1 : 50;
       for (let i = 0; i < total; i += lot) {
         j.check(); j.progress(i / total, lot === 1 ? `Adding marker ${i + 1} of ${total}` : `Adding markers ${i + 1}–${Math.min(total, i + lot)} of ${total}`);
         await inTurn(async () => {
           const ks = [], ms = []; for (let k = i; k < Math.min(total, i + lot); k++) { const m = make(k); if (m) { ks.push(k); ms.push(m); } }
           if (!ms.length) return;
-          let g; try { g = await US.host.call('addSequenceMarkers', { seqId, markers: ms, where }); } catch (e) { await landed(seqId, where, ms, (x, ids) => done(ks[x], ids)); throw e; }
-          ks.forEach((k, x) => done(k, lot === 1 ? g || [] : [(g || [])[x]].filter(Boolean)));
+          let g; try { g = (await US.host.call('addSequenceMarkers', { seqId, markers: ms, where })) || []; } catch (e) {
+            try {
+              const found = await w.news(ms);
+              for (let x = 0; x < ks.length; x++) if (where !== 'both' || found[x].some(y => !N.onClip(y))) { if (found[x].length) done(ks[x], found[x]); } else if (found[x].length) { const o = holder(ks[x]); o.off = (o.off || []).concat(found[x]); await sweep(seqId, o); }   // on the clip only, of the two: it goes on again with its other half
+            } catch (e2) { /* the editor isn't answering: what it said first is shown */ }
+            throw e;
+          }
+          w.told(g); ks.forEach((k, x) => done(k, lot === 1 ? g : [g[x]].filter(Boolean)));
         });
       }
-    }
-    /** After a lot failed: which of its markers did go on. */
-    async function landed(seqId, where, ms, done) {
-      try {
-        const now = (await K().readSequence(seqId, { clipMarkers: where !== 'sequence' })).markers, used = new Set(list().flatMap(r => r.notes.flatMap(n => [n.guid, n.twin])).concat(Object.values((draft || {}).put || {}).flatMap(T => T.got.flatMap(g => g.guids)))), half = [];
-        ms.forEach((m, x) => { const clip = where === 'sequence' ? null : same(now, m, used, true), own = same(now, m, used, false); if (where === 'both' && clip && !own) half.push(clip.guid); else if (clip || own) done(x, [clip, own].filter(Boolean).map(y => y.guid)); });
-        if (half.length) await US.host.call('removeSequenceMarkers', { seqId, guids: half });   // on the clip only, of the two: it goes on again with its other half
-      } catch (e) { /* the editor isn't answering: what it said first is shown */ }
     }
     /** An add as a job. Stop pressed three times ends the job at once, with the last call still on its way: the next Add waits for that. */
     async function adder(title, fn) {
@@ -480,63 +528,74 @@
       const d = draft, words = box.value, st = N.store(); if (!d) return null;
       return adder('Adding the notes as markers', async j => {
         const r = { from: d.from || '', notes: [] }, colour = colourer(r.from, list(st).concat([r]));
-        const all = d.notes.filter(n => n.take && N.canMark(n)).map(n => { r.notes.push({ who: n.who }); const m = N.plainMarker(n, d.kind, colour(n)); return { n, m, sig: sigOfMarker(m) }; }), what = US.plural(all.length, 'marker');
-        const target = (id, name, clip) => (d.put[id] = d.put[id] || { name, clip, got: [] }), got = (T, p, guids) => T.got.push({ sig: p.sig, m: p.m, guids });
+        const all = d.notes.filter(n => wanted(n, d) && N.canMark(n)).map(n => { r.notes.push({ who: n.who }); return { n, m: N.plainMarker(n, d.kind, colour(n)) }; }), what = US.plural(all.length, 'marker');
+        const got = (p, key, guids, clip) => { const { start, end, name: nm, text, who } = p.n; p.n.on[key] = { guids, clip, as: { start, end, name: nm, text, who } }; };
+        const toGo = (key, w) => { for (const p of all) if (p.n.on[key] && w.gone(p.n.on[key].guids)) delete p.n.on[key]; return all.filter(p => !p.n.on[key]); };   // what was undone since goes on again
         j.set({ who: 'premiere' });
         if (d.seq.clips) {
           const items = await K().selectedClips('Add');
           for (let i = 0; i < items.length; i++) {
-            const { id, name: clip } = items[i], T = target('clip:' + id, clip, true); j.check(); j.progress(i / items.length, `Clip ${i + 1} of ${items.length} · ${clip}`);
+            const { id, name: clip } = items[i], key = 'clip:' + id; j.check(); j.progress(i / items.length, `Clip ${i + 1} of ${items.length} · ${clip}`);
             await inTurn(async () => {
-              if (T.got.length) still(T, (await US.host.call('clipMarkers', { id })) || []);
-              const ms = rest(T, all); if (!ms.length) return;
-              try { const g = (await US.host.call('addClipMarkers', { id, markers: ms.map(p => p.m) })) || []; ms.forEach((p, k) => got(T, p, [g[k]])); } catch (e) {
-                try { const now = (await US.host.call('clipMarkers', { id })) || [], used = new Set(T.got.flatMap(x => x.guids)); for (const p of ms) { const x = same(now, p.m, used); if (x) got(T, p, [x.guid]); } } catch (e2) { /* the first error is the one to show */ }
-                throw e;
-              }
+              const w = await watch('', all.map(p => p.m), 'clips', id), ps = toGo(key, w), ms = ps.map(p => p.m); if (!ps.length) return;
+              let g; try { g = ((await US.host.call('addClipMarkers', { id, markers: ms })) || []).map(x => [`${key}:${x}`]); } catch (e) { try { (await w.news(ms)).forEach((x, k) => { if (x.length) got(ps[k], key, x, clip); }); } catch (e2) { /* the first error is the one to show */ } throw e; }
+              ps.forEach((p, k) => got(p, key, g[k] || [], clip));
             });
           }
           if (box.value === words) cleared(); return { summary: `${what} added to ${items.length === 1 ? `“${items[0].name}”` : `each of ${items.length} clips`}` };
         }
-        const seqId = d.seq.id, T = target(seqId, d.seq.name); let ms, clips = 0;
+        const seqId = d.seq.id, where = WHERE(), half = begunRound(d, st); let ps, w, clips = 0;
         await inTurn(async () => {
-          if (T.got.length) still(T, (await K().readSequence(seqId, { clipMarkers: T.got.some(g => g.guids.some(N.onClip)) })).markers);
-          const b = begunRound(d, st); ms = rest(T, all.filter(p => !marked(inRound(p.n, b, d) || {})));   // those a half-added checklist put on are there too
+          w = await watch(seqId, all.map(p => p.m), where); ps = toGo(seqId, w).filter(p => !marked(inRound(p.n, half, d) || {}));   // those a half-added checklist put on are there too
+          for (const p of ps) await sweep(seqId, p.n.on);
         });
-        await putOn(j, seqId, WHERE(), ms.length, k => ms[k].m, (k, ids) => { got(T, ms[k], ids); clips += ids.filter(N.onClip).length; });
-        if (box.value === words) cleared(); return { summary: `${what} added to “${d.seq.name}”${clips ? ` · ${clips === all.length ? 'on the clips' : `${clips} on the clips`}` : ''}` };
+        await putOn(j, seqId, where, w, ps.length, k => ps[k].m, (k, ids) => { got(ps[k], seqId, ids); clips += ids.filter(N.onClip).length; }, k => ps[k].n.on);
+        if (box.value === words) cleared(); if (half && roundNow(half.id, st)) offerRemoval(half, st, seqId, d.kind);
+        return { summary: `${what} added to “${d.seq.name}”${clips ? ` · ${clips === all.length ? 'on the clips' : `${clips} on the clips`}` : ''}` };
       });
+    }
+    /** A checklist left half-way, its notes then put on as plain markers: the round is still there. Only the user takes it away; its markers stay, as plain ones. */
+    function offerRemoval(half, st, seqId, kind) {
+      ui.toast({ type: 'info', timeout: 0, title: 'The half-added round is still in the checklist', text: h('span', keep(`“${half.name}”`), ' was begun before you chose “Just markers”. Removing it keeps all the markers.'), action: { label: 'Remove the round', fn: () => inTurn(async () => {
+        const r = roundNow(half.id, st); if (!r) return;
+        for (const note of r.notes.filter(n => n.seqId === seqId)) { await sweep(seqId, note); if (marked(note)) await setMarker({ round: r, note }, { comment: N.plainMarker(Object.assign({}, note, { who: note.who || r.from }), kind).comment }, seqId, st); }
+        N.save(list(st).filter(y => y.id !== r.id), st); if (isNow(st) && onCount) onCount(); read();
+      }).catch(e => ui.showError(e)) } });
     }
     function addRound() {
       const d = draft, words = box.value, st = N.store(), REMOVED = {}; if (!d) return null;
       return adder('Adding the client’s notes', async j => {
-        const seqId = d.seq.id, where = WHERE(), T = d.put[seqId], put = []; let r, at, timed, taken;
+        const seqId = d.seq.id, where = WHERE(), put = [], picks = d.notes.filter(n => wanted(n, d)); let r, w, at, timed, taken;
         j.set({ who: 'premiere' });
         // kept before the markers go on, so a Stop half-way leaves nothing without its note – and Add goes on with the same round
         await inTurn(async () => {
-          r = begunRound(d, st); const goesOn = !!r;
-          if (r || (T && T.got.length)) { const ids = (r ? r.notes.flatMap(n => [n.guid, n.twin]) : []).concat(T ? T.got.flatMap(g => g.guids) : []), now = (await K().readSequence(seqId, { clipMarkers: where !== 'sequence' || ids.some(N.onClip) })).markers; if (r) N.relink(N.notesOn(seqId, list(st)), now); if (T) still(T, now); }
+          r = begunRound(d, st); const goesOn = !!r; w = await watch(seqId, picks.filter(n => n.start != null), where);
           if (!r) r = { id: US.uid('r'), name: name.value.trim() || N.nextName(list(st)), from: from.value.trim(), date: date.value || N.today(), added: Date.now(), subject: d.subject || '', summary: d.summary || '', source: d.source, seqId, seqName: d.seq.name, notes: [] };
           else if (r.source !== d.source) { r.source = d.source; for (const n of r.notes) n.lines = []; }   // the message was changed meanwhile: its lines have other numbers
           const colour = colourer(r.from, goesOn ? list(st) : list(st).concat([r])), kept = new Set(), had = [];
-          for (const n of d.notes.filter(x => x.take)) {
+          for (const n of picks) {
             let y = inRound(n, r, d); if (y) y.lines = n.lines;
-            if (y && marked(y)) { kept.add(y); continue; }
-            if (!y) { y = { id: r.notes.some(q => q.id === n.id) ? US.uid('n') : n.id, seqId, guid: '', status: n.done ? 'done' : 'todo' }; r.notes.push(y); (n.rids = n.rids || {})[seqId] = y.id; }
-            Object.assign(y, { start: n.start, end: n.end, name: n.name, text: n.text, raw: n.raw, lines: n.lines, who: n.who && n.who !== r.from ? n.who : '', kind: n.kind || 'change', how: n.how || (n.start != null ? 'said' : 'none'), why: n.why || '', context: n.context || '' });
-            y.color = colour({ color: n.color, who: y.who }); kept.add(y);
-            // put on just now as a plain marker, before “A checklist” was chosen: that marker becomes the note's
-            const sig = n.start != null && sigOfMarker(N.plainMarker(n, d.kind)), i = T && sig ? T.got.findIndex(g => g.sig === sig) : -1;
-            if (i >= 0) { delete y.gone; Object.assign(y, N.placed(T.got.splice(i, 1)[0].guids)); had.push(y); }
+            if (y && marked(y) && w.gone([y.guid, y.twin].filter(Boolean))) { y.guid = ''; delete y.twin; }   // undone since
+            if (n.on[seqId] && !(y && marked(y)) && w.gone(n.on[seqId].guids)) delete n.on[seqId];
+            const plainOn = n.on[seqId];   // put on just now as a plain marker, before “A checklist” was chosen: it becomes the note's, and stays noted here until it says so
+            if (!(y && marked(y))) {
+              if (!y) { y = { id: r.notes.some(q => q.id === n.id) ? US.uid('n') : n.id, seqId, guid: '', status: n.done ? 'done' : 'todo' }; r.notes.push(y); n.rids[seqId] = y.id; }
+              Object.assign(y, { start: n.start, end: n.end, name: n.name, text: n.text, raw: n.raw, lines: n.lines, who: n.who && n.who !== r.from ? n.who : '', kind: n.kind || 'change', how: n.how || (n.start != null ? 'said' : 'none'), why: n.why || '', context: n.context || '' });
+              y.color = colour({ color: n.color, who: y.who });
+              if (plainOn) { delete y.gone; Object.assign(y, N.placed(plainOn.guids)); }
+              if (n.on.off) { y.off = (y.off || []).concat(n.on.off); delete n.on.off; }
+            }
+            if (plainOn) had.push([n, y]); kept.add(y);
           }
           r.notes = r.notes.filter(y => kept.has(y) || marked(y) || y.status !== 'todo' || y.reply || y.seqId !== seqId);   // left out this time, and nothing on the sequence yet
           d.rounds[seqId] = r.id; taken = kept.size; timed = Array.from(kept).filter(y => y.start != null).length; at = r.notes.filter(y => kept.has(y) && y.start != null && !marked(y)).map(y => y.id);
           if (goesOn) saveIn(st, [r]); else { N.save(list(st).concat([r]), st); if (isNow(st) && onCount) onCount(); }
-          for (const y of had) await setMarker({ round: r, note: y }, { comment: N.commentOf(r, y), color: y.color }, seqId, st);
+          for (const [n, y] of had) { await setMarker({ round: r, note: y }, { comment: N.commentOf(r, y), color: y.color }, seqId, st); delete n.on[seqId]; saveIn(st, [r]); }
+          for (const y of kept) await sweep(seqId, y);
         });
         const noteOf = k => { const rn = roundNow(r.id, st); if (!rn) throw REMOVED; return { round: rn, note: rn.notes.find(y => y.id === at[k]) }; };
         try {
-          await putOn(j, seqId, where, at.length, k => { const x = noteOf(k); return x.note ? N.markerOf(x.round, x.note) : null; }, (k, ids) => { put.push(...ids); const x = noteOf(k); delete x.note.gone; Object.assign(x.note, N.placed(ids)); saveIn(st, [x.round]); });
+          await putOn(j, seqId, where, w, at.length, k => { const x = noteOf(k); return x.note ? N.markerOf(x.round, x.note) : null; }, (k, ids) => { put.push(...ids); const x = noteOf(k); delete x.note.gone; Object.assign(x.note, N.placed(ids)); saveIn(st, [x.round]); }, k => noteOf(k).note);
         } catch (e) {
           if (e !== REMOVED) throw e;
           delete d.rounds[seqId]; if (put.length) await inTurn(() => US.host.call('removeSequenceMarkers', { seqId, guids: put }));   // Remove took off the ones it knew of

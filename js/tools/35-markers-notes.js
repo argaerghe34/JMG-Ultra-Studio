@@ -350,9 +350,9 @@
 
   /* ---------- rounds of feedback, kept with the project ----------
      store key “feedback”: [{id, name, from, date, added, subject, summary, source, seqId, seqName, notes: [{id, start, end,
-     name, text, raw, lines, who, kind, how, why, context, color, seqId, guid, twin, both, status: 'todo'|'done'|'skipped',
+     name, text, raw, lines, who, kind, how, why, context, color, seqId, guid, twin, both, off, status: 'todo'|'done'|'skipped',
      doneAt, reply}]}]. guid is the note's marker; twin, only when new markers go on “Both”, its copy on the clip
-     (“clip:<item id>:<guid>”), and both says the clip's copy stands in for a timeline marker that was deleted. The marker's comment says whose note it is and which round, so it can be read – and found again when the
+     (“clip:<item id>:<guid>”), and both says the clip's copy stands in for a timeline marker that was deleted. off: ids of its own old markers that still have to be taken off (a move that failed at the end). The marker's comment says whose note it is and which round, so it can be read – and found again when the
      editor gives a changed marker a new id – without this panel. */
   const pstore = () => US.projectStore((US.ctx && US.ctx.project && US.ctx.project.path) || 'none');
   // st: the project's store, for work that began before another project was opened
@@ -397,7 +397,7 @@
    * note.gone: its marker isn't there any more.
    */
   function relink(xs, markers) {
-    const by = new Map(markers.map(m => [m.guid, m])), taken = new Set(xs.flatMap(x => [x.note.guid, x.note.twin]).filter(g => by.has(g)));
+    const by = new Map(markers.map(m => [m.guid, m])), taken = new Set(xs.flatMap(x => [x.note.guid, x.note.twin].concat(x.note.off || [])).filter(g => by.has(g)));
     let changed = false;
     for (const { round, note: n } of xs) {
       if (n.start == null) continue;
