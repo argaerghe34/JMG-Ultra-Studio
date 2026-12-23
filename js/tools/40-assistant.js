@@ -334,11 +334,19 @@
     }
     // ticks only while Ask is on screen (offsetParent is null when its tab is hidden)
     setInterval(() => { if (cur && (cur.followups || []).some(f => f.state === 'pending') && followBar.isConnected && followBar.offsetParent !== null) drawFollow(); }, 1000);
-    /* the Ask button on the rail: a ring while any chat works, a dot when one finished while you were elsewhere */
-    const railBtn = () => { try { return document.querySelector(TOOL === 'assistant' ? '.rail-ask, .rail-btn[data-id="assistant"]' : `.rail-btn[data-id="${TOOL}"]`); } catch (e) { return null; } };
+    /* the button on the rail: Clappy shows how these chats are doing (js/tools/02-ask-icon.js), and keeps how one ended until it's been looked at */
     const away = () => !head.isConnected || head.offsetParent === null;
-    function railMark() { const b = railBtn(); if (!b || !b.classList) return; b.classList.toggle('chat-busy', chats.some(c => c.status !== 'idle' && c.status !== 'asking')); b.classList.toggle('chat-needs-you', chats.some(c => c.status === 'asking')); }
-    function railDone(on) { const b = railBtn(); if (!b || !b.querySelector) return; const d = b.querySelector('.chat-done-dot'); if (on && !d) b.appendChild(h('span.chat-done-dot', { title: 'A chat finished while you were away' })); else if (!on && d) d.remove(); }
+    const ends = new Map(), runs = new Set();   // chat id -> 'done' | 'stop' | 'ask' ; chats running a built-in command
+    let markT = 0, seenT = 0;
+    // a moment later, once: a chat passes through several statuses on its way from one step to the next
+    function railMark() { if (US.askIcon && !markT) markT = setTimeout(() => { markT = 0; US.askIcon.set(TOOL, US.askIcon.sum(chats.map(c => ({ status: c.status === 'idle' && runs.has(c.id) ? 'working' : c.status, ended: ends.get(c.id) })))); }, 40); }
+    function railRun(c) { ends.delete(c.id); runs.add(c.id); railMark(); }
+    function railEnd(c, how) { runs.delete(c.id); ends.set(c.id, how); railMark(); if (document.hasFocus && document.hasFocus()) railLook(); }
+    /** Someone is at the panel with this screen open: the finish has been seen, so back to resting shortly. */
+    function railLook() { if (!ends.size || seenT || document.hidden || away()) return; seenT = setTimeout(() => { seenT = 0; if (!document.hidden && !away()) railSeen(); }, 2600); }
+    function railSeen() { ends.clear(); railMark(); }
+    window.addEventListener('focus', railLook); document.addEventListener('pointerdown', railLook, true);
+    document.documentElement.addEventListener('mouseenter', railLook);
 
     /* ----- answers to a question: buttons just above the one chat box ----- */
     const answers = h('div.chat-answers.hidden');
@@ -678,15 +686,21 @@
     /** A request typed in a chat that the AI doesn't handle (a built-in command): shown, and kept with the chat. */
     function note(c, text) { if (c.title === 'New chat') c.title = C.titleOf(text); const it = { k: 'me', text, at: Date.now() }; c.items.push(it); render(c, it); drawTabs(); keep(); }
     async function converse(c, text, extra = {}) {
-      const wasAway = away();
+      const wasAway = away(), before = c.items[c.items.length - 1];
+      let how = 'done';
+      ends.delete(c.id);
       try {
         await C.send(c, text, { event: it => { render(c, it); keep(); drawCost(); }, status: () => drawTabs(), approve: card => approve(c, card), choose: q => choose(c, q), limit: l => limit(c, l), warn: w => warn(c, w), trace: () => { if (c === cur) drawWorking(); }, journal: () => { if (c === cur) drawTabs(); keep(); }, planApprove: p => planApprove(c, p), resume: (chat, f) => converse(chat, f.text, { unattended: true }) },
           Object.assign({ mode, maxSteps: +set('maxSteps', 25), budget, persona: PERSONA, limits: { spend: +set('riskSpend', 1) || 1 } }, extra));
-      } catch (e) { ui.showError(e); }
-      finally { c.pending = null; c.pendingKind = ''; c.ask = null; drawTabs(); keep();
-        // finished while the editor was on another tab: a dot on the Ask button, and a word
-        if ((wasAway || away()) && away()) { railDone(true); if (US.ui.toast) ui.toast({ type: 'ok', title: `${PERSONA ? 'Producer' : 'Ask'}: “${c.title}” has finished`, text: extra.unattended ? 'It came back to it as planned.' : '', timeout: 8000, action: { label: 'Show', fn: () => { US.tools.open(TOOL, PERSONA ? { page: 'chat' } : undefined); show(c); } } }); }
-        else if (c !== cur && US.ui.toast) ui.toast({ type: 'ok', title: `“${c.title}” has finished`, timeout: 5000, action: { label: 'Show', fn: () => { US.tools.open(TOOL); show(c); } } }); }
+        // it ended on a warning (the AI didn't answer, a limit, Stop) or at a step only the editor can decide
+        const end = c.items[c.items.length - 1];
+        if (end && end !== before) how = end.k === 'warn' ? 'stop' : end.k === 'paused' ? 'ask' : 'done';
+      } catch (e) { how = 'stop'; ui.showError(e); }
+      finally { railEnd(c, how); c.pending = null; c.pendingKind = ''; c.ask = null; drawTabs(); keep();
+        // finished while the editor was on another tab: a word, as well as Clappy
+        const said = `“${c.title}” ${how === 'stop' ? 'has stopped' : how === 'ask' ? 'is waiting for you' : 'has finished'}`, type = how === 'done' ? 'ok' : 'warn';
+        if ((wasAway || away()) && away()) { if (US.ui.toast) ui.toast({ type, title: `${PERSONA ? 'Producer' : 'Ask'}: ${said}`, text: extra.unattended ? 'It came back to it as planned.' : '', timeout: 8000, action: { label: 'Show', fn: () => { US.tools.open(TOOL, PERSONA ? { page: 'chat' } : undefined); show(c); } } }); }
+        else if (c !== cur && US.ui.toast) ui.toast({ type, title: said, timeout: 5000, action: { label: 'Show', fn: () => { US.tools.open(TOOL); show(c); } } }); }
     }
 
     /* ----- built-in commands: the plan, then Run ----- */
@@ -710,15 +724,15 @@
       cancel.addEventListener('click', () => { runBtn.disabled = cancel.disabled = true; status.textContent = 'Cancelled.'; });
       runBtn.addEventListener('click', async () => {
         if (US.jobs.current) { ui.toast({ type: 'warn', title: 'Something else is still running.', text: 'Wait for it to finish, or press Stop.' }); return; }
-        runBtn.disabled = cancel.disabled = true;
+        runBtn.disabled = cancel.disabled = true; railRun(c);
         for (let i = 0; i < steps.length; i++) {
           status.textContent = `Running step ${i + 1} of ${steps.length}…`;
           const r = await US.actions.run(steps[i].action, steps[i].params);
-          if (r === undefined) { status.textContent = `Stopped at step ${i + 1}. Nothing after it ran.`; bubble(c, 'bot', h('div', `Step ${i + 1} didn’t finish – see the message above. ${i ? 'The earlier steps are done.' : ''}`)); return; }
+          if (r === undefined) { railEnd(c, 'stop'); status.textContent = `Stopped at step ${i + 1}. Nothing after it ran.`; bubble(c, 'bot', h('div', `Step ${i + 1} didn’t finish – see the message above. ${i ? 'The earlier steps are done.' : ''}`)); return; }
           bubble(c, 'bot', h('div.done', US.icon('ok', 15), h('span', `${describeStep(steps[i]).title}: ${r.summary || 'done'}`)));
           if (r.ask) showAsk(c, r.ask);
         }
-        status.textContent = 'All done.';
+        railEnd(c, 'done'); status.textContent = 'All done.';
         card.appendChild(h('div.row', ui.button('Save as a recipe', { small: true, kind: 'ghost', icon: 'plus', title: 'Run these steps again later, on any project, in one go', onClick: () => saveRecipe(steps, '') })));
       });
     }
@@ -748,12 +762,13 @@
       if (US.jobs.current || c.status !== 'idle') { ui.toast({ type: 'warn', title: 'Something else is still running.', text: 'Wait for it to finish, or press Stop.' }); return; }
       const status = h('div.plan-status', 'Starting…'), lines = h('ol.plan-steps', r.steps.map(s => h('li', s.edit != null ? `Ask: “${s.edit}”` : US.say((US.actions.get(s.action) || {}).title || s.action))));
       bubble(c, 'bot', h('div.plan', h('b', r.name), lines, status));
-      let out;
+      let out; railRun(c);
       try { out = await US.recipes.run(r, {
-        onStep: (i, s, phase, res) => { const li = lines.children[i]; if (!li) return; if (phase === 'start') { status.textContent = `Step ${i + 1} of ${r.steps.length}…`; li.classList.add('running'); } else { li.classList.remove('running'); li.classList.add('done'); if (res && res.summary) li.appendChild(h('div.field-hint', res.summary)); } },
+        onStep: (i, s, phase, res) => { const li = lines.children[i]; if (!li) return; if (phase === 'start') { railRun(c); status.textContent = `Step ${i + 1} of ${r.steps.length}…`; li.classList.add('running'); } else { li.classList.remove('running'); li.classList.add('done'); if (res && res.summary) li.appendChild(h('div.field-hint', res.summary)); } },
         // a step in words is asked in this chat, like typing it
         onEdit: async s => { if (!aiOn()) return false; const where = { selection: ' (on the selected clips)', transcripts: ' (on the transcript lines heard in the sequence)', bin: ' (in the bin)', project: ' (in the whole project)' }[s.where] || ''; const n = c.items.length; await converse(c, s.edit + where); return c.items.slice(n).some(x => x.k === 'end'); }
-      }); } catch (e) { status.textContent = 'Nothing ran.'; ui.showError(e); return; }
+      }); } catch (e) { railEnd(c, 'stop'); status.textContent = 'Nothing ran.'; ui.showError(e); return; }
+      railEnd(c, out.stoppedAt < 0 ? 'done' : 'stop');
       status.textContent = out.stoppedAt < 0 ? `All ${US.plural(out.of, 'step')} done.` : `Stopped at step ${out.stoppedAt + 1} of ${out.of}. Nothing after it ran.`;
     }
 
@@ -773,7 +788,7 @@
     US.bus.on('secrets', US.debounce(() => { drawModels(); if (cur && !cur.items.length) { US.clear(cur.logEl); cur.bubbles = []; greet(cur); } }, 300));
     // another project: its own chats (ones still working carry on and stay)
     US.bus.on('context', US.debounce(() => { const p = (US.ctx && US.ctx.project && (US.ctx.project.path || US.ctx.project.name)) || ''; if (p !== project) { project = p; if (!chats.some(c => c.status !== 'idle')) load(); } }, 800));
-    return { parts: [head, logs, foot], onShow() { railDone(false); drawModels(); drawTabs(); setTimeout(() => input.focus(), 50); }, _chats: () => chats, _submit: submit, _show: show, _add: add, _undo: doUndo, _mic: mic };
+    return { parts: [head, logs, foot], onShow() { railSeen(); drawModels(); drawTabs(); setTimeout(() => input.focus(), 50); }, _chats: () => chats, _submit: submit, _show: show, _add: add, _undo: doUndo, _mic: mic };
   };
 
   US.tools.register({

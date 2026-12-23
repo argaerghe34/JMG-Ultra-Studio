@@ -27,7 +27,7 @@ function nullTexts(root) {
   out.placeOf = {}; for (const d of US.tools.list()) out.placeOf[d.id] = US.placeOf(d.id);
   out.askActions = Array.from(new Set(US.actions.list().map(a => a.tool)));
   out.rail = railKeys();
-  out.railAskLast = (() => { const kids = Array.from(w.document.querySelector('.rail').children), n = kids.length; return n > 1 && kids[n - 1].classList.contains('rail-ask') && kids[n - 2].classList.contains('rail-spacer') && !!kids[n - 1].querySelector('.ask-orb svg'); })();
+  out.railAskLast = (() => { const kids = Array.from(w.document.querySelector('.rail').children), n = kids.length; return n > 1 && kids[n - 1].classList.contains('rail-ask') && kids[n - 2].classList.contains('rail-spacer') && !!kids[n - 1].querySelector('.askicon .eye'); })();
   // Deliver's tabs, in order; Edit's
   $$('.rail .rail-btn').find(b => b.dataset.place === 'deliver').click(); await tick();
   US.tools.open('check'); await tick();

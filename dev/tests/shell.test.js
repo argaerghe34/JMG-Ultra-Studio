@@ -47,7 +47,7 @@ test('Download and mVFX are Advanced tools; Song Splitter is in development and 
 test('Ask is the last thing on the rail, below Advanced, with its own look, and can’t be moved', () => {
   const r = shell();
   assert.deepStrictEqual(r.rail, ['place:home', 'place:story', 'place:cut', 'place:deliver', 'place:advanced', 'place:ask']);
-  assert.ok(r.railAskLast, 'Ask should be the rail’s last child, after the spacer, with the sparkle in its ring');
+  assert.ok(r.railAskLast, 'Ask should be the rail’s last child, after the spacer, with Clappy on it');
   assert.strictEqual(r.askDraggable, false);
   assert.ok(r.classic.askLast, 'Classic rail: Ask is last too');
 });
