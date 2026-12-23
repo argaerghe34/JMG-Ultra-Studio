@@ -305,3 +305,17 @@ Still to run:
 - **A real client email.** Without AI, separate requests on neighbouring lines can still be joined when the first is long.
 A note for running 22w: the interview's path must be the one the test project already knows, so run it from the main
 checkout, not from a second one.
+
+## 1.3.54 – all of Edit's tabs, a shorter Home, Markers in three views, Settings in four groups (pull requests 56 to 60)
+Tested on 23 Dec 2026 on the Mac, all joined, on the test projects:
+- ✅ **Premiere 27.0.1 and Resolve Studio 21.2:** 58-shell, 35, 40-assistant, 40b, 22w, 75-ask-shots, 53-fit; in Premiere also
+  01-overnight. By clicking the panel (Premiere 1492 px wide, Resolve 440 px): the four Settings groups and links that open a
+  section; Story's steps on Home; the main button in view while scrolling (Selects, B-roll finder, Safe Zones); a marker from
+  the Pad and from its number key, renamed in the List, At every cut, and Copy as a list after a search.
+- ✅ **Nothing lost:** in Premiere, every button and heading in Settings and Markers of 1.3.53 is still there, and all 33 tools
+  open. The Classic sidebar works.
+- ✅ **Client notes:** the made-up email's six requests stay separate (seen in Resolve).
+Still to run:
+- **Windows, both editors:** the same tests, and a look at each of the four screens.
+- **By hand:** the tour through Home, Markers and Settings.
+58-shell leaves the hidden games menu open; close it before looking at the panel.

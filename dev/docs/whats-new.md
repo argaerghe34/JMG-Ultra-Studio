@@ -1,3 +1,18 @@
+## What's new in 1.3.54
+
+**A tidier panel.** Four screens are laid out differently. No tool, button or setting has been removed.
+
+- **Home** is about half as long, with one suggested next step. Story's five steps fold away under **Story, step by step**, and every tool is listed by its name. Point at a tool to see what it does.
+- **Markers** has three views: **Pad** for the marker buttons, **List** for searching and editing, and **Add & export** for many at once, pasted notes, lists and chapters. **Client notes** and **More** are beside them as before.
+- **Settings** has four groups: **General** (Updates is still first), **AI**, **Layout**, and **Story & Markers**. Your choices about what AI may be sent haven't changed.
+- **Edit** shows all its tabs, even in a narrow panel. Producer used to be cut off.
+
+**One name for each tool.** The Assistant is now **Ask** everywhere, and the short names in the tabs and sidebar are gone.
+
+**The main button stays in view** while you scroll through a tool's settings, for example in Selects and the B-roll finder.
+
+**Client notes, without AI:** two requests on neighbouring lines of an email now stay separate in most cases. They can still be joined when the first is the longest line in the email and has no full stop, so look over the list before you add it.
+
 ## What's new in 1.3.53
 
 **Client notes: turn a client's email into a checklist.** In *Markers › Client notes*, paste the whole email, WhatsApp chat or review export. You check the list before anything goes on the timeline, then each note becomes a marker you can tick off. Every note keeps who said it, when, and which round of feedback it came from, and you can copy a finished reply for the client.
