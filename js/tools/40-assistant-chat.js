@@ -789,7 +789,7 @@
           const before = US.ctx && US.ctx.sequence && US.ctx.sequence.id;
           job.set({ who: 'studio', msg: US.say ? US.say(act.title) : act.title });
           const quiet = quietly(); let out;
-          try { out = await act.run(params, job); } finally { quiet.done(); }
+          try { out = await act.run(params, job, { seqId: before });   /* the sequence it was started on: a tool that takes several steps stays there if the editor opens another */ } finally { quiet.done(); }
           if (quiet.opened.length) hooks.event({ k: 'opened', tool: quiet.opened[0].id, args: quiet.opened[0].args || null, name: (US.tools.get(quiet.opened[0].id) || {}).name || quiet.opened[0].id });
           if (US.refreshContext) await US.refreshContext();
           const now = US.ctx && US.ctx.sequence;

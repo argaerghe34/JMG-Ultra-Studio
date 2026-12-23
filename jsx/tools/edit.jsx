@@ -13,6 +13,15 @@
         for (var c = 0; c < tr.clips.numItems; c++) if (Math.abs(tr.clips[c].start.seconds - start) <= half) return tr.clips[c];
         return null;
     }
+    /** Why this clip isn't the mVFX one the caller means ('' when it is). g: {track, dir? (the folder its frames are in)} */
+    function notOurs(seq, g, ti) {
+        var nm = '', at = '', norm = function (x) { return String(x || '').replace(/\\/g, '/').toLowerCase(); };
+        try { nm = String(tracksOf(seq, g.kind)[g.track].name); } catch (e) { }
+        if (!/^\s*mVFX \d+\s*$/i.test(nm)) return 'not on an mVFX track (' + nm + ')';
+        if (!g.dir) return '';
+        try { at = ti.projectItem.getMediaPath(); } catch (e2) { }
+        return norm(at).replace(/\/[^\/]*$/, '') === norm(g.dir) ? '' : 'another clip is there now';
+    }
     /** The same clip in QE (whose item lists also hold the gaps), matched by start time. */
     function qeItemAt(q, seq, kind, track, start) {
         var t = kind === 'audio' ? q.getAudioTrackAt(track) : q.getVideoTrackAt(track), half = 0.5 / U.seqFps(seq);
@@ -356,7 +365,12 @@
                 else if (a.op === 'label') out.done += label(ti, p);
                 else if (a.op === 'enable') { ti.disabled = !p.on; out.done += (!!ti.disabled === !p.on) ? 1 : 0; }
                 else if (a.op === 'rename') { ti.name = String(p.name || ti.name); out.done++; }
-                else if (a.op === 'remove') { ti.remove(!!p.ripple, false); out.done++; }
+                else if (a.op === 'remove') {
+                    // ours: only a clip on an "mVFX n" track whose media is in the folder the caller expects – never the editor's own
+                    var not = p.ours ? notOurs(seq, g, ti) : '';
+                    if (not) { out.skipped.push({ start: g.start, track: g.track, kind: g.kind, why: not }); continue; }
+                    ti.remove(!!p.ripple, false); out.done++;
+                }
                 else if (a.op === 'trim') out.done += trimClip(seq, ti, p);
                 else if (a.op === 'shift') out.done += shift(ti, p);
                 else if (a.op === 'set') out.done += setProp(ti, p);

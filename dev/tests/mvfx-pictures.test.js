@@ -36,6 +36,11 @@ test('pictures fill the frame except the photo card; the cut-out freeze frames a
   assert.deepStrictEqual(P.PRESETS.filter(p => p.mac).map(p => p.id), ['fz-cut', 'fz-behind']);
   assert.ok(P.PRESETS.filter(p => p.group === 'freeze').length === 6);
 });
+test('pictures in memory: a title being drawn holds its own; a chosen picture that isn’t loaded is an error, never the stand-in', async () => {
+  const p = P.byId('pc-slow'), v = { pics: { a: '/x/a.jpg' } }, mine = { w: 1, h: 1 };
+  assert.strictEqual(PX.resolver(p, v, new Map([['/x/a.jpg', mine]]))('a'), mine); assert.throws(() => PX.resolver(p, v, new Map())('a'), e => /wasn’t ready/.test(e.title));
+  assert.strictEqual(typeof PX.trim(0), 'number');
+});
 if (process.platform === 'darwin' && PX.canCut()) test('macOS answers: a blank picture has nobody in it and no words (Apple’s Vision, on this computer)', async () => {
   const was = US.fsx.tempDir; US.fsx.tempDir = () => os.tmpdir();
   const w = 64, h = 64, b = Buffer.alloc(54 + w * h * 3, 200); b.fill(0, 0, 54); b.write('BM'); b.writeUInt32LE(b.length, 2); b.writeUInt32LE(54, 10); b.writeUInt32LE(40, 14); b.writeInt32LE(w, 18); b.writeInt32LE(h, 22); b.writeUInt16LE(1, 26); b.writeUInt16LE(24, 28); b.writeUInt32LE(0, 30); b.writeUInt32LE(w * h * 3, 34);

@@ -28,8 +28,22 @@ if (PX.canCut()) {
 // cards from markers, then one style for every title
 await US.host.call('addSequenceMarkers', { seqId: seq.id, markers: [{ name: 'Chapter two / The flood', start: 20, end: 20 }], where: 'sequence' });
 const cards = F.planMarkers((await F.openSeq()).markers, await F.openSeq(), 4); T.assert(cards.some(c => c.text === 'Chapter two / The flood'), 'the marker is read: ' + JSON.stringify(cards));
-const added = await F.addAll([{ preset: P.byId('ti-series'), values: vals('ti-series', { duration: 3, text: { top: '', big: 'Chapter two', bottom: 'The flood' } }), at: 20 }], job); T.assert(added.added.length === 1 && !added.failed.length, 'the card went on: ' + JSON.stringify(added.failed));
-const style = P.styleValues(P.STYLES.find(s => s.id === 'modern'), f => document.fonts.check(`12px "${f}"`)), was = F.titlesIn(await F.openSeq(), F.readTitle), r = await F.restyleAll(style, job), now = F.titlesIn(await F.openSeq(), F.readTitle);
+const added = await F.addAll([{ preset: P.byId('ti-series'), values: vals('ti-series', { duration: 3, text: { top: '', big: 'Chapter two', bottom: 'The flood' } }), at: 20 }], job, { seqId: seq.id }); T.assert(added.titles === 1 && !added.failed.length, 'the card went on: ' + JSON.stringify(added.failed));
+T.assert(F.planMarkers((await F.openSeq(seq.id)).markers, await F.openSeq(seq.id), 4).find(c => /Chapter two/.test(c.text)).have, 'the marker’s card is known to be there');
+// another sequence is opened in the middle of a whole-film job: that one, with the editor’s own clips on it, isn’t touched
+const other = await T.freshSequence(NAME + ' – other', items[0].id, BIN); await US.host.call('placeClips', { seqId: other.id, cursor: 0, clips: [{ id: items[0].id, in: 0, out: 4 }] }); await US.host.call('placeClips', { seqId: other.id, cursor: 26, clips: [{ id: items[0].id, in: 0, out: 3 }] });
+const picture = async id => JSON.stringify((await US.host.call('sequenceInfo', { seqId: id })).video.map(t => [t.name, t.clips.map(c => [c.name, Math.round(c.start * 25), Math.round(c.end * 25)])]));
+const otherWas = await picture(other.id), wander = () => { let n = 0; return Object.assign(US.jobs.testJob('mvfx-wander'), { check() { if (n++ === 1) this.opened = T.open(other.id); } }); };
+await T.open(seq.id);
+const w1 = wander(), names = await F.addAll([['Ruth Adler', 26], ['רות כהן', 30]].map(([name, at]) => ({ preset: P.byId('nm-rule'), values: vals('nm-rule', { duration: 2.5, text: { name, role: 'Baker' } }), at })), w1, { seqId: seq.id }); await w1.opened;
+T.assert(names.titles === 2 && !names.failed.length, 'both names went on: ' + JSON.stringify(names.failed)); T.assert(await picture(other.id) === otherWas, 'the sequence opened meanwhile is as it was: ' + await picture(other.id));
+T.assert(F.titlesIn(await F.openSeq(seq.id), F.readTitle).filter(t => t.preset.id === 'nm-rule').length === 2, 'both are on the sequence the job started on');
+// and taking them off again from the other sequence takes only them
+await T.open(other.id); T.assert(await F.takeOff(seq.id, names.added) === 2, 'taken off again'); T.assert(await picture(other.id) === otherWas, 'still untouched'); await T.open(seq.id);
+// a removal aimed at the editor’s own clip is refused by the editor itself
+const no = await US.host.call('editApply', { seqId: other.id, op: 'remove', params: { ripple: false, ours: true }, targets: [{ kind: 'video', track: 0, start: 0 }] }); T.assert(no.done === 0 && /mVFX track/.test(no.skipped[0].why), 'our own remove never takes footage: ' + JSON.stringify(no));
+notes.push('another sequence opened mid-job: untouched; its footage can’t be removed by mVFX');
+const style = P.styleValues(P.STYLES.find(s => s.id === 'modern'), f => document.fonts.check(`12px "${f}"`)), was = F.titlesIn(await F.openSeq(seq.id), F.readTitle), w2 = wander(), r = await F.restyleAll(style, w2, { seqId: seq.id }); await w2.opened; T.assert(await picture(other.id) === otherWas, 'Restyle too stays on its own sequence'); await T.open(seq.id); const now = F.titlesIn(await F.openSeq(seq.id), F.readTitle);
 notes.push(`restyled ${r.done} of ${r.total}`); T.assert(r.done === was.length && !r.failed.length && now.length === was.length, 'every title restyled, none doubled: ' + JSON.stringify([was.length, now.length, r]));
 T.assert(now.every((t, i) => t.preset.id === was[i].preset.id && Math.abs(t.target.start - was[i].target.start) < 0.05 && t.made.values.colours.accent === style.colours.accent && JSON.stringify(t.made.values.text) === JSON.stringify(was[i].made.values.text)), 'same titles, places and words in the new colours');
 return notes;

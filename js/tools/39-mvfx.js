@@ -87,13 +87,22 @@
   }
 
   /* ---------- doing it ---------- */
-  async function seqNow() {
+  /** The open sequence – or, for a job that has already started on one, that one (seqId), whatever has been opened since. */
+  async function seqNow(seqId) {
+    if (seqId) { const i = await US.host.call('sequenceInfo', { seqId, clips: false }); return Object.assign({ playhead: 0 }, i, { id: i.id || seqId }); }
     await US.refreshContext();
     const s = US.ctx.sequence;
     if (!s) throw new US.UserError('NO_SEQUENCE', { title: 'No sequence is open.', action: 'Open one in the Timeline, put the playhead where the title should start.' });
     const info = await US.host.call('sequenceInfo', { seqId: s.id, clips: false });
     return Object.assign({ playhead: s.playhead || 0 }, info, { playhead: s.playhead != null ? s.playhead : 0 });
   }
+  /**
+   * Take clips of ours off a sequence. Each has to be on an "mVFX n" track, with its frames in the folder expected
+   * (dir) when that's known: the editor checks that itself, so whatever else is there now is left alone. -> the host's result
+   */
+  const removeOurs = (seqId, targets) => US.host.call('editApply', { seqId, op: 'remove', params: { ripple: false, ours: true }, targets });
+  /** Every clip a title is made of (one – or its lines and each text layer), for taking it off again. */
+  const layersOf = r => { const ts = Array.from(new Set((r.tracks && r.tracks.length ? r.tracks : [r.track]).filter(t => t != null && t >= 0))); return ts.map(track => Object.assign({ kind: 'video', track, start: r.start, end: r.end }, ts.length === 1 && r.dir ? { dir: r.dir } : {})); };
   /** Is this one of our tracks ("mVFX 1, 2, 3…": titles, overlays, text layers, held frames)? */
   const ourTrack = t => /^mVFX \d+$/i.test(String((t && t.name) || '').trim());
   /** The top video clip under `at` that isn't one of ours (an "mVFX n" track). info: editRead's. -> {kind, track, start, end} | null */
@@ -164,7 +173,7 @@
     job && job.set({ who: 'premiere', msg: 'Premiere didn’t take the words – adding the title drawn instead' });
     noteDrawn();
     const placed = (out.tracks || []).map(t => ({ kind: 'video', track: t, start: out.start, end: out.end }));
-    const gone = await US.host.call('editApply', { seqId: seq.id, op: 'remove', params: { ripple: false }, targets: placed });
+    const gone = await removeOurs(seq.id, placed);
     return addDrawnTitle(preset, v, seq, start, seconds, job, { removed: gone.done || 0, textLog: out.log });
   }
   /** A Plain text preset added drawn whole (renderPlain), as one clip on a free mVFX track. more: merged into the result. */
@@ -207,7 +216,7 @@
   /** What decides how an animated title looks – the same values give the same frames (so they're drawn once). */
   const motionKey = (preset, v, W, H, fps, total, art) => P().hashOf(Object.assign({ id: preset.id, t: v.text, c: v.colours, f: v.fonts, s: [v.scale, v.dx, v.dy, v.shadow, v.rot, v.stretch], o: v.opt, W, H, fps, total, e: 1 }, art ? { art: 1 } : {}, preset.pics ? { pics: PX().sign(preset, v), b: v.boxes, p: v.points } : {}));
   /** Lay an animated preset out with its pictures. */
-  const layOut = (ctx, W, H, preset, v, total, opts) => M().prepare(ctx, W, H, preset, v, total, Object.assign({}, opts || {}, preset.pics ? { pics: PX().resolver(preset, v) } : {}));
+  const layOut = (ctx, W, H, preset, v, total, opts, hold) => M().prepare(ctx, W, H, preset, v, total, Object.assign({}, opts || {}, preset.pics ? { pics: PX().resolver(preset, v, hold) } : {}));
   /**
    * Draw an animated title's frames as PNGs with transparency (the still stretch in the middle is one picture, linked).
    * opts.text === false: the rules and strokes only (the words go on as the editor's own text layers).
@@ -216,12 +225,12 @@
   async function renderMotion(preset, v, size, total, job, opts = {}) {
     const W = size.width, H = size.height, fps = Number(size.fps) || 25, artOnly = opts.text === false, ext = preset.opaque ? 'jpg' : 'png';   // a picture that fills the frame needs no see-through, and is a tenth of the size
     await fontsReady();
-    if (preset.pics) await PX().ready(preset, v);
+    const hold = preset.pics ? await PX().held(preset, v) : null;
     const dir = path.join(artDir(), `${preset.id}-${motionKey(preset, v, W, H, fps, total, artOnly)}`), file = i => path.join(dir, `${preset.id}_${String(i + 1).padStart(4, '0')}.${ext}`), done = path.join(dir, 'title.json');
     const c = document.createElement('canvas'); c.width = W; c.height = H;
     const ctx = c.getContext('2d');
     if (!ctx) throw new US.UserError('HOST_SCRIPT', { title: 'The title couldn’t be drawn.', action: 'Close and reopen the panel, then try again.', detail: 'no 2D canvas' });
-    const scene = layOut(ctx, W, H, preset, v, total, artOnly ? { text: false } : null), list = M().frames(scene, fps);
+    const scene = layOut(ctx, W, H, preset, v, total, artOnly ? { text: false } : null, hold), list = M().frames(scene, fps);
     if (fs.existsSync(done) && fs.existsSync(file(list.length - 1))) return { dir, first: file(0), frames: list.length, drawn: 0, reused: true, scene };
     fs.mkdirSync(dir, { recursive: true });
     let drawn = 0;
@@ -239,13 +248,15 @@
     return { dir, first: file(0), frames: list.length, drawn, reused: false, scene };
   }
   /** An animated title at `start`: drawn, imported as one clip, laid on a free mVFX track (Premiere: with a slow push in if asked). */
-  async function addMotion(preset, v, seq, start, seconds, job, beforePlacing) {
+  async function addMotion(preset, v, seq, start, seconds, job, beforePlacing, putBack) {
     job && job.set({ who: 'computer', msg: 'Drawing the title' });
     const fps = seq.fps || 25, r = await renderMotion(preset, v, { width: seq.width, height: seq.height, fps }, seconds, job);
     if (beforePlacing) await beforePlacing();
     job && job.set({ who: 'premiere', msg: 'Placing it' }); job && job.progress(0.85);
     const name = `${preset.label} · ${String(Object.values(v.text || {})[0] || '').replace(/\s+/g, ' ').slice(0, 40)}`.replace(/ · $/, '');
-    const out = await US.host.call('mvfxClip', { seqId: seq.id, first: r.first, frames: r.frames, fps, start, seconds: r.frames / fps, name, binPath: BIN, anim: preset.opaque && preset.group !== 'freeze' && !RES ? { type: 'fade', inSec: 0.5, outSec: 0.5, peak: 1 } : undefined });
+    let out;
+    try { out = await US.host.call('mvfxClip', { seqId: seq.id, first: r.first, frames: r.frames, fps, start, seconds: r.frames / fps, name, binPath: BIN, anim: preset.opaque && preset.group !== 'freeze' && !RES ? { type: 'fade', inSec: 0.5, outSec: 0.5, peak: 1 } : undefined }); }
+    catch (e) { if (putBack) await putBack(e); throw e; }
     const notes = [out.note].filter(Boolean);
     if (preset.pics && PX().files(preset, v).some(x => x.d.cut && (PX().get(x.file) || {}).nobody)) notes.push('nobody could be told apart from the background in that picture, so it moves as one');
     if (v.push && !RES && !preset.opaque) {
@@ -300,7 +311,7 @@
       job && job.set({ who: 'premiere', msg: 'Premiere didn’t take the words – adding the title drawn instead' });
       noteDrawn();
       const placed = (out.tracks || []).map(t => ({ kind: 'video', track: t, start: out.start, end: out.end })).concat(art ? [{ kind: 'video', track: art.track, start: art.start, end: art.end }] : []);
-      const gone = await US.host.call('editApply', { seqId: seq.id, op: 'remove', params: { ripple: false }, targets: placed });
+      const gone = await removeOurs(seq.id, placed);
       const r = await addMotion(preset, v, seq, start, seconds, job);
       return Object.assign(r, { editable: false, fellBack: true, removed: gone.done || 0, textLog: out.log, note: ['this Premiere doesn’t let add-ons set a text layer’s words, so the title is drawn – to edit words in Properties, use a Plain text preset and type them there', r.note].filter(Boolean).join(' · ') });
     }
@@ -362,10 +373,13 @@
       for (const k of ['scale', 'dx', 'dy', 'shadow', 'rot', 'stretch', 'duration']) if (made.values[k] != null) values[k] = made.values[k];
       if (made.values.opt) values.opt = Object.assign({}, values.opt, made.values.opt);
       for (const k of ['pics', 'boxes', 'points']) if (made.values[k]) values[k] = made.values[k];
-      return { preset, values, target: { kind: 'video', track: x.track, start: clip.start, end: clip.end } };
+      if (!RES && clip.scale == null && !preset.opaque) values.push = await pushed(seq.id, x.track, clip.start);
+      return { preset, values, target: { kind: 'video', track: x.track, start: clip.start, end: clip.end, dir, name: clip.name, seqId: seq.id } };
     }
     throw none();
   }
+  /** Premiere: does a clip have the slow push (its Scale is keyframed, so it reads as no one value)? */
+  async function pushed(seqId, track, start) { try { const i = await US.host.call('editRead', { seqId }), t = (i.video || []).find(x => x.index === track), c = t && t.clips.find(x => Math.abs(x.start - start) < 0.03); return !!c && c.scale == null; } catch (e) { return false; } }
   /** An overlay, background or freeze look at `start` for `seconds`. */
   async function addPlate(preset, v, seq, start, seconds, job, extra = {}) {
     if (RES) {
@@ -397,11 +411,11 @@
    * Apply a preset. opts: {scope: 'selection'|'all' (moves, looks, transitions), at: seconds (default the playhead)}.
    * -> {summary, result}
    */
-  async function apply(preset, values, opts = {}, job) {
+  async function apply(preset, values, opts = {}, job) {   // opts.seqId: work on that sequence even if another is open by now
     let v = values || valuesFor(preset);
     const ready = readyFor(preset);
     if (!ready.ok) throw new US.UserError('BAD_INPUT', { title: ready.why, action: 'Choose another preset, or do this one in the editor.' });
-    const seq = await seqNow(), start = opts.at != null ? opts.at : seq.playhead, seconds = Math.max(0.5, Number(v.duration || preset.duration || 5));
+    const seq = await seqNow(opts.seqId), start = opts.at != null ? opts.at : seq.playhead, seconds = Math.max(0.5, Number(v.duration || preset.duration || 5));
     const where = `at ${US.fmtDur(start)}`;
     if (preset.kind === 'motion') {
       const none = preset.pics && PX().missing(preset, v);
@@ -421,7 +435,7 @@
         if (r.fellBack) return { summary: `${preset.label} added ${where} on ${r.trackName || 'V' + (r.track + 1)} · ${r.note}`, result: r };
         return { summary: `${preset.label} added ${where} as ${US.plural(r.textLayers, 'text layer')} you can change in Properties${r.art ? ', with its lines drawn underneath' : ''} (${r.trackName || 'V' + (r.track + 1)} up)${r.note ? ' · ' + r.note : ''}`, result: r };
       }
-      const r = await addMotion(preset, v, seq, at, seconds, job, old ? async () => { const x = await US.host.call('editApply', { seqId: seq.id, op: 'remove', params: { ripple: false }, targets: [old] }); if (!x.done) throw new US.UserError('HOST_SCRIPT', { title: 'The old title couldn’t be removed.', action: 'Delete it in the Timeline, then add the new one at the playhead.', detail: JSON.stringify(x.skipped || x.log || '') }); } : null);
+      const r = await addMotion(preset, v, seq, at, seconds, job, old ? async () => { const x = await removeOurs(seq.id, [old]); if (!x.done) throw new US.UserError('HOST_SCRIPT', { title: 'The old title couldn’t be removed.', action: 'Delete it in the Timeline, then add the new one at the playhead.', detail: JSON.stringify(x.skipped || x.log || '') }); } : null, old && old.dir ? e => putOldBack(seq, old, e) : null);
       if (old) return { summary: `${preset.label} replaced at ${US.fmtDur(at)} on ${r.trackName || 'V' + (r.track + 1)}${r.note ? ' · ' + r.note : ''}`, result: r };
       return { summary: `${preset.label} added ${where} on ${r.trackName || 'V' + (r.track + 1)}${r.note ? ' · ' + r.note : ''}`, result: r };
     }
@@ -487,6 +501,15 @@
   function readyFor(preset) {
     if (preset.mac && !(PX() && PX().canCut())) return { ok: false, why: 'Cutting a person out is done by macOS (14 or later), so this one needs a Mac. Freeze · spotlight works here.' };
     return P().readiness(preset, RES);
+  }
+  /** A title that was taken off couldn't be replaced: the old one goes back where it was. Says so in the error either way. */
+  async function putOldBack(seq, old, e) {
+    try {
+      const frames = fs.readdirSync(old.dir).filter(f => /_\d{4}\.(png|jpg)$/.test(f)).sort(), fps = seq.fps || 25;
+      if (!frames.length) throw new Error('its frames are gone');
+      await US.host.call('mvfxClip', { seqId: seq.id, first: path.join(old.dir, frames[0]), frames: frames.length, fps, start: old.start, seconds: Math.min(frames.length / fps, old.end - old.start), name: old.name || 'mVFX', binPath: BIN });
+      e.action = 'The old title was put back. ' + (e.action || '');
+    } catch (x) { e.action = `The old title couldn’t be put back (${x.message || x}) – undo in the editor brings it back. ` + (e.action || ''); }
   }
   /** The frame at `at`, saved as a picture in the pack's folder. -> its path */
   async function grabFrame(seq, at) {
@@ -660,7 +683,7 @@
         if (!ready.ok) { say(ready.why, 'warn'); return Promise.resolve(null); }
         const swap = p === preset && p.kind === 'motion' && replacing && !how.dropped ? replacing : null;
         return US.jobs.run({ title: `mVFX: ${p.label}`, tool: 'mvfx' }, async job => {
-          const r = await apply(p, valuesOf(p), { scope, replace: swap }, job);
+          const r = await apply(p, valuesOf(p), { scope, replace: swap, seqId: swap ? swap.seqId : undefined }, job);
           if (swap) { replacing = null; drawEditor(); }
           const where = how.dropped ? (onClipsKind(p) ? ' – dropped: an editor doesn’t tell a panel which clip a drop lands on, so it went on the selected clips (or the one under the playhead)' : ' – dropped: an editor doesn’t tell a panel where a drop lands, so it went at the playhead') : '';
           say(r.summary + where, 'ok');
@@ -813,13 +836,17 @@
 
       /* ---------- for the whole film: names, markers, one style ---------- */
       const FM = () => US.mvfxFilm;
-      let lastAdded = [];
+      let lastAdded = [], lastSeq = '';   // what the last list put on, and the sequence it went on
       const filmBox = h('div');
-      const takeOffBtn = () => (lastAdded.length ? ui.button(`Take ${lastAdded.length === 1 ? 'it' : 'them'} off again`, { small: true, kind: 'ghost', onClick: () => US.jobs.run({ title: 'mVFX: take titles off', tool: 'mvfx' }, async () => { const n = await FM().takeOff(lastAdded); lastAdded = []; US.clear(filmBox); say(`${US.plural(n, 'title')} taken off.`, 'ok'); return { summary: `${US.plural(n, 'title')} taken off` }; }).catch(() => null) }) : null);
-      const tell = r => `${US.plural(r.added.length, 'title')} added${r.failed.length ? ` · ${r.failed.length} didn’t go on: ${r.failed[0].why}` : ''}`;
+      const takeOffBtn = () => (lastAdded.length ? ui.button('Take off what was just added', { small: true, kind: 'ghost', onClick: () => US.jobs.run({ title: 'mVFX: take titles off', tool: 'mvfx' }, async () => { const n = await FM().takeOff(lastSeq, lastAdded); lastAdded = []; US.clear(filmBox); say(n ? 'Taken off again.' : 'They weren’t there any more, so nothing was taken off.', n ? 'ok' : 'warn'); return { summary: `${US.plural(n, 'clip')} taken off` }; }).catch(() => null) }) : null);
+      const tell = r => `${US.plural(r.titles, 'title')} added${r.failed.length ? ` · ${r.failed.length} didn’t go on: ${r.failed[0].why}` : ''}`;
       /** A list to look through before anything is added: a tick, a time, what it says. */
-      function checklist(rows, addLabel, make) {
-        const go = ui.actionButton('Add', () => US.jobs.run({ title: `mVFX: ${addLabel}`, tool: 'mvfx' }, async job => { const picked = rows.filter(r => r.on); if (!picked.length) return { summary: 'Nothing ticked' }; const r = await FM().addAll(picked.map(make), job); lastAdded = r.added; US.clear(filmBox); put(filmBox, ui.note(tell(r), r.failed.length ? 'warn' : 'info'), takeOffBtn()); say(tell(r), r.failed.length ? 'warn' : 'ok'); return { summary: tell(r) }; }).catch(() => null));
+      function checklist(rows, addLabel, make, seq) {
+        const go = ui.actionButton('Add', () => US.jobs.run({ title: `mVFX: ${addLabel}`, tool: 'mvfx' }, async job => { const picked = rows.filter(r => r.on); if (!picked.length) return { summary: 'Nothing ticked' };
+          const r = { titles: 0, added: [], failed: [] }; let whole = false; lastAdded = r.added; lastSeq = seq.id;
+          try { await FM().addAll(picked.map(make), job, { seqId: seq.id, into: r }); whole = true; }
+          finally { US.clear(filmBox); put(filmBox, ui.note((whole ? '' : 'Stopped. ') + tell(r) + ` in “${seq.name}”`, whole && !r.failed.length ? 'info' : 'warn'), takeOffBtn()); }   // stopped halfway: what went on is said, and can still be taken off
+          say(tell(r), r.failed.length ? 'warn' : 'ok'); return { summary: tell(r) }; }).catch(() => null));
         const count = () => { const n = rows.filter(r => r.on).length; const s = go.querySelector('span'); if (s) s.textContent = `Add ${US.plural(n, 'title')}`; go.disabled = !n; };
         const el = h('div.mvfx-list', ...rows.map(r => h('div.mvfx-list-row', h('input', { type: 'checkbox', checked: r.on, onchange: e => { r.on = e.target.checked; count(); } }), h('span.mvfx-list-at', US.fmtDur(r.start)), r.body)), h('div.row', go));
         count(); return el;
@@ -828,10 +855,10 @@
       let nameStyle = get('film.name', 'nm-rule'), cardStyle = get('film.card', 'ti-chapter');
       const filmRun = (title, fn) => () => { US.clear(filmBox); return US.jobs.run({ title: 'mVFX: ' + title, tool: 'mvfx' }, async job => { const r = await fn(job); return r || { summary: '' }; }).catch(() => null); };
       const nameEveryone = filmRun('find who speaks', async job => {
-        const r = await FM().findPeople(job), rows = r.list.map(p => { const o = Object.assign({ on: !p.have && p.sure }, p); o.body = h('div.mvfx-list-body', h('b', US.keep(p.name)), ui.input({ value: p.role, placeholder: 'Title or role', onInput: x => { o.role = x; FM().rememberRole(p.name, x); } }), p.have ? h('span.field-hint', 'already has a title') : !p.sure ? h('span.field-hint', 'the AI wasn’t sure of this name') : !p.seen ? h('span.field-hint', 'other footage covers them when they first speak') : null); return o; });
+        const r = await FM().findPeople(job), rows = r.list.map(p => { const o = Object.assign({ on: !p.have && p.sure && p.fits }, p); o.body = h('div.mvfx-list-body', h('b', US.keep(p.name)), ui.input({ value: p.role, placeholder: 'Title or role', onInput: x => { o.role = x; FM().rememberRole(p.name, x); } }), p.have ? h('span.field-hint', 'already has a title') : !p.fits ? h('span.field-hint', 'no room before the next cut – add it by hand') : !p.sure ? h('span.field-hint', 'the AI wasn’t sure of this name') : !p.seen ? h('span.field-hint', 'other footage covers them when they first speak') : null); return o; });
         put(filmBox, h('div.field-hint', `Everyone who speaks in “${r.seq.name}”, at the first moment they’re on screen while speaking${r.unnamed ? ` · ${US.plural(r.unnamed, 'voice')} without a name left out (name them in Story › Timeline › Who is who)` : ''}.`),
           ui.field('Look', ui.select({ value: nameStyle, options: nameStyles().map(p => ({ value: p.id, label: p.label + ' – ' + p.sub })), onChange: x => { nameStyle = x; set('film.name', x); } })),
-          checklist(rows, 'name everyone', p => { const pr = P().byId(nameStyle) || P().byId('nm-rule'), v = valuesFor(pr); v.text = { name: p.name, role: p.role || '' }; v.duration = p.seconds; return { preset: pr, values: v, at: p.start }; }));
+          checklist(rows, 'name everyone', p => { const pr = P().byId(nameStyle) || P().byId('nm-rule'), v = valuesFor(pr); v.text = { name: p.name, role: p.role || '' }; v.duration = p.seconds; return { preset: pr, values: v, at: p.start }; }, r.seq));
         return { summary: `${US.plural(rows.length, 'person', 'people')} found` };
       });
       const fromMarkers = filmRun('titles from markers', async () => {
@@ -840,12 +867,23 @@
         const cards = P().PRESETS.filter(p => p.kind === 'motion' && ['titles', 'time', 'names'].includes(p.group) && (p.fields || []).length), rows = list.map(m => Object.assign({ on: !m.have }, m, { body: h('div.mvfx-list-body', h('b', US.keep(m.text)), m.have ? h('span.field-hint', 'already has a title') : null) }));
         put(filmBox, h('div.field-hint', `A card at each named marker in “${info.name}”. A marker with a length sets how long its card stays. For a card with two lines, put a slash in the marker’s name: “Chapter two / The flood”.`),
           ui.field('Look', ui.select({ value: cardStyle, options: cards.map(p => ({ value: p.id, label: p.label + ' – ' + p.sub })), onChange: x => { cardStyle = x; set('film.card', x); } })),
-          checklist(rows, 'titles from markers', m => { const pr = P().byId(cardStyle) || P().byId('ti-chapter'), v = valuesFor(pr), parts = FM().partsOf(m.text); v.text = {}; (pr.fields || []).forEach((f, i) => { v.text[f.id] = parts[i] || ''; }); v.duration = m.seconds; return { preset: pr, values: v, at: m.start }; }));
+          checklist(rows, 'titles from markers', m => { const pr = P().byId(cardStyle) || P().byId('ti-chapter'), v = valuesFor(pr), parts = FM().partsOf(m.text); v.text = {}; (pr.fields || []).forEach((f, i) => { v.text[f.id] = parts[i] || ''; }); v.duration = m.seconds; return { preset: pr, values: v, at: m.start }; }, info));
         return { summary: `${US.plural(rows.length, 'marker')} found` };
       });
-      const restyle = filmRun('restyle every title', async job => { const r = await FM().restyleAll({ fonts: values.fonts, colours: values.colours }, job), t = `${US.plural(r.done, 'title')} restyled${r.kept ? ` · ${r.kept} already that way` : ''}${r.failed.length ? ` · ${r.failed.length} couldn’t be: ${r.failed[0].why}` : ''}`; put(filmBox, ui.note(t, r.failed.length ? 'warn' : 'info')); say(t, r.failed.length ? 'warn' : 'ok'); return { summary: t }; });
+      const restyleNow = seq => filmRun('restyle every title', async job => { const r = await FM().restyleAll({ fonts: values.fonts, colours: values.colours }, job, { seqId: seq.id }), t = `${US.plural(r.done, 'title')} restyled${r.kept ? ` · ${r.kept} already that way` : ''}${r.failed.length ? ` · ${r.failed.length} couldn’t be: ${r.failed[0].why}` : ''}`; put(filmBox, ui.note(t, r.failed.length ? 'warn' : 'info')); say(t, r.failed.length ? 'warn' : 'ok'); return { summary: t }; })();
+      /** Restyle asks first: how many titles, in which sequence, and what doesn't come along. */
+      async function restyle() {
+        if (US.jobs.current) return;
+        try {
+          const seq = await FM().openSeq(), n = FM().titlesIn(seq, FM().readTitle).length;
+          if (!n) throw new US.UserError('NOTHING_FOUND', { title: 'There are no animated titles in this sequence.', action: 'Only titles this tab drew can be restyled – they sit on the mVFX tracks.' });
+          const now = P().STYLES.find(s => { const sv = P().styleValues(s, fontCheck); return sv.colours.text === values.colours.text && sv.colours.accent === values.colours.accent && sv.fonts.serif === values.fonts.serif; });
+          if (!(await ui.confirm({ title: `Restyle ${US.plural(n, 'title')} in “${seq.name}”?`, text: `Each is drawn again ${now ? `in the ${now.name} style` : 'in the fonts and colours chosen below'} and put where the old one was, with the same words, size, place and length${RES ? '' : ', and its slow push if it has one'}. Anything you changed on those clips in the editor itself (position, scale, effects, fades) isn’t carried over. Titles added as text layers aren’t touched.`, ok: 'Restyle them' }))) return;
+          await restyleNow(seq);
+        } catch (e) { ui.showError(e); }
+      }
       const film = ui.section('For the whole film', [
-        h('div.mvfx-film', ui.button('Name everyone…', { small: true, icon: 'mvfx', title: 'From Story’s transcripts: each person’s name, the first time they speak on screen', onClick: nameEveryone }), ui.button('Titles from markers…', { small: true, icon: 'mvfx', title: 'A card at every named marker', onClick: fromMarkers }), ui.button('Restyle every title', { small: true, icon: 'mvfx', title: 'The style chosen below – its fonts and colours – on every animated title in the open sequence', onClick: restyle })),
+        h('div.mvfx-film', ui.button('Name everyone…', { small: true, icon: 'mvfx', title: 'From Story’s transcripts: each person’s name, the first time they speak on screen', onClick: nameEveryone }), ui.button('Titles from markers…', { small: true, icon: 'mvfx', title: 'A card at every named marker', onClick: fromMarkers }), ui.button('Restyle every title', { small: true, icon: 'mvfx', title: 'The style chosen below – its fonts and colours – on every animated title in the open sequence. Asks first.', onClick: restyle })),
         filmBox], { open: get('film.open', true), hint: 'many titles at once' });
 
       function drawBar() {
@@ -923,7 +961,7 @@
       put(v.body, film, groupSeg, grid, editor, install, bar);
       drawGrid(); drawEditor();
       fontsReady().then(() => { fonts = null; rev++; if (!shown) return; drawEditor(); });
-      return { el: v.el, onShow() { shown = true; t0 = performance.now(); drawPreview(); wake(); }, onHide() { shown = false; once = null; if (raf) cancelAnimationFrame(raf); raf = null; } };
+      return { el: v.el, onShow() { shown = true; t0 = performance.now(); drawPreview(); wake(); }, onHide() { shown = false; once = null; if (PX() && PX().trim && !US.jobs.current) PX().trim(12e6); if (raf) cancelAnimationFrame(raf); raf = null; } };
     }
   });
 
@@ -936,13 +974,13 @@
       at: { type: 'number', default: -1, desc: 'Where to add it, in seconds of the sequence (-1 = at the playhead)' }, seconds: { type: 'number', default: 0, desc: 'How long it stays (0 = the preset’s usual length)' }, scope: { type: 'enum', options: ['selection', 'all'], default: 'selection', desc: 'For moves, looks and transitions: the selected clips, or every clip' } },
     examples: ['add a Hairline lower third for Ruth Cohen, Baker', 'put film grain over the sequence'],
     match: () => null,
-    run: async (p, job) => {
+    run: async (p, job, on) => {
       const preset = presetNamed(p.preset);
       if (!preset) throw new US.UserError('BAD_INPUT', { title: `There is no mVFX preset “${p.preset}”.`, action: 'Use a name from the list in mVFX.' });
       const v = valuesFor(preset);
       for (const pair of String(p.words || '').split(/[;\n]/)) { const m = /^\s*([\w ]+?)\s*[=:]\s*(.+?)\s*$/.exec(pair); if (m) { const k = Object.keys(v.text).find(x => x.toLowerCase() === m[1].toLowerCase()); if (k) v.text[k] = m[2]; } }
       if (+p.seconds > 0) v.duration = +p.seconds;
-      const r = await apply(preset, v, Object.assign({ scope: p.scope === 'all' ? 'all' : 'selection' }, +p.at >= 0 ? { at: +p.at } : {}), job);
+      const r = await apply(preset, v, Object.assign({ scope: p.scope === 'all' ? 'all' : 'selection', seqId: (on && on.seqId) || undefined }, +p.at >= 0 ? { at: +p.at } : {}), job);
       return { summary: r.summary };
     }
   });
@@ -953,25 +991,25 @@
     describe: 'Adds a lower third for every named person in Story’s transcripts of the open sequence, the first time they speak while on screen. People who already have one, and names the AI wasn’t sure of, are left out.',
     params: { look: { type: 'string', default: '', desc: 'Which names preset: Ruled, Stacked, Inline, Centred or Signed (empty = the one used last)' }, roles: { type: 'string', default: '', desc: 'Titles or roles, as name=role pairs: “Ruth Cohen=Baker; Sam Levy=Neighbour”' } },
     examples: ['put lower thirds on everyone', 'name everyone who speaks in this cut'], match: () => null,
-    run: async (p, job) => {
+    run: async (p, job, on) => {
       const F2 = US.mvfxFilm, pr = (p.look && presetNamed(p.look)) || P().byId(get('film.name', 'nm-rule')) || P().byId('nm-rule'), roles = new Map(String(p.roles || '').split(/[;\n]/).map(x => x.split('=')).filter(x => x.length === 2).map(([n, r]) => [n.trim().toLowerCase(), r.trim()]));
-      const found = await F2.findPeople(job), list = found.list.filter(x => !x.have && x.sure);
+      const found = await F2.findPeople(job, { seqId: on && on.seqId }), list = found.list.filter(x => !x.have && x.sure && x.fits);
       if (!list.length) return { summary: 'Everyone Story knows by name already has a title here.' };
-      const r = await F2.addAll(list.map(x => { const v = valuesFor(pr); v.text = { name: x.name, role: roles.get(x.name.toLowerCase()) || x.role || '' }; v.duration = x.seconds; return { preset: pr, values: v, at: x.start }; }), job);
-      return { summary: `${US.plural(r.added.length, 'name')} added: ${list.map(x => x.name).join(', ')}${r.failed.length ? ` · ${r.failed.length} didn’t go on` : ''}` };
+      const r = await F2.addAll(list.map(x => { const v = valuesFor(pr); v.text = { name: x.name, role: roles.get(x.name.toLowerCase()) || x.role || '' }; v.duration = x.seconds; return { preset: pr, values: v, at: x.start }; }), job, { seqId: found.seq.id });
+      return { summary: `${US.plural(r.titles, 'name')} added: ${list.map(x => x.name).join(', ')}${r.failed.length ? ` · ${r.failed.length} didn’t go on` : ''}` };
     }
   });
   US.actions && US.actions.register && US.actions.register({
     id: 'mvfx.markers', tool: 'mvfx', title: 'Title cards from markers (mVFX)', changes: true, onCopy: true,
     describe: 'Adds an animated card at every named marker in the open sequence, with the marker’s name as its words (“Chapter two / The flood” fills two lines). Markers that already have one are left out.',
     params: { look: { type: 'string', default: '', desc: 'Which preset, e.g. Chapter, Film title, Series card, Marked day (empty = the one used last)' } }, examples: ['make chapter cards from my markers'], match: () => null,
-    run: async (p, job) => {
-      const F2 = US.mvfxFilm, pr = (p.look && presetNamed(p.look)) || P().byId(get('film.card', 'ti-chapter')) || P().byId('ti-chapter'), info = await F2.openSeq(), list = F2.planMarkers(info.markers, info, 4.5).filter(m => !m.have);
+    run: async (p, job, on) => {
+      const F2 = US.mvfxFilm, pr = (p.look && presetNamed(p.look)) || P().byId(get('film.card', 'ti-chapter')) || P().byId('ti-chapter'), info = await F2.openSeq(on && on.seqId), list = F2.planMarkers(info.markers, info, 4.5).filter(m => !m.have);
       if (!list.length) return { summary: 'There are no named markers without a title here.' };
-      const r = await F2.addAll(list.map(m => { const v = valuesFor(pr), parts = F2.partsOf(m.text); v.text = {}; (pr.fields || []).forEach((f, i) => { v.text[f.id] = parts[i] || ''; }); v.duration = m.seconds; return { preset: pr, values: v, at: m.start }; }), job);
-      return { summary: `${US.plural(r.added.length, 'card')} added${r.failed.length ? ` · ${r.failed.length} didn’t go on` : ''}` };
+      const r = await F2.addAll(list.map(m => { const v = valuesFor(pr), parts = F2.partsOf(m.text); v.text = {}; (pr.fields || []).forEach((f, i) => { v.text[f.id] = parts[i] || ''; }); v.duration = m.seconds; return { preset: pr, values: v, at: m.start }; }), job, { seqId: info.id });
+      return { summary: `${US.plural(r.titles, 'card')} added${r.failed.length ? ` · ${r.failed.length} didn’t go on` : ''}` };
     }
   });
 
-  US.mvfx = { apply, presetNamed, installAll, valuesFor, storyPeople, artDir, lutFile, paintPNG, renderMotion, renderFilm, selectedTitle, clipUnder, editablePlan, plateAnim, readyFor, grabFrame };
+  US.mvfx = { apply, layersOf, removeOurs, presetNamed, installAll, valuesFor, storyPeople, artDir, lutFile, paintPNG, renderMotion, renderFilm, selectedTitle, clipUnder, editablePlan, plateAnim, readyFor, grabFrame };
 })();

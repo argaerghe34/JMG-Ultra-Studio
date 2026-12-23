@@ -37,3 +37,5 @@ test('every Numbers preset draws at any size with awkward words, and with nothin
   for (const p of P.PRESETS.filter(x => x.group === 'numbers')) for (const [W, H] of [[1920, 1080], [1080, 1920]]) for (const text of [{}, Object.fromEntries(p.fields.map(f => [f.id, ''])), Object.fromEntries(p.fields.map(f => [f.id, 'words only']))])
     for (const t of [0, 0.5, 2, 5]) { const s = at(p.id, text, t, W, H).s; assert.ok(s.inEnd <= s.outStart + 1e-9, p.id); }
 });
+
+test('a figure with Hebrew words is drawn whole and ends as typed', () => { assert.deepStrictEqual(at('nb-count', { value: '1,250 איש', label: '' }, 5).c.filter(x => x[0] === 'text').map(x => x[1]), ['1,250 איש']); });

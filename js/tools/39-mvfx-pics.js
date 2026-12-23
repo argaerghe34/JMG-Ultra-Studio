@@ -7,7 +7,8 @@
 (function () {
   'use strict';
   const US = window.US, fs = require('fs'), path = require('path'), os = require('os');
-  const LONG = 4200, MASK = 2600;   // the longest side kept for drawing, and for a cut-out's edge
+  const ROOM = 110e6;               // pixels kept loaded at once (about 440 MB): the least recently used go first
+  const LONG = 4200, MASK = 2600, MANY = 2200;   // the longest side kept for drawing, and for a cut-out's edge
   const canvas = (w, h) => { const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w)); c.height = Math.max(1, Math.round(h)); return c; };
 
   /* ---------- what macOS is asked ---------- */
@@ -97,7 +98,14 @@ function run(argv) {
   const kept = new Map();   // file | when it was changed -> asset
   const keyOf = file => { try { const s = fs.statSync(file); return `${file}|${s.size}|${Math.round(s.mtimeMs)}`; } catch (e) { return null; } };
   /** What's already loaded for a file, or null. */
-  const get = file => { const k = file && keyOf(file); return (k && kept.get(k) && kept.get(k).asset) || null; };
+  const get = file => { const k = file && keyOf(file), e = k && kept.get(k); if (!e || !e.asset) return null; kept.delete(k); kept.set(k, e); return e.asset; };   // moved to the end: the last one used
+  const pixels = a => (a ? a.w * a.h * (1 + (a.subject ? 1 : 0) + (a.behind ? 1 : 0)) : 0);
+  /** Let go of the pictures used longest ago until what's kept fits. Whoever is drawing holds its own (see held). */
+  function trim(room = ROOM) {
+    let n = 0; for (const e of kept.values()) n += pixels(e.asset);
+    for (const [k, e] of Array.from(kept)) { if (n <= room) break; if (!e.asset || e.now) continue; n -= pixels(e.asset); kept.delete(k); }
+    return n;
+  }
   /**
    * Load a picture. o: {cut, read} – what the preset needs of it (skipped where this computer can't).
    * -> the asset: {img, w, h, file, subject?, behind?, centre?, words?, nobody? (looked, and there was nobody to cut out)}
@@ -105,9 +113,10 @@ function run(argv) {
   function load(file, o = {}) {
     const k = keyOf(file);
     if (!k) return Promise.reject(new US.UserError('NOTHING_FOUND', { title: `“${path.basename(String(file))}” isn’t there any more.`, action: 'Choose the picture again.' }));
-    let e = kept.get(k); if (!e) { e = { asset: null, busy: Promise.resolve() }; kept.set(k, e); while (kept.size > 24) kept.delete(kept.keys().next().value); }
+    let e = kept.get(k); if (!e) { e = { asset: null, busy: Promise.resolve(), now: 0 }; kept.set(k, e); }
+    e.now++;
     const run = e.busy.then(async () => {
-      if (!e.asset) { const b = await decode(file), s = Math.min(1, LONG / Math.max(b.width, b.height)), c = canvas(b.width * s, b.height * s), x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(b, 0, 0, c.width, c.height); if (b.close) b.close(); e.asset = { img: c, w: c.width, h: c.height, file }; }
+      if (!e.asset) { const b = await decode(file), s = Math.min(1, (o.multi ? MANY : LONG) / Math.max(b.width, b.height)), c = canvas(b.width * s, b.height * s), x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(b, 0, 0, c.width, c.height); if (b.close) b.close(); e.asset = { img: c, w: c.width, h: c.height, file }; }
       const a = e.asset, cut = o.cut && !a.subject && !a.nobody && canCut(), read = o.read && !a.words && canRead();
       if (cut || read) {
         const r = await look(await jpegOf(a.img), (cut ? 'c' : '') + (read ? 'r' : ''));
@@ -121,7 +130,7 @@ function run(argv) {
       return a;
     });
     e.busy = run.catch(() => {});
-    run.catch(() => { if (!e.asset) kept.delete(k); });
+    run.catch(() => { if (!e.asset) kept.delete(k); }).then(() => { e.now--; trim(); });
     return run;
   }
 
@@ -129,20 +138,23 @@ function run(argv) {
   const files = (preset, v) => (preset.pics || []).reduce((out, d) => { const f = (v.pics || {})[d.id]; return out.concat((Array.isArray(f) ? f : f ? [f] : []).map(file => ({ d, file }))); }, []);
   /** Load everything a preset uses with these values. -> [assets] */
   const ready = (preset, v) => Promise.all(files(preset, v).map(x => load(x.file, x.d)));
+  /** The same, held by whoever is drawing them: file -> asset, so a picture let go meanwhile is still there. */
+  const held = async (preset, v) => { const list = files(preset, v), got = await Promise.all(list.map(x => load(x.file, x.d))); return new Map(list.map((x, i) => [x.file, got[i]])); };
   /** Is everything it uses loaded already (so it can be drawn now)? */
   const loaded = (preset, v) => files(preset, v).every(x => { const a = get(x.file); return a && (!x.d.cut || a.subject || a.nobody || !canCut()) && (!x.d.read || a.words || !canRead()); });
   /** The picture that has to be chosen before this preset can be added, or null. */
   const missing = (preset, v) => (preset.pics || []).find(d => { if (d.optional || d.frame) return false; const f = (v.pics || {})[d.id]; return Array.isArray(f) ? !f.length : !f; }) || null;
-  /** id -> the asset to draw: the chosen picture once it's loaded, else the drawn stand-in. */
-  function resolver(preset, v) {
+  /** id -> the asset to draw: the chosen picture once it's loaded, else the drawn stand-in – but with `hold` (held above, for a clip that goes in the film) a chosen picture or nothing, never a stand-in for it. */
+  function resolver(preset, v, hold) {
     const S = US.mvfxMine && US.mvfxMine.standIn;
     return id => {
-      const [base, n] = String(id).split(':'), d = (preset.pics || []).find(x => x.id === base), f = (v.pics || {})[base], file = Array.isArray(f) ? f[+n || 0] : f, a = file ? get(file) : null;
+      const [base, n] = String(id).split(':'), d = (preset.pics || []).find(x => x.id === base), f = (v.pics || {})[base], file = Array.isArray(f) ? f[+n || 0] : f, a = file ? (hold ? hold.get(file) : get(file)) : null;
+      if (hold && file && !a) throw new US.UserError('HOST_SCRIPT', { title: `“${path.basename(file)}” wasn’t ready to draw.`, action: 'Try again.' });
       return a || (d && S && !(Array.isArray(f) && f.length && !file) ? S(d.stand || 'place', n != null ? +n : base === 'b' ? 1 : 0) : null);
     };
   }
   /** What identifies the pictures of a title (for its folder's name): the files and when they were changed. */
   const sign = (preset, v) => files(preset, v).map(x => keyOf(x.file) || x.file);
 
-  US.mvfxPics = { load, get, ready, loaded, missing, resolver, sign, files, canCut, canRead, EXT: isMac() ? ['jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp', 'heic', 'heif', 'tif', 'tiff', 'psd'] : ['jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp'], _look: look, _alphaOf: alphaOf };
+  US.mvfxPics = { load, get, trim, held, ready, loaded, missing, resolver, sign, files, canCut, canRead, EXT: isMac() ? ['jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp', 'heic', 'heif', 'tif', 'tiff', 'psd'] : ['jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp'], _look: look, _alphaOf: alphaOf };
 })();

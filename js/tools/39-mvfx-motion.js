@@ -25,6 +25,13 @@
   const GENERIC = /^(serif|sans-serif|monospace|cursive)$/;
   const cssFont = (px, family, o) => `${o && o.italic ? 'italic ' : ''}${o && o.bold ? 'bold ' : ''}${px}px ${GENERIC.test(family) ? family : '"' + family + '"'}`;
 
+  /* ---------- Hebrew, Arabic: written from the right ---------- */
+  const RTL = /[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]/, LTR = /[A-Za-z\u00C0-\u024F\u0370-\u03FF\u0400-\u052F]/;
+  /** Are there right-to-left letters in it? Then it can't be drawn letter by letter from the left: a line goes on whole. */
+  const hasRtl = s => RTL.test(String(s || ''));
+  /** The way a line reads, from its first real letter – what a canvas needs to put mixed words and numbers in order. */
+  const dirOf = s => { for (const ch of String(s || '')) { if (RTL.test(ch)) return 'rtl'; if (LTR.test(ch)) return 'ltr'; } return 'ltr'; };
+
   /* ---------- the presets ---------- */
   // An item is one of:
   //  text   {spans:[{field|text, role, size, caps ('small'|'upper'), track (em), colour, bold, italic}], x, y, align,
@@ -329,13 +336,20 @@
         const spans = (it.spans || [it]).map((sp, si) => ({ sp, s: textOf(sp, v), si }));
         if (!spans.some(x => x.s.trim())) return;
         // letters with their own size and face
-        const glyphLine = (parts) => {   // parts: [{sp, s}] -> {glyphs, w}
+        const glyphLine = (parts0) => {   // parts: [{sp, s}] -> {glyphs, w}
           const gs = []; let x = 0;
+          // a line with Hebrew or Arabic in it: each piece is drawn whole (the canvas orders and joins its letters), the first piece on the right
+          const whole = parts0.some(p => hasRtl(p.s)), parts = whole && dirOf(parts0.map(p => p.s).join(' ')) === 'rtl' ? parts0.slice().reverse() : parts0;
           for (const { sp, s, si } of parts) {
             const base = Math.max(4, Math.round((sp.size || it.size) * unit * sc)), family = fonts[sp.role || it.role || 'serif'] || fonts.serif;
             const tr = (sp.track != null ? sp.track : it.track || 0) * base, caps = sp.caps || it.caps, o = { bold: sp.bold || it.bold, italic: sp.italic || it.italic };
             const kern = caps !== 'small';   // one face and size: measure the run so far, so pairs keep their fit
             const fontFull = cssFont(base, family, o), fontSmall = cssFont(Math.round(base * 0.8), family, o);
+            if (whole) {
+              const ch = caps === 'small' ? s.toUpperCase() : s, w = width(fontFull, ch);
+              if (ch) { gs.push({ ch, x, adv: w, font: fontFull, px: base, base, colour: colour(sp.colour || it.colour || 'text'), space: !ch.trim(), n: gs.length, si: si || 0, family, bold: !!o.bold, italic: !!o.italic, track: 0, fontFull, dir: dirOf(ch) }); x += w; }
+              continue;
+            }
             let run = '', x0 = x;
             for (const ch0 of Array.from(s)) {
               const lower = caps === 'small' && ch0 !== ch0.toUpperCase(), ch = caps === 'small' ? ch0.toUpperCase() : ch0;
@@ -349,7 +363,7 @@
             x += tr;
           }
           const last = gs[gs.length - 1];
-          return { glyphs: gs, w: last ? last.x + last.adv - (last.adv > width(last.font, last.ch) ? last.adv - width(last.font, last.ch) : 0) : 0 };
+          return { glyphs: gs, rtl: whole && dirOf(parts0.map(p => p.s).join(' ')) === 'rtl', w: last ? last.x + last.adv - (last.adv > width(last.font, last.ch) ? last.adv - width(last.font, last.ch) : 0) : 0 };
         };
         // lines: typed breaks, then wrapped to maxWidth (one style only)
         let rows = [];
@@ -373,7 +387,8 @@
         const glyphs = [];
         rows.forEach((r, k) => {
           let left = it.align === 'centre' ? X - r.w / 2 : it.align === 'right' ? X - r.w : X;
-          if (it.block === 'centre') left = X - blockW / 2;   // a left-ranged paragraph, centred as a block
+          if (it.block === 'centre') left = X - blockW / 2 + (r.rtl ? blockW - r.w : 0);   // a left-ranged paragraph, centred as a block
+          else if (r.rtl && rows.length > 1 && it.align !== 'centre' && it.align !== 'right') left = X + (it.maxWidth ? Math.max(blockW, it.maxWidth * W * Math.max(1, sc * 0.999)) : blockW) - r.w;   // a paragraph read from the right is ranged right
           for (const g of r.glyphs) glyphs.push(Object.assign(g, { x: left + g.x, y: top + k * lh + (it.base ? Math.round(it.base * unit * sc) : basePx) * 0.34, line: k }));
         });
         const ink = glyphs.filter(g => !g.space), n = ink.length;
@@ -387,7 +402,7 @@
           const f = n > 1 ? rank[i] / (n - 1) : 0;
           g.start = at + f * spread; g.dur = dur;
           g.outStart = until + (reveal === 'letters' || reveal === 'type' ? (1 - f) * fade * 0.45 : 0); g.outDur = fade * 0.55;
-          if (reveal === 'roll' && /\d/.test(g.ch)) { g.digit = Number(g.ch); g.turns = 9 + (i % 4) * 4; g.start = at + i * 0.07; g.dur = dur; }
+          if (reveal === 'roll' && /^\d$/.test(g.ch)) { g.digit = Number(g.ch); g.turns = 9 + (i % 4) * 4; g.start = at + i * 0.07; g.dur = dur; }
         });
         seen(at + spread + dur + (reveal === 'roll' ? n * 0.07 : 0));
         if (it.until != null) scene.busy.push([until - 0.05, until + fade + 0.05]);
@@ -469,7 +484,7 @@
           if (a <= 0.003) continue;
           const soft = it.blur ? (1 - Math.min(p, out)) * g.px * it.blur : 0;
           if ('filter' in ctx) ctx.filter = soft > 0.4 ? `blur(${soft.toFixed(1)}px)` : 'none';
-          ctx.globalAlpha = a; ctx.fillStyle = g.colour; ctx.font = g.font;
+          ctx.globalAlpha = a; ctx.fillStyle = g.colour; ctx.font = g.font; ctx.direction = g.dir || 'ltr';
           ctx.fillText(g.ch, g.x, g.y + (it.rise ? (1 - p) * it.rise : 0));
         }
         if ('filter' in ctx) ctx.filter = 'none';
@@ -584,5 +599,5 @@
   /** Is there anything but words in a scene (rules, strokes, bars) – what's still drawn when the words go on as text layers. */
   const hasArt = scene => scene.items.some(it => it.t !== 'text');
 
-  US.mvfxMotion = { PRESETS, GROUPS, TILE, TYPES, add, make: M, field: F, CAP, lines, pair, clamp01, uses, prepare, draw, frames, holdTime, nativeText, hasArt, parseDate, weekday, ring, wobble, smooth, rng, easeOut, easeIn, easeInOut, cssFont, rgba };
+  US.mvfxMotion = { PRESETS, GROUPS, TILE, TYPES, add, make: M, field: F, CAP, lines, pair, clamp01, hasRtl, dirOf, uses, prepare, draw, frames, holdTime, nativeText, hasArt, parseDate, weekday, ring, wobble, smooth, rng, easeOut, easeIn, easeInOut, cssFont, rgba };
 })();

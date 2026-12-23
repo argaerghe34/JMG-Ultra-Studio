@@ -141,3 +141,16 @@ test('the words as the editor’s own text layers: each piece of text with its p
   for (const q of M.PRESETS) { const sq = M.prepare(ctx(), 1920, 1080, q, values(q), q.duration); for (const t of M.nativeText(sq)) { assert.ok(t.text.trim() && isFinite(t.cx) && isFinite(t.cy) && t.px > 0, q.id + ': ' + JSON.stringify(t)); if (/\n/.test(t.text)) para++; } }
   assert.ok(para >= 1, 'a quote or statement keeps its lines in one layer');
 });
+
+test('Hebrew and Arabic: a line is drawn whole, never letter by letter from the left, and told which way it reads; Latin is as before', () => {
+  assert.ok(M.hasRtl('רות כהן') && M.hasRtl('ناديا') && !M.hasRtl('Ruth Cohen 1994')); assert.strictEqual(M.dirOf('רות Cohen'), 'rtl'); assert.strictEqual(M.dirOf('Ruth כהן'), 'ltr'); assert.strictEqual(M.dirOf('1994 – רות'), 'rtl');
+  const draws = (id, text) => { const p = P.byId(id), v = values(p, text), c = ctx(), dirs = [], was = c.fillText; c.fillText = (t, x, y) => { dirs.push(c.direction); was(t, x, y); }; const s = M.prepare(c, 1920, 1080, p, v, v.duration); c.calls.length = 0; M.draw(c, s, M.holdTime(s)); return c.calls.filter(x => x[0] === 'text').map((x, i) => ({ t: x[1], x: x[2], dir: dirs[i], a: x[4] })); };
+  const a = draws('nm-rule', { name: 'רות כהן', role: 'אופה, Bakery 24' });
+  assert.deepStrictEqual(a.map(x => [x.t, x.dir, x.a]), [['רות כהן', 'rtl', 1], ['אופה, BAKERY 24', 'rtl', 1]]);
+  assert.ok(draws('nm-rule', { name: 'Ruth Cohen', role: '' }).length === 9, 'Latin still letter by letter');
+  const inline = draws('nm-inline', { name: 'רות כהן', role: 'אופה' }), at = t => inline.find(x => x.t === t).x;
+  assert.ok(at('אופה') > at('רות כהן'), 'the first piece of a line read from the right is on the right');
+  const y = draws('dt-year', { year: 'שנת 1994' }); assert.deepStrictEqual(y.map(x => x.t), ['שנת 1994'], 'no rolling digits inside it');
+  const q = draws('wd-quote', { quote: 'בנינו את הגשר לפני הכביש כי אנשים היו צריכים לעבור ואיש לא ביקש מאיתנו לעשות זאת בכלל אף פעם', who: 'רות' }).filter(x => x.t.length > 12);
+  assert.ok(q.length > 1); const right = q.map(x => x.x + Array.from(x.t).length * 0.5 * 29); assert.ok(Math.max(...right) - Math.min(...right) < 2, 'a paragraph is ranged right: ' + right.map(Math.round));
+});

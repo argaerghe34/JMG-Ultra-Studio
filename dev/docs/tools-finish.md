@@ -123,8 +123,10 @@ Fourteen groups of presets, each with a live preview (press **Play** to watch th
 **For the whole film** (at the top of the tab):
 - **Name everyone…** reads the open sequence with Story's transcripts and lists each person with the first moment they speak *while they're on screen* – not under other footage. Type a role (kept with the project), untick anyone, choose the look, and add them all. A name never runs over the cut, two never show at once, and people who already have one are left unticked. Names come from Story › Timeline › Who is who.
 - **Titles from markers…** makes a card at every named marker, with the marker's name as its words. “Chapter two / The flood” fills two lines; a marker with a length sets how long the card stays.
-- **Restyle every title** gives every animated title in the open sequence the style chosen below – fonts and colours – keeping its words, place and length.
-- **Take them off again** removes what was just added.
+- **Restyle every title** gives every animated title in the open sequence the style chosen below – fonts and colours – keeping its words, place and length (and, in Premiere, its slow push). It asks first and says how many. Anything you changed on those clips in the editor itself isn't carried over; if a new one can't go on, the old one is put back.
+- **Take off what was just added** undoes a list in one press, also after Stop.
+
+All three stay on the sequence they started on, even if you open another while they work, and only ever remove clips on the mVFX tracks. Hebrew and Arabic are drawn whole, from the right; a line fades in at once instead of letter by letter.
 
 **Styles:** Quiet, Archive, Modern, Case file and Literary set the pack's fonts and colours in one press. EB Garamond, Inter and JetBrains Mono come with Ultra Studio (open licence), so drawn titles look the same on a Mac and a PC.
 

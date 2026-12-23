@@ -9,7 +9,7 @@
   'use strict';
   const US = window.US, M = US.mvfxMotion;
   if (!M) return;
-  const { make, field: F, CAP, lines, easeOut, easeInOut, clamp01, rng, cssFont, smooth } = M;
+  const { make, field: F, CAP, lines, easeOut, easeInOut, clamp01, rng, cssFont, smooth, hasRtl, dirOf } = M;
   const canvas = (w, h) => { const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w)); c.height = Math.max(1, Math.round(h)); return c; };
   const pen = c => (c.getContext ? c.getContext('2d') : null);   // no canvas in the unit tests
   /** A steady move with soft ends – what a rostrum camera does: no creeping start, no stop with a jerk. */
@@ -201,7 +201,7 @@
           const on = it.route ? it.routeAt + it.routeDur * unease(it.stops[i]) - (i ? 0.05 : 0.35) : it.routeAt, k = easeOut((t - on) / 0.45); if (k <= 0) return;
           const u = 1 / c.s, x = q[0] * p.w, y = q[1] * p.h, rr = unit * 0.0085 * u * (0.5 + 0.5 * k); ctx.globalAlpha = k;
           ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(x, y, rr * 1.35, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = it.accent; ctx.beginPath(); ctx.arc(x, y, rr, 0, Math.PI * 2); ctx.fill();
-          const name = it.names[i]; if (name) { ctx.save(); ctx.translate(x, y); ctx.rotate(-it.tilt * Math.PI / 180); ctx.scale(u, u); ctx.font = it.font; ctx.textBaseline = 'middle'; const right = (x / p.w - c.x) * p.w * c.s > W * 0.24; ctx.textAlign = right ? 'right' : 'left'; const dx = unit * 0.022 * (right ? -1 : 1); ctx.lineJoin = 'round'; ctx.lineWidth = it.px * 0.3; ctx.strokeStyle = 'rgba(12,12,12,0.72)'; ctx.strokeText(name, dx, 0); ctx.fillStyle = '#fbf8f0'; ctx.fillText(name, dx, 0); ctx.restore(); }
+          const name = it.names[i]; if (name) { ctx.save(); ctx.translate(x, y); ctx.rotate(-it.tilt * Math.PI / 180); ctx.scale(u, u); ctx.font = it.font; ctx.direction = dirOf(name); ctx.textBaseline = 'middle'; const right = (x / p.w - c.x) * p.w * c.s > W * 0.24; ctx.textAlign = right ? 'right' : 'left'; const dx = unit * 0.022 * (right ? -1 : 1); ctx.lineJoin = 'round'; ctx.lineWidth = it.px * 0.3; ctx.strokeStyle = 'rgba(12,12,12,0.72)'; ctx.strokeText(name, dx, 0); ctx.fillStyle = '#fbf8f0'; ctx.fillText(name, dx, 0); ctx.restore(); }
           ctx.globalAlpha = 1;
         });
         ctx.restore();
@@ -290,7 +290,7 @@
           ctx.drawImage(p.img, -p.w / 2, -p.h / 2, p.w, p.h);
           if (lit < 1) { ctx.fillStyle = `rgba(8,7,6,${(0.55 * (1 - lit)).toFixed(3)})`; ctx.fillRect(-p.w / 2 - m, -p.h / 2 - m, p.w + m * 2, p.h + m * 2); }
           ctx.restore();
-          if (p.name && lit > 0.01) { ctx.globalAlpha = lit * Math.min(1, t / 0.6); ctx.font = it.font; ctx.fillStyle = it.colour; ctx.textAlign = 'center'; ctx.fillText(p.name, p.x, p.y + p.h / 2 + unit * 0.075); ctx.globalAlpha = 1; }
+          if (p.name && lit > 0.01) { ctx.globalAlpha = lit * Math.min(1, t / 0.6); ctx.font = it.font; ctx.fillStyle = it.colour; ctx.textAlign = 'center'; ctx.direction = dirOf(p.name); ctx.fillText(p.name, p.x, p.y + p.h / 2 + unit * 0.075); ctx.globalAlpha = 1; }
         });
         ctx.setTransform(1, 0, 0, 1, 0, 0); vignette(ctx, W, H, 0.5);
       }
@@ -321,23 +321,24 @@
     const fit = (text, px, max, bold) => { x.font = cssFont(px, serif, { bold }); const n = x.measureText(text).width; if (n > max) { px = Math.floor(px * max / n); x.font = cssFont(px, serif, { bold }); } return px; };
     const rule = (y, t) => { x.fillStyle = ink; x.fillRect(left, y, right - left, t); };
     x.fillStyle = ink; x.textAlign = 'center'; x.textBaseline = 'alphabetic';
-    fit(T.paper || '', 128, right - left, true); x.fillText(T.paper || '', w / 2, 185);
-    rule(222, 3); x.fillStyle = ink; x.font = cssFont(27, serif, {}); x.fillText(T.date || '', w / 2, 262); rule(282, 3); rule(289, 1);
+    fit(T.paper || '', 128, right - left, true); x.direction = dirOf(T.paper); x.fillText(T.paper || '', w / 2, 185);
+    rule(222, 3); x.fillStyle = ink; x.font = cssFont(27, serif, {}); x.direction = dirOf(T.date); x.fillText(T.date || '', w / 2, 262); rule(282, 3); rule(289, 1);
     // the headline: up to three lines, as large as fits
     const words = String(T.head || '').split(/\s+/).filter(Boolean); let size = 150, rows = [];
     for (; size > 54; size -= 6) { x.font = cssFont(size, serif, { bold: true }); rows = []; let cur = ''; for (const q of words) { const next = cur ? cur + ' ' + q : q; if (cur && x.measureText(next).width > right - left) { rows.push(cur); cur = q; } else cur = next; } if (cur) rows.push(cur); if (rows.length <= 3 && rows.every(q => x.measureText(q).width <= right - left)) break; }
-    let y = 300; x.fillStyle = ink; x.font = cssFont(size, serif, { bold: true }); const headTop = y + size * 0.25; for (const q of rows) { y += size * 1.04; x.fillText(q, w / 2, y); } const headFoot = y + size * 0.25;
+    let y = 300; x.fillStyle = ink; x.font = cssFont(size, serif, { bold: true }); const headTop = y + size * 0.25; x.direction = dirOf(T.head); for (const q of rows) { y += size * 1.04; x.fillText(q, w / 2, y); } const headFoot = y + size * 0.25;
     y = headFoot + 20; rule(y, 1); y += 46;
     // the story in three columns, round the photo
-    const cols = 3, gap = 40, cw = (right - left - gap * (cols - 1)) / cols, px = 27, lh = 37; x.textAlign = 'left';
-    let photoFoot = 0; if (photo) { const pw = cw * 2 + gap, ph = Math.min(560, pw * photo.h / photo.w), s = Math.max(pw / photo.w, ph / photo.h); x.save(); x.beginPath(); x.rect(left + cw + gap, y - 20, pw, ph); x.clip(); filtered(x, 'grayscale(1) contrast(1.15) brightness(1.02) sepia(0.15)'); x.drawImage(photo.img, left + cw + gap + (pw - photo.w * s) / 2, y - 20 + (ph - photo.h * s) / 2, photo.w * s, photo.h * s); filtered(x, 'none'); x.restore(); photoFoot = y - 20 + ph + 44; }
+    const cols = 3, gap = 40, cw = (right - left - gap * (cols - 1)) / cols, px = 27, lh = 37, rtl = dirOf(T.story || T.head) === 'rtl', colX = k => left + (rtl ? cols - 1 - k : k) * (cw + gap), px0 = rtl ? left : left + cw + gap;   // a Hebrew or Arabic page runs from its right column
+    x.textAlign = 'left'; x.direction = 'ltr';
+    let photoFoot = 0; if (photo) { const pw = cw * 2 + gap, ph = Math.min(560, pw * photo.h / photo.w), s = Math.max(pw / photo.w, ph / photo.h); x.save(); x.beginPath(); x.rect(px0, y - 20, pw, ph); x.clip(); filtered(x, 'grayscale(1) contrast(1.15) brightness(1.02) sepia(0.15)'); x.drawImage(photo.img, px0 + (pw - photo.w * s) / 2, y - 20 + (ph - photo.h * s) / 2, photo.w * s, photo.h * s); filtered(x, 'none'); x.restore(); photoFoot = y - 20 + ph + 44; }
     const story = String(T.story || '').split(/\s+/).filter(Boolean); let at = 0;
     for (let k = 0; k < cols; k++) {
-      const cx = left + k * (cw + gap); let cy = (k && photoFoot) || y;
-      if (k) { x.fillStyle = 'rgba(36,33,29,0.35)'; x.fillRect(cx - gap / 2, cy - 20, 1, h - cy - 60); }
+      const cx = colX(k); let cy = (k && photoFoot) || y;
+      if (k) { x.fillStyle = 'rgba(36,33,29,0.35)'; x.fillRect(rtl ? cx + cw + gap / 2 : cx - gap / 2, cy - 20, 1, h - cy - 60); }
       for (; cy < h - 70; cy += lh) {
         x.font = cssFont(px, serif, {}); x.fillStyle = 'rgba(36,33,29,0.9)';
-        if (at < story.length) { const row = [story[at++]]; while (at < story.length && x.measureText(row.join(' ') + ' ' + story[at]).width <= cw) row.push(story[at++]); const n = x.measureText(row.join('')).width, sp = at < story.length && row.length > 1 ? (cw - n) / (row.length - 1) : x.measureText(' ').width; let q = cx; for (const t of row) { x.fillText(t, q, cy); q += x.measureText(t).width + sp; } } else { x.fillStyle = 'rgba(36,33,29,0.42)'; let q = cx; while (q < cx + cw - 14) { const n = Math.min(18 + r() * 74, cx + cw - q); x.fillRect(q, cy - px * 0.4, n, px * 0.3); q += n + 9; } if (r() < 0.12) cy += lh * 0.35; }
+        if (at < story.length) { const row = [story[at++]]; while (at < story.length && x.measureText(row.join(' ') + ' ' + story[at]).width <= cw) row.push(story[at++]); if (rtl || hasRtl(row.join(' '))) { x.direction = rtl ? 'rtl' : 'ltr'; x.fillText(row.join(' '), rtl ? cx + cw - x.measureText(row.join(' ')).width : cx, cy); x.direction = 'ltr'; continue; } const n = x.measureText(row.join('')).width, sp = at < story.length && row.length > 1 ? (cw - n) / (row.length - 1) : x.measureText(' ').width; let q = cx; for (const t of row) { x.fillText(t, q, cy); q += x.measureText(t).width + sp; } } else { x.fillStyle = 'rgba(36,33,29,0.42)'; let q = cx; while (q < cx + cw - 14) { const n = Math.min(18 + r() * 74, cx + cw - q); x.fillRect(q, cy - px * 0.4, n, px * 0.3); q += n + 9; } if (r() < 0.12) cy += lh * 0.35; }
       }
     }
     return { img: c, w, h, head: [left / w, headTop / h, (right - left) / w, (headFoot - headTop) / h] };

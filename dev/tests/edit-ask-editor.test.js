@@ -138,3 +138,13 @@ test('Resolve – the same commands: a timeline renamed, tracks added, named and
   assert.ok(!US.editAsk.opsFor('timeline', true, '21.2').some(k => ['trim', 'shift', 'set'].includes(k)) && ['trim', 'shift', 'set'].every(k => US.editAsk.opsFor('timeline', false).includes(k)));
   assert.ok(/Resolve doesn’t let add-ons make trims/.test(US.resolveEdits.why('trim')));
 });
+
+test('Premiere – remove with “ours” (mVFX taking its own titles off): a clip on an mVFX track with its frames in the folder expected, never the editor’s footage; without it, as before', () => {
+  const P = premiere(), gone = [], [a] = P.v1; a.remove = () => gone.push('A.mp4');
+  const t2 = P.V[1], mine = Object.assign(Object.create(Object.getPrototypeOf(a)), { name: 'Ruled', start: { seconds: 0 }, end: { seconds: 4 }, projectItem: { getMediaPath: () => 'C:\\P\\mVFX\\nm-rule-x\\nm-rule_0001.png' }, remove: () => gone.push('title') }); t2._clips.push(mine); t2._name = 'mVFX 1';
+  const off = (g, ours = true) => P.fn.editApply({ seqId: 's1', op: 'remove', params: { ripple: false, ours }, targets: [g] }), dir = 'c:/P/mVFX/nm-rule-x';
+  let r = off(Object.assign(tg(0), { dir })); assert.ok(r.done === 0 && /not on an mVFX track/.test(r.skipped[0].why), JSON.stringify(r));
+  r = off(Object.assign(tg(0, 1), { dir: '/other' })); assert.ok(r.done === 0 && /another clip/.test(r.skipped[0].why)); assert.deepStrictEqual(gone, []);
+  assert.strictEqual(off(Object.assign(tg(0, 1), { dir })).done, 1); assert.strictEqual(off(tg(0, 1)).done, 1, 'a text layer has no folder to check'); assert.strictEqual(off(tg(0), false).done, 1);
+  assert.deepStrictEqual(gone, ['title', 'title', 'A.mp4']);
+});

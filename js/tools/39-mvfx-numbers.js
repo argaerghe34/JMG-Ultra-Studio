@@ -54,9 +54,14 @@
         if (how.scene.noText) return;
         const p = (t - it.at) / it.dur, a = Math.min(1, Math.max(0, (t - it.at) / 0.35)) * how.leave;
         if (a <= 0.003) return;
-        const chars = Array.from(written(it.f, it.from + (it.f.value - it.from) * settle(p))), w = chars.reduce((n, c) => n + it.wide(c), 0);
-        let x = it.align === 'centre' ? it.x - w / 2 : it.align === 'right' ? it.x - w : it.x;
+        const text = written(it.f, it.from + (it.f.value - it.from) * settle(p));
         ctx.globalAlpha = a; ctx.fillStyle = it.colour; ctx.font = it.font;
+        if (M.hasRtl(text)) {   // “1,250 איש”: whole, so its words read the right way
+          const w = ctx.measureText(text).width; ctx.direction = M.dirOf(text); ctx.fillText(text, it.align === 'centre' ? it.x - w / 2 : it.align === 'right' ? it.x - w : it.x, it.y); return;
+        }
+        const chars = Array.from(text), w = chars.reduce((n, c) => n + it.wide(c), 0);
+        let x = it.align === 'centre' ? it.x - w / 2 : it.align === 'right' ? it.x - w : it.x;
+        ctx.direction = 'ltr';
         for (const c of chars) { const n = it.wide(c); ctx.fillText(c, x + (n - it.own(c)) / 2, it.y); x += n; }
       }
     },

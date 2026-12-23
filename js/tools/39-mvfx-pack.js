@@ -343,12 +343,12 @@
         const px = Math.round(L.size * H * S), words = wordsOf(L, v);
         ctx.font = cssFont(L, v, px); ctx.fillStyle = col(L.colour); ctx.textBaseline = 'middle';
         ctx.textAlign = L.align === 'centre' ? 'center' : L.align || 'left';
-        if (L.tracking) { try { ctx.letterSpacing = (L.tracking * px) + 'px'; } catch (e) { /* older Chromium */ } }
+        if (L.tracking && !(US.mvfxMotion && US.mvfxMotion.hasRtl(words))) { try { ctx.letterSpacing = (L.tracking * px) + 'px'; } catch (e) { /* older Chromium */ } }
         const lines = wrap(ctx, words, L.maxWidth ? L.maxWidth * W : 0, L.lines || 1), lh = px * (L.lineHeight || 1.25);
         let x = L.x * W + ox, y = L.y * H + oy - (lines.length - 1) * lh / 2;
         if (L.anim === 'rise') y += (1 - k) * H * 0.035; if (L.anim === 'slide') x -= (1 - k) * W * 0.04;
         if (L.anim === 'wipe') { const tw = Math.max(...lines.map(l => ctx.measureText(l).width)); const left = L.align === 'centre' ? x - tw / 2 : L.align === 'right' ? x - tw : x; ctx.beginPath(); ctx.rect(left - px, y - lh * lines.length, (tw + 2 * px) * k, lh * (lines.length + 1)); ctx.clip(); }
-        lines.forEach((l, j) => ctx.fillText(l, x, y + j * lh));
+        lines.forEach((l, j) => { if (US.mvfxMotion) ctx.direction = US.mvfxMotion.dirOf(l); ctx.fillText(l, x, y + j * lh); });
       }
       ctx.restore();
     });
