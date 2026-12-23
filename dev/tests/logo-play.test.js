@@ -26,3 +26,8 @@ test('the tick is only for long exports that worked, small, in the top bar', () 
   assert.strictEqual(o.tick, 1); assert.strictEqual(o.stageOnExport, 0);
 });
 test('line up the cut: what it says for how near you were', () => assert.deepStrictEqual(ui().verdicts, ['Frame accurate', 'One frame out', '4 frames out', '12 frames out', 'Out of sync']));
+test('the card takes the clicks on it, so nothing under it is pressed: the game counts them, otherwise it goes away', () => {
+  const o = ui(); assert.deepStrictEqual([o.cardCounts, o.cardVerdict, o.cardAway, o.jokeAway], [true, 1, 0, 0]);
+  assert.ok(!/\.logo-stage \{[^}]*pointer-events: none/.test(require('fs').readFileSync(path.join(__dirname, '..', '..', 'css', 'tools', 'shell.css'), 'utf8')));
+});
+test('exports that were only put in a queue aren’t done yet: no tick', () => assert.deepStrictEqual(ui().queued, [false, false]));

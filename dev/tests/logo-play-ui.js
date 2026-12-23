@@ -36,10 +36,17 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
   ev(mark, 'pointerdown', { button: 0, clientX: 5, clientY: 5 }); await wait(700); ev(mark, 'pointerup'); mark.click();
   out.game = D.querySelector('.logo-stage').textContent; for (let i = 0; i < 3; i++) { mark.click(); await wait(20); } out.gameEnd = D.querySelector('.logo-stage').textContent;
   await wait(20); out.clapInGame = D.querySelectorAll('.clap').length; US.logoPlay.close(); await wait(200);
+  // the card takes every click on it: on its words the game counts one, and when there's no game the card goes away
+  ev(mark, 'pointerdown', { button: 0, clientX: 5, clientY: 5 }); await wait(700); ev(mark, 'pointerup'); mark.click();
+  const press = () => { const t = D.querySelector('.logo-stage-text'); ev(t, 'pointerdown'); ev(t, 'click'); };
+  const g0 = D.querySelector('.logo-stage').textContent; press(); await wait(20); out.cardCounts = g0 !== D.querySelector('.logo-stage').textContent; press(); press(); await wait(20); out.cardVerdict = D.querySelectorAll('.logo-stage').length;
+  press(); await wait(250); out.cardAway = D.querySelectorAll('.logo-stage').length;
+  ev(mark, 'contextmenu'); await wait(10); press(); await wait(250); out.jokeAway = D.querySelectorAll('.logo-stage').length;
   // a drag isn't a hold
   ev(mark, 'pointerdown', { button: 0, clientX: 5, clientY: 5 }); ev(mark, 'pointermove', { clientX: 40, clientY: 5 }); await wait(700); out.drag = D.querySelectorAll('.logo-stage').length; ev(mark, 'pointerup');
   // the tick: a long export that worked, nothing else
   const X = (tool, title, r) => US.logoPlay.exported({ tool, title }, Object.assign({ ok: true, secs: 60, summary: '3 files' }, r));
+  out.queued = [X('deliver', 'Exporting the delivery pack', { summary: '6 exports queued in Media Encoder – press its green Start button' }), X('deliver', 'Rendering the render ranges', { summary: '3 renders added to Resolve’s Render Queue – press Render All on the Deliver page' })];
   out.exports = { pack: X('deliver', 'Exporting the delivery pack'), ranges: X('deliver', 'Rendering the render ranges'), bin: X('binexport', 'Exporting the clips'), copy: X('binexport', 'Copying the clips'), transcript: X('story', 'Exporting the transcript'), quick: X('deliver', 'Exporting the delivery pack', { secs: 4 }), failed: X('deliver', 'Exporting the delivery pack', { ok: false }), some: X('binexport', 'Exporting the clips', { summary: '3 clips exported · 1 failed' }), stopped: X('binexport', 'Exporting the clips', { summary: '3 clips exported (stopped)' }) };
   US.bus.emit('jobend', { tool: 'deliver', title: 'Exporting the delivery pack', elapsed: 60 }, { ok: true, secs: 60, summary: 'Done' }); await wait(20);
   out.tick = mark.querySelectorAll('.logo-extra').length; out.stageOnExport = D.querySelectorAll('.logo-stage').length;

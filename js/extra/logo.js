@@ -71,12 +71,13 @@
   /* ---------- the stage: the logo steps out of the top bar, large enough to see ---------- */
   let show = null;   // the scene that's on; only one at a time
   function close() { if (show) show.close(); }
-  /** opts.play: the logo on the stage takes clicks. The rest of the panel can be used all the while. */
-  function stage(opts) {
+  /** The card takes the clicks on it – what is under it can't be seen: the game's (s.stop), or else one that puts it away.
+      The rest of the panel can be used all the while. */
+  function stage() {
     close();
     const svg = split(US.logo(96)), dot = h('span.logo-dot'), who = h('b'), msg = h('span');
     svg.style.overflow = 'visible';
-    const el = h('div.logo-stage' + (opts && opts.play ? '.play' : ''), { role: 'status' }, h('div.logo-stage-art', svg), h('div.logo-stage-text', dot, h('div', who, msg)));
+    const el = h('div.logo-stage', { role: 'status' }, h('div.logo-stage-art', svg), h('div.logo-stage-text', dot, h('div', who, msg)));
     const m = mark(), box = m ? m.getBoundingClientRect() : { left: 12, bottom: 30 };
     el.style.left = Math.max(8, box.left - 4) + 'px'; el.style.top = box.bottom + 14 + 'px';
     document.body.appendChild(el);
@@ -93,6 +94,9 @@
         el.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(-14px) scale(.4)' }], { duration: 180, easing: 'ease-in', fill: 'forwards' });
         setTimeout(() => el.remove(), 180);
       } };
+    let away = false;
+    el.addEventListener('pointerdown', e => { e.preventDefault(); away = !s.stop; if (s.stop) s.stop(); });
+    el.addEventListener('click', () => { if (away) s.close(); });   // not the click that ends the game: its verdict is worth reading
     return (show = s);
   }
   const go = (e, frames, ms, o) => e.animate(frames, Object.assign({ duration: ms, easing: OUT, fill: 'both' }, o || {}));
@@ -153,7 +157,7 @@
   }
   function lineUp() {
     if (still()) return;
-    const s = stage({ play: true }), rows = rowsOf(s.svg), at = [null, null, null], now = [0, 0, 0], t0 = performance.now();
+    const s = stage(), rows = rowsOf(s.svg), at = [null, null, null], now = [0, 0, 0], t0 = performance.now();
     let n = 0;
     const blade = add(s.svg, 'line', { x1: 396, y1: -24, x2: 116, y2: 536, stroke: 'currentColor', 'stroke-width': 12, 'stroke-linecap': 'round' });
     const put = (i, x) => rows[i].forEach(e => { e.style.transform = X(x); });
@@ -182,7 +186,6 @@
       for (let i = n; i < 3; i++) { now[i] = 130 * Math.sin((t - t0) / WAVE[i] * 2 * Math.PI + START[i]) * Math.min(1, (t - t0) / 250); put(i, now[i]); }
       requestAnimationFrame(tick);
     };
-    s.svg.addEventListener('pointerdown', e => { e.preventDefault(); if (s.stop) s.stop(); });
     hint(); requestAnimationFrame(tick);
   }
 
@@ -224,8 +227,8 @@
   }
 
   /* ---------- a long export is done: all in one piece ---------- */
-  /** Only real exports that took a while and worked – not transcripts, not copies, not something you stopped. */
-  function exported(job, r) { return !!(r && r.ok && r.secs >= 20 && /^(deliver|binexport)$/.test(job.tool) && /^(exporting|rendering)\b/i.test(job.title) && !/fail|couldn|didn|stopped/i.test(r.summary || '')); }
+  /** Only real exports that took a while and worked – not ones only put in a queue, not transcripts, not copies, not something you stopped. */
+  function exported(job, r) { return !!(r && r.ok && r.secs >= 20 && /^(deliver|binexport)$/.test(job.tool) && /^(exporting|rendering)\b/i.test(job.title) && !/fail|couldn|didn|stopped|queued|render queue/i.test(r.summary || '')); }
   function whole() {
     const m = mark(), svg = m && m.querySelector('svg.logo'); if (!svg || still()) return;
     split(svg); rest(svg);
