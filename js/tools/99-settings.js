@@ -59,12 +59,14 @@
   ];
 
   // Search (⌘K): the sidebar's settings
+  if (US.search) US.search.add(() => [['story', 'Story’s settings', 'Settings › Story & Markers', 'keep work with the project folder other computer'], ['markers', 'Markers go on: timeline, clips or both', 'Settings › Story & Markers', 'marker place'], ['notifications', 'Notifications and sound', 'Settings › General', 'notify alert finished ping'], ['files', 'Data folder and analysis cache', 'Settings › General', 'files clear cache logs']]
+    .map(([section, title, detail, words]) => ({ kind: 'setting', id: 'setting:' + section, title, detail, icon: 'gear', words, run: () => US.tools.open('settings', { section }) })));
   if (US.search) US.search.add(() => [{ kind: 'setting', id: 'setting:sidebar', title: 'Sidebar: your order and starred tabs', detail: 'Settings › Sidebar', icon: 'gear', words: 'rail sidebar order reorder favourite favorite star pin tabs', run: () => US.tools.open('settings', { section: 'sidebar' }) }]);
 
   US.tools.register({
     id: 'settings', name: 'Settings', icon: 'gear', hidden: true, order: 999,
     create() {
-      const v = ui.toolView({ icon: 'gear', title: 'Settings', blurb: 'Updates, optional AI, the sidebar, notifications and where files are kept.' });
+      const v = ui.toolView({ icon: 'gear', title: 'Settings', blurb: 'Updates, optional AI, the sidebar, Story and markers, notifications and where files are kept.' });
 
       /* AI */
       const provider = ui.segmented({
@@ -220,33 +222,43 @@
       }
       drawExtra();
       US.bus.on('settings-sections', US.debounce(drawExtra, 50));
-      US.append(v.body, [
-        updatesCard(),
+      /* Four groups, one showing at a time (UI review, 23 Dec 2026: it was one page, 4,000 px tall). Everything stays on
+         the page, so opening Settings at a section – from Search, a button or the tour – finds it and shows its group. */
+      const GROUPS = [['general', 'General'], ['ai', 'AI'], ['layout', 'Layout'], ['story', 'Story & Markers']];
+      const named = (id, card) => { card.dataset.section = id; return card; };
+      const groupEls = {};
+      let group = 'general';
+      const nav = ui.segmented({ options: GROUPS.map(([value, label]) => ({ value, label })), value: group, onChange: x => { showGroup(x); if (v.el.parentNode) v.el.parentNode.scrollTop = 0; } });
+      nav.classList.add('settings-nav');
+      function showGroup(id) { group = groupEls[id] ? id : 'general'; nav.set(group); for (const k in groupEls) groupEls[k].classList.toggle('hidden', k !== group); }
+      const put = (id, kids) => { groupEls[id] = h('div.settings-group', { dataset: { group: id } }); US.append(groupEls[id], kids); };
+      put('ai', [aiCard, extraBox, sentCard()]);
+      put('layout', [sidebarCard(), layoutCard()]);
+      put('story', [
+        named('story', ui.card(h('div.card-title', 'Story'),
+          ui.toggle({ label: 'Keep Ultra Studio’s work with the project', value: US.settings.get('story.withProject', true) !== false, onChange: x => { US.settings.set('story.withProject', x); if (x && US.story && US.story.save) US.story.save(); }, hint: 'Everything Ultra Studio keeps for a project – Story’s transcripts, themes, wiki, narratives, Find searches and answers, and the other tools’ markers, Memory Box and your choices – is also saved in a “JMG Ultra Studio” folder next to the project (for Resolve, next to its media). The project opened on another computer – from the same drive, or a copy of the folder – finds it all, and nothing is made or paid for again. Anyone you share that folder with can read the transcripts. Switched off, it’s kept on this computer only.' }))),
+        named('markers', ui.card(h('div.card-title', 'Markers'),
+          ui.field('Markers go on', ui.segmented({ options: [{ value: 'sequence', label: 'Timeline' }, { value: 'clips', label: 'Clips' }, { value: 'both', label: 'Both' }], value: US.settings.get('markers.where', 'sequence'), onChange: x => US.settings.set('markers.where', x) }),
+            'For every tool that marks a sequence (Story, Selects, Beats, Songs, Silence Cut, Final Check, Deliver notes). Clips: each marker goes on the source clip under it, so it shows wherever that clip is used. A marker with no clip under it stays on the timeline. Remove buttons take them off either way.')))]);
+      put('general', [
+        updatesCard(),   // first, as the user asked
         US.quickstart ? US.quickstart.card() : null,   // Quick start, near the top (js/tools/03-quickstart.js)
-        aiCard,
-        extraBox,
-        sentCard(),
         tourCard(),
-        sidebarCard(),
-        layoutCard(),
-        ui.card(h('div.card-title', 'Notifications'), notify, sound),
+        named('notifications', ui.card(h('div.card-title', 'Notifications'), notify, sound)),
         US.app.is('resolve') ? ui.card(h('div.card-title', 'Listening to sound'),
           ui.toggle({ label: 'Read sound straight from the media files', value: US.settings.get('audio.fromFiles', true) !== false, onChange: x => US.settings.set('audio.fromFiles', !!x), hint: 'When a tool needs to hear a clip or timeline – Tell the voices apart, Silence Cut, Beat Cut, Song Splitter, Podcast – Ultra Studio reads the sound from the media files on this computer (with ffmpeg when it’s installed), laid out as the timeline plays them, and Resolve stays free to edit in. Nested timelines, compound or generated clips and files it can’t read are rendered by Resolve instead. Off: Resolve renders it each time, and is busy until it’s done.' }))
         : ui.card(h('div.card-title', 'Listening to sound'),
           ui.toggle({ label: 'Render sound in the background (Media Encoder)', value: US.settings.get('audio.background', true) !== false, onChange: x => US.settings.set('audio.background', !!x), hint: 'When a tool needs to hear a clip or sequence that isn’t a plain WAV – Tell the voices apart, Silence Cut, Beat Cut, Song Splitter, Podcast – Media Encoder renders its sound while you carry on editing in Premiere. Off (or if Media Encoder isn’t there): Premiere renders it itself, and is busy until it’s done.' })),
-        ui.card(h('div.card-title', 'Markers'),
-          ui.field('Markers go on', ui.segmented({ options: [{ value: 'sequence', label: 'Timeline' }, { value: 'clips', label: 'Clips' }, { value: 'both', label: 'Both' }], value: US.settings.get('markers.where', 'sequence'), onChange: x => US.settings.set('markers.where', x) }),
-            'For every tool that marks a sequence (Story, Selects, Beats, Songs, Silence Cut, Final Check, Deliver notes). Clips: each marker goes on the source clip under it, so it shows wherever that clip is used. A marker with no clip under it stays on the timeline. Remove buttons take them off either way.')),
-        ui.card(h('div.card-title', 'Story'),
-          ui.toggle({ label: 'Keep Ultra Studio’s work with the project', value: US.settings.get('story.withProject', true) !== false, onChange: x => { US.settings.set('story.withProject', x); if (x && US.story && US.story.save) US.story.save(); }, hint: 'Everything Ultra Studio keeps for a project – Story’s transcripts, themes, wiki, narratives, Find searches and answers, and the other tools’ markers, Memory Box and your choices – is also saved in a “JMG Ultra Studio” folder next to the project (for Resolve, next to its media). The project opened on another computer – from the same drive, or a copy of the folder – finds it all, and nothing is made or paid for again. Anyone you share that folder with can read the transcripts. Switched off, it’s kept on this computer only.' })),
-        ui.card(h('div.card-title', 'Files'),
+        named('files', ui.card(h('div.card-title', 'Files'),
           h('div.muted.small', 'Settings, analysis results and logs: ', h('span.mono', US.fsx.dataDir)),
           h('div.row', ui.button('Open data folder', { small: true, icon: 'folder', onClick: () => openFolder(US.fsx.dataDir) }),
-            ui.button('Clear analysis cache', { small: true, kind: 'ghost', onClick: async () => { if (await ui.confirm({ title: 'Clear the analysis cache?', text: 'Clips will be analysed again next time. Nothing in your Premiere project changes.', ok: 'Clear it' })) { require('fs').rmSync(require('path').join(US.fsx.dataDir, 'cache'), { recursive: true, force: true }); ui.toast({ type: 'ok', title: 'Cache cleared' }); } } }))),
+            ui.button('Clear analysis cache', { small: true, kind: 'ghost', onClick: async () => { if (await ui.confirm({ title: 'Clear the analysis cache?', text: 'Clips will be analysed again next time. Nothing in your Premiere project changes.', ok: 'Clear it' })) { require('fs').rmSync(require('path').join(US.fsx.dataDir, 'cache'), { recursive: true, force: true }); ui.toast({ type: 'ok', title: 'Cache cleared' }); } } })))),
         // the editor's full name (US.app.full): "Premiere Pro 26.5" or "DaVinci Resolve Studio 20.3.1"
         about(),
         codeCard()
       ]);
+      US.append(v.body, [nav].concat(GROUPS.map(([id]) => groupEls[id])));
+      showGroup('general');
       /* The tour: the whole app, or one tab (js/tools/03-tour.js) */
       function tourCard() {
         if (!US.tour) return null;
@@ -479,7 +491,8 @@
 
       return { el: v.el, onShow(opt) {
         status();
-        const want = opt && opt.section;
+        const want = opt && opt.section, at = want && v.el.querySelector(`[data-section="${want}"]`), g = at && at.closest('[data-group]');
+        if (g) showGroup(g.dataset.group); else if (groupEls[want]) showGroup(want);
         if (want) setTimeout(() => { const t = v.el.querySelector(`[data-section="${want}"]`); if (!t) return; const sec = t.querySelector('.section'); if (sec && want !== 'ai') sec.classList.remove('closed'); for (let up = t.parentElement && t.parentElement.closest('.section'); up; up = up.parentElement && up.parentElement.closest('.section')) up.classList.remove('closed'); t.scrollIntoView({ block: 'start' }); }, 30);
       } };
     }

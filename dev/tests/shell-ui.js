@@ -105,6 +105,13 @@ function nullTexts(root) {
     extraBody: !!set.querySelector('[data-section="test-late"] .test-late'),
     sidebar: $$('[data-section="sidebar"] .list-row', set).map(r => r.dataset.key || 'ask')
   };
+  // the groups: one shows at a time, and opening at a section shows its group
+  const seen = () => $$('.settings-group', set).filter(e => !e.classList.contains('hidden')).map(e => e.dataset.group);
+  const inGroups = out.settings.groups = { nav: $$('.settings-nav .seg', set).map(b => b.textContent), first: seen(), opened: {}, outside: $$('.card', set).filter(c => !c.closest('.settings-group')).length };
+  $$('.settings-nav .seg', set)[1].click(); inGroups.clicked = seen();
+  US.tools.open('home'); await openSettings(); inGroups.stays = seen();
+  for (const id of ['updates', 'quickstart', 'tour', 'notifications', 'files', 'ai', 'ai-keys', 'without-ai', 'understand', 'delivery', 'mcp', 'sent', 'sidebar', 'layout', 'story', 'markers']) { US.tools.open('settings', { section: id }); inGroups.opened[id] = seen().join(); }
+  await new Promise(r => setTimeout(r, 60));
   // a section registered while Settings is open shows up too
   US.settingsSections.register({ id: 'test-live', title: 'Registered later', order: 30, create: () => US.h('div', 'Later') });
   await new Promise(r => setTimeout(r, 120));
