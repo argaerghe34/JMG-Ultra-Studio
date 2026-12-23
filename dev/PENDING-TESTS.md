@@ -190,10 +190,10 @@ running; a small watcher now stops it (gone 2 s after, checked in Resolve again)
 Checked with unit and jsdom tests, in the browser preview, and on 23 Dec 2026 in Resolve Studio 21.2 on the Mac with the real
 models: the button pressed in Settings, stopped during the second model, pressed again (it carried on from the part already
 here; 3.6 GB in about 45 s), all four ticked and in use. There 71, 74, 75, 14, 58-understand, 58-shell and 10c pass, and Ask found
-the right shot in half a second with nothing sent. Still to run:
-- **Premiere:** `node dev/e2e/run.js` with 14-footage, 58-understand, 71-local-models, 74-speakers, 75-ask-shots and 10c.
-- **By hand:** change “Seeing” under Choose the models yourself: the row says “now: …”, and Use the recommended models puts it
-  back. In Ask with a Claude key, after a search on this computer: “put the second one on the timeline” knows which is meant.
+the right shot in half a second with nothing sent. The same tests pass in Premiere 27.0.1 (14 and 58-understand in a fresh
+bin: the test project's own bin held the clips twice, from two checkouts), and changing “Seeing” by hand and back works. Still to run:
+- **By hand, Ask with a Claude key** (it costs a little): after a search on this computer, “put the second one on the timeline”
+  knows which is meant.
 - **Windows:** the same button from an empty models folder (two helper programs are unpacked).
 
 ## Not in a version yet – finding shots by meaning (js/core/find.js)
