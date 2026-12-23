@@ -289,3 +289,19 @@ the editors). Not tried in an editor:
   project's interviews. Expect clips with titles and reasons, not “Claude didn’t accept the request”.
 - **Premiere and Resolve, Mac and Windows:** in Ask, “put a cross dissolve on every cut”, then “read that copy back by
   its name”. Expect the copy to be read, not “There is no sequence…”.
+
+## Pull request 54 – Markers: Client notes, carry to a new cut, the gear (version set at release)
+The passes below were on 6f43f13 merged with 1.3.51.1, with one file renamed so Client notes opens. The branch has since
+taken a rename of its own (`js/tools/35-markers-view.js`) and a change to how lines without a time are read.
+- ✅ **Premiere, Mac – passed 23 Dec 2026** (27.0.1): `35-markers-clips`, `35b-client-notes`, and by clicking the panel:
+  paste, read, add 8 notes, tick, Done next, More, Markers and the gear. Before the rename, clicking Client notes crashed.
+- ✅ **AI, Premiere on the Mac – one press, 23 Dec 2026** (Claude Opus 5.6, made-up email, 26 s cut): 8 notes, all placed
+  sensibly, $0.029.
+- ✅ **Resolve, Mac – passed 23 Dec 2026** (Studio 21.2): both tests, and by clicking the panel: paste, read 3 notes
+  (start timecode 01:00:00:00), add 3 markers, tick, More and Markers. The AI button wasn't pressed there.
+- **Mac, at the final head:** open Client notes once more and read a pasted email, in Premiere and in Resolve.
+- **Not clicked through in either editor yet:** Pictures of markers, Search every sequence, and Carry markers' own screen
+  (`35b-client-notes` checks the matching and one picture, not the buttons).
+- **Premiere, Windows:** `node dev/e2e/run.js 35`, then click Client notes and add a pasted email.
+- **Resolve, Windows:** `node dev/e2e/run.js --resolve 35`, then the same.
+- Pull request: https://github.com/argaerghe34/JMG-Ultra-Studio/pull/54
