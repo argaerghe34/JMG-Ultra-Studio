@@ -399,7 +399,7 @@
       }
       function draw() {
         US.clear(listBox);
-        if (err) { listBox.appendChild(ui.note(err.title || err.message, 'info')); if (err.action) listBox.appendChild(h('div.field-hint', err.action)); head.textContent = ''; drawBulk(); return; }
+        if (err) { listBox.appendChild(ui.note(err.title || err.message, 'info')); if (err.action) listBox.appendChild(h('div.field-hint', err.action)); head.textContent = ''; drawBulk(); drawOut(); return; }
         if (!src) return;
         head.textContent = src.kind === 'sequence' ? `“${src.name}” · ${US.plural(src.markers.length, 'marker')}` : `${US.plural(src.items.length, 'clip')} · ${US.plural(src.markers.length, 'marker')}`;
         const list = shown();
@@ -407,9 +407,9 @@
         const chips = h('div.row.marker-chips', COLOURS.filter(c => counts[c.i]).map(c => h('button.marker-chip' + (!colours || colours.has(c.i) ? '.on' : ''), { style: { borderColor: c.hex }, title: c.name, onclick: () => { colours = colours || new Set(COLOURS.map(x => x.i)); if (colours.has(c.i)) colours.delete(c.i); else colours.add(c.i); if (colours.size === 8) colours = null; draw(); } }, h('i', { style: { background: c.hex } }), String(counts[c.i]))));
         const all = h('label.row', h('input', { type: 'checkbox', checked: list.length > 0 && list.every(m => ticked.has(m.guid)), onchange: e => { for (const m of list) { if (e.target.checked) ticked.add(m.guid); else ticked.delete(m.guid); } draw(); } }), h('span.field-hint', `Tick all ${list.length} shown`));
         US.append(listBox, [chips, list.length ? all : null,
-          list.length ? h('div.marker-list', list.slice(0, 500).map(row)) : ui.empty(src.markers.length ? 'No markers match.' : 'No markers yet – add some below.'),
+          list.length ? h('div.marker-list', list.slice(0, 500).map(row)) : ui.empty(src.markers.length ? { title: 'No markers match.', text: 'Change the search or the colours above.' } : { title: 'No markers yet', text: 'Make one with the Pad, or add many at once.', action: ui.button('Add markers', { small: true, icon: 'plus', onClick: () => show('add') }) }),
           list.length > 500 ? h('div.field-hint', `Showing the first 500 of ${list.length}.`) : null]);
-        drawBulk();
+        drawBulk(); drawOut();
         if (src.kind === 'sequence') trackSel.setOptions(tracks(), trackSel.value || 'v0');
         drawPlace();
         if (!editing) drawPad();
@@ -423,7 +423,7 @@
       const sortSel = ui.select({ value: US.settings.get('markers.sort', 'time'), options: [{ value: 'time', label: 'In time order' }, { value: 'name', label: 'By name' }, { value: 'colour', label: 'By colour' }, { value: 'length', label: 'Longest first' }], onChange: x => { US.settings.set('markers.sort', x); draw(); } });
       const listTools = h('div.row.marker-tools', ui.button('‹ Previous', { small: true, onClick: () => step(-1) }), ui.button('Next ›', { small: true, onClick: () => step(1) }), h('div.grow'), sortSel);
       const search = ui.input({ placeholder: 'Search names and comments…', onInput: x => { text = x; draw(); } });
-      const showClipBox = h('label.row.marker-show-clip', { title: 'Markers on the source clips (put there by “Clips” below, in the Source Monitor, or by any tool) – they show in every sequence that uses the clip, and move with it' }, h('input', { type: 'checkbox', checked: showClip(), onchange: e => { US.settings.set('markers.showClip', e.target.checked); ticked.clear(); read(); } }), h('span.field-hint', 'Include the markers on the clips'));
+      const showClipBox = h('label.row.marker-show-clip', { title: 'Markers on the source clips (put there by “Clips” in Add & export, in the Source Monitor, or by any tool) – they show in every sequence that uses the clip, and move with it' }, h('input', { type: 'checkbox', checked: showClip(), onchange: e => { US.settings.set('markers.showClip', e.target.checked); ticked.clear(); read(); } }), h('span.field-hint', 'Include the markers on the clips'));
       search.classList.add('marker-search');
       const whereSeg = ui.segmented({ value: where, onChange: x => { where = x; US.settings.set('markers.list', x); ticked.clear(); colours = null; read(); }, options: [{ value: 'sequence', label: 'The open sequence' }, { value: 'clips', label: RES ? 'Clips selected in the Media Pool' : 'Clips selected in the Project panel' }] });
 
@@ -484,6 +484,13 @@
       const tidyRow = h('div.row',
         ui.button('Remove duplicates', { small: true, title: 'Markers at the same time with the same name as another', onClick: () => run('Removing duplicates', async () => { if (!src) return null; const d = duplicates(src.markers, src.frame || 0.04); if (!d.length) return { summary: 'No duplicates.' }; const n = await remove(src, src.markers.filter(m => d.includes(m.guid))); await read(); return { summary: `${US.plural(n, 'duplicate')} removed` }; }) }),
         ui.button('Remove the ones shown…', { small: true, kind: 'ghost', title: 'Every marker the search and colours leave', onClick: async () => { const list = shown(); if (!list.length) return; if (await ui.confirm({ title: `Delete ${US.plural(list.length, 'marker')}?`, text: (text || colours ? 'Every marker the search and colours leave. ' : 'Every marker in the list. ') + deleteWords(list) })) run('Deleting markers', () => after(remove(src, list))); } }));
+
+      const outHint = h('div.field-hint');
+      /** What Export and tidy up will act on: the list is on another view now, so its search and colours are said here. */
+      function drawOut() {
+        const n = shown().length, all = src ? src.markers.length : 0;
+        outHint.textContent = !src ? '' : !all ? 'No markers to export yet.' : n === all ? `Exports ${all === 1 ? 'the marker' : `all ${all} markers`} in the List.` : `Exports the ${n} of ${all} markers that the List’s search and colours leave.`;
+      }
 
       /* the marker pad */
       let pad = (US.settings.get('markers.pad', null) || PAD_DEFAULTS).map(b => Object.assign({}, b)), editing = false, last = null, showing = false;
@@ -583,53 +590,62 @@
           ui.button('End it here', { small: true, title: 'Make the last marker run to the playhead', onClick: () => lastDo('end') }),
           ui.button('Rename…', { small: true, onClick: () => lastDo('rename') }),
           ui.button('Delete it', { small: true, kind: 'ghost', onClick: () => lastDo('delete') }),
-          h('div.grow'), ui.button('Edit buttons', { small: true, kind: 'ghost', icon: 'gear', onClick: () => { editing = true; drawPad(); } })),
-        padStatus);
+          h('div.grow'), ui.button('Edit buttons', { small: true, kind: 'ghost', icon: 'gear', onClick: () => { editing = true; drawPad(); } })));
+        putStatus();
       }
       // the buttons' keys, while this tab is showing and nothing is being typed
       document.addEventListener('keydown', e => {
         if (!showing || e.metaKey || e.ctrlKey || e.altKey || !v.el.isConnected || v.el.classList.contains('hidden')) return;
         if (/^(INPUT|TEXTAREA|SELECT)$/.test((e.target && e.target.tagName) || '') || (e.target && e.target.isContentEditable)) return;
         if (view === 'notes') { if (pane.notes && pane.notes.key(String(e.key).toLowerCase())) e.preventDefault(); return; }
-        if (view !== 'markers' || editing) return;
+        if (!MAIN.includes(view) || editing) return;   // the pad’s keys work beside the List and Add & export too
         const b = pad.find(x => x.key && x.key.toLowerCase() === String(e.key).toLowerCase());
         if (b) { e.preventDefault(); hit(b); }
       });
+      const MAIN = ['pad', 'list', 'add'];
+      let view = 'pad';
+      const statusSlot = h('div');   // the pad's last message, shown here on the other two views (its keys work there too)
+      function putStatus() { (view === 'pad' ? padBox : statusSlot).appendChild(padStatus); }
       drawPad();
       const clipColours = US.clipColour ? US.clipColour.card() : null;
 
-      const mainPane = h('div.marker-pane');
-      US.append(mainPane, [
+      // three views (UI review, 23 Dec 2026): it was one page, 2,500 px tall. Which markers – the sequence's or the clips' – is shared by List and Add & export
+      const whereBox = h('div.marker-where', whereSeg);
+      const panes = { pad: h('div.marker-pane'), list: h('div.marker-pane'), add: h('div.marker-pane') };
+      US.append(panes.pad, [
         ui.card(h('div.card-title', 'Marker pad', h('span.right.field-hint', 'At the playhead of the open sequence')), padBox),
-        ...(clipColours ? [clipColours.el] : []),
-        ui.card(whereSeg, h('div.row', h('div.grow', search), showClipBox, ui.button('Read again', { small: true, icon: 'refresh', onClick: () => run('Reading the markers', read) })), listTools, head, bulk, listBox),
+        ...(clipColours ? [clipColours.el] : [])]);
+      US.append(panes.list, [
+        ui.card(h('div.row', h('div.grow', search), showClipBox, ui.button('Read again', { small: true, icon: 'refresh', onClick: () => run('Reading the markers', read) })), listTools, head, bulk, listBox)]);
+      US.append(panes.add, [
         ui.card(h('div.card-title', 'Add markers'), placeBox, h('div.row.marker-add', colourPick, h('div.grow', nameIn)),
           h('div.row.marker-add', hereBtn, everyIn, everyBtn),
           h('div.row.marker-add', trackSel, cutsBtn, clipsBtn), h('div.row', fromClipsBtn),
           ui.field('From notes or a review export', notes, notesHint), h('div.row', notesBtn, notesFile, notesOpen)),
-        ui.card(h('div.card-title', 'Export and tidy up'), h('div.field-hint', 'Exports the markers in the list (after the search and colours).'), outRow, tidyRow)]);
+        ui.card(h('div.card-title', 'Export and tidy up'), outHint, outRow, tidyRow)]);
 
-      /* the views: Markers as it always was; Client notes and More beside it (each made when first opened); the gear says which are there */
-      let view = 'markers'; const pane = {}, tabsBox = h('div.marker-views'), gearBox = h('div'), holder = h('div'); let gearOpen = false, checking = false;
-      const views = () => (NUI ? [{ value: 'markers', label: 'Markers' }].concat(N.on('notes') ? [{ value: 'notes', label: notesLabel() }] : [], ['carry', 'search', 'pictures'].some(N.on) ? [{ value: 'more', label: 'More' }] : []) : [{ value: 'markers', label: 'Markers' }]);
+      /* the views: Pad, List and Add & export are always there; Client notes and More beside them (each made when first opened); the gear says which are there */
+      const pane = {}, tabsBox = h('div.marker-views'), gearBox = h('div'), holder = h('div'); let gearOpen = false, checking = false;
+      const three = [{ value: 'pad', label: 'Pad', title: 'Big buttons that make a marker at the playhead' }, { value: 'list', label: 'List', title: 'Every marker: search, rename, recolour, move, delete' }, { value: 'add', label: 'Add & export', title: 'Many markers at once, and markers out as a list, a spreadsheet or chapters' }];
+      const views = () => (NUI ? three.concat(N.on('notes') ? [{ value: 'notes', label: notesLabel() }] : [], ['carry', 'search', 'pictures'].some(N.on) ? [{ value: 'more', label: 'More' }] : []) : three);
       function notesLabel() { let n = 0; try { const s = US.ctx.sequence; n = s ? N.tally(N.notesOn(s.id)).todo : 0; } catch (e) { /* no project yet */ } return n ? `Client notes (${n})` : 'Client notes'; }
       function drawTabs() {
-        US.clear(tabsBox); if (!NUI) return;
-        const vs = views();
-        US.append(tabsBox, [vs.length > 1 ? ui.segmented({ value: view, onChange: x => show(x), options: vs }) : null, h('div.grow'), h('button.icon-btn' + (gearOpen ? '.on' : ''), { title: 'What this tab shows', onclick: () => { gearOpen = !gearOpen; drawTabs(); drawGear(); } }, US.icon('gear', 16))]);
+        US.clear(tabsBox);
+        US.append(tabsBox, [ui.segmented({ value: view, onChange: x => show(x), options: views() }), !NUI ? null : h('button.icon-btn' + (gearOpen ? '.on' : ''), { title: 'What this tab shows', onclick: () => { gearOpen = !gearOpen; drawTabs(); drawGear(); } }, US.icon('gear', 16))]);
       }
-      function drawGear() { US.clear(gearBox); if (gearOpen) gearBox.appendChild(NUI.featuresCard(() => { drawTabs(); drawParts(); if (!views().some(x => x.value === view)) show('markers'); else if (view === 'more') pane.more.show(); else if (view === 'notes') pane.notes.read(); })); }
+      function drawGear() { US.clear(gearBox); if (gearOpen) gearBox.appendChild(NUI.featuresCard(() => { drawTabs(); drawParts(); if (!views().some(x => x.value === view)) show('list'); else if (view === 'more') pane.more.show(); else if (view === 'notes') pane.notes.read(); })); }
       function drawParts() { listTools.classList.toggle('hidden', !has('list')); notesOpen.classList.toggle('hidden', !has('notes')); if (src) draw(); }
       function show(x, { quiet = false } = {}) {
-        view = views().some(o => o.value === x) ? x : 'markers';
+        view = views().some(o => o.value === x) ? x : MAIN.includes(view) ? view : 'pad';
         if (view === 'notes' && !pane.notes) pane.notes = NUI.notesPane({ onCount: drawTabs, onCarry: id => { show('more', { quiet: true }); pane.more.start(id); } });
         if (view === 'more' && !pane.more) pane.more = NUI.morePane({ onDone: () => { drawTabs(); if (pane.notes) pane.notes.read(); }, getTicked: () => (src && src.kind === 'sequence' ? sel() : []) });
-        const el = view === 'markers' ? mainPane : pane[view].el;
+        const el = panes[view] || pane[view].el;
         if (el.parentNode !== holder) holder.appendChild(el);
         Array.from(holder.children).forEach(c => c.classList.toggle('hidden', c !== el));
+        whereBox.classList.toggle('hidden', view !== 'list' && view !== 'add'); statusSlot.classList.toggle('hidden', view !== 'list' && view !== 'add'); putStatus();
         drawTabs();
         if (quiet) return;
-        if (view === 'markers') { drawPlace(); drawPad(); read(); } else if (view === 'notes') pane.notes.read(); else pane.more.show();
+        if (MAIN.includes(view)) { drawPlace(); drawPad(); read(); } else if (view === 'notes') pane.notes.read(); else pane.more.show();
       }
       /** Back in the panel: read again only if the markers have changed – a quick look without the clips. */
       async function freshen() {
@@ -644,8 +660,8 @@
       v.el.addEventListener('pointerenter', freshen); if (window.addEventListener) window.addEventListener('focus', freshen);
       let seqWas = null;
       US.bus.on('context', c => { const id = c && c.sequence && c.sequence.id; if (id === seqWas) return; seqWas = id; if (!showing) return; drawTabs(); lastRead = 0; if (view === 'notes') pane.notes.read(); else freshen(); });
-      US.append(v.body, [tabsBox, gearBox, holder]);
-      holder.appendChild(mainPane); drawTabs(); drawParts(); drawPlace();
+      US.append(v.body, [tabsBox, gearBox, whereBox, statusSlot, holder]);
+      US.append(holder, [panes.pad, panes.list, panes.add]); drawTabs(); drawParts(); drawPlace();
       return { el: v.el, onShow(o) { showing = true; if (clipColours) clipColours.draw(); show((o && o.view) || view); }, onHide() { showing = false; } };
     }
   });
