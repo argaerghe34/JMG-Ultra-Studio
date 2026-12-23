@@ -1,18 +1,13 @@
 // The Markers tab's Client notes and More, in jsdom with a stand-in Premiere that keeps its markers: an email pasted,
 // checked and added; ticked off; the AI's answer reviewed; carried to a new cut; pictures; and the switches – with the
 // marker pad and the list opening just as they did. Run on its own or through markers-notes-ui.test.js.
-const { JSDOM } = require('jsdom');
-const fs = require('fs'), path = require('path'), os = require('os'), vm = require('vm'), assert = require('assert');
-const ROOT = path.join(__dirname, '..', '..');
-process.env.HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'us-notes-')); process.env.APPDATA = process.env.LOCALAPPDATA = process.env.HOME;
-const dom = new JSDOM('<!doctype html><html><body><div id="app"></div><div id="toasts"></div></body></html>', { pretendToBeVisual: true, runScripts: 'outside-only', url: 'file://' + path.join(ROOT, 'index.html') });
-const w = dom.window; Object.assign(w, { require, process, Buffer, console }); w.ResizeObserver = function () { return { observe() {}, disconnect() {} }; };
-w.HTMLCanvasElement.prototype.getContext = () => null; w.Element.prototype.scrollIntoView = function () {};
-const errors = []; w.addEventListener('error', e => errors.push(e.error ? e.error.stack : e.message));
-const ctx = dom.getInternalVMContext(), run = f => vm.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), ctx, { filename: f });
-for (const f of ['util', 'platform', 'store', 'host', 'jobs', 'ui', 'app', 'time', 'encoder']) run(`js/core/${f}.js`);
-for (const f of ['11-audio-kit', '32-check', '35-markers-notes', '35-markers-notes-ui', '35-markers', '36-clipcolour']) run(`js/tools/${f}.js`);
-const US = w.US, N = US.markerNotes, wait = (ms = 30) => new Promise(r => setTimeout(r, ms));
+// The whole panel, its files loaded in the panel's own order (panel-dom.js): loading them by hand hid a file that ran
+// before the one it needs.
+const fs = require('fs'), path = require('path'), assert = require('assert');
+const { w, US, errors, boot } = require('./panel-dom');
+w.addEventListener('error', e => errors.push(e.error ? e.error.stack : e.message)); w.addEventListener('unhandledrejection', e => errors.push(String(e.reason && e.reason.stack || e.reason)));
+process.on('unhandledRejection', e => errors.push(String(e && e.stack || e)));
+const N = US.markerNotes, wait = (ms = 30) => new Promise(r => setTimeout(r, ms));
 const clip = (itemId, start, end, i = 0) => ({ itemId, name: itemId + '.mov', start, end, in: i, out: i + end - start, speed: 1 });
 const SEQS = { s1: { id: 's1', name: 'Film v1', clips: [clip('a', 0, 100), clip('b', 100, 300)], markers: [] }, s2: { id: 's2', name: 'Film v2', clips: [clip('b', 0, 200), clip('a', 200, 300)], markers: [] } };
 let g = 0, playhead = 7; const calls = [];
@@ -20,6 +15,7 @@ const info = (s, a) => ({ id: s.id, name: s.name, fps: 25, frame: 0.04, duration
 US.host.call = async (fn, a = {}) => {
   calls.push([fn, a]); const s = SEQS[a.seqId];
   switch (fn) {
+    case 'context': return US.ctx;
     case 'listSequences': return Object.values(SEQS).map(x => ({ id: x.id, name: x.name }));
     case 'sequenceInfo': return info(s, a);
     case 'storySequenceTiming': return { zero: 0, fps: 25, drop: false };
@@ -33,8 +29,9 @@ US.host.call = async (fn, a = {}) => {
 US.refreshContext = async () => {};
 const open = id => { US.ctx = { project: { name: 'P', path: path.join(process.env.HOME, 'P.prproj') }, sequence: { id, name: SEQS[id].name, fps: 25, duration: 300 } }; US.bus.emit('context', US.ctx); };
 (async () => {
-  open('s1');
-  const t = US.tools.get('markers').create(); w.document.body.appendChild(t.el); t.onShow(); await wait();
+  await boot(); open('s1'); US.tools.open('markers'); await wait();
+  const t = { el: w.document.querySelector('.marker-views').closest('.tool'), onShow: () => { US.tools.open('home'); US.tools.open('markers'); } };
+  assert.strictEqual(errors.join(), '', 'every file loads in the panel’s order');
   const $ = s => t.el.querySelector(s), $$ = s => Array.from(t.el.querySelectorAll(s)), btn = (re, root = t.el) => Array.from(root.querySelectorAll('button')).find(b => re.test(b.textContent) && !b.closest('.hidden'));
   const type = (el, v, ev = 'change') => { el.value = v; el.dispatchEvent(new w.Event(ev, { bubbles: true })); };
   const seg = re => $$('.marker-views .seg').find(b => re.test(b.textContent));
@@ -66,8 +63,8 @@ const open = id => { US.ctx = { project: { name: 'P', path: path.join(process.en
   let copied = ''; US.ui.copy = x => { copied = x; }; btn(/Copy the reply/).click();
   assert.ok(/Done:\n- 00:01:18:00 too dark/.test(copied) && /Not changed:\n- 00:01:19:00 too bright – Kept – it matches/.test(copied), copied);
   // the AI, asked only when pressed; text only; checked before anything is added
-  const asked = []; US.ai = { available: () => true, label: () => 'Claude', json: async q => { asked.push(q); return { from: '', date: '', summary: 'One change.', notes: [{ lines: [1], text: 'Hold the shot longer when she talks about her mother.', start: 140, end: -1, how: 'worked', why: 'she says “my mother” at 2:20', who: 'Ruth', kind: 'change', context: '' }] }; } };
-  US.story = { timelineTranscript: async () => ({ result: { entries: [{ start: 140, end: 142, text: 'my mother', speakerKey: 'k' }] } }), namesFor: () => new Map([['k', 'Ruth']]) };
+  const asked = []; Object.assign(US.ai, { available: () => true, label: () => 'Claude', json: async q => { asked.push(q); return { from: '', date: '', summary: 'One change.', notes: [{ lines: [1], text: 'Hold the shot longer when she talks about her mother.', start: 140, end: -1, how: 'worked', why: 'she says “my mother” at 2:20', who: 'Ruth', kind: 'change', context: '' }] }; } });
+  Object.assign(US.story, { timelineTranscript: async () => ({ result: { entries: [{ start: 140, end: 142, text: 'my mother', speakerKey: 'k' }] } }), namesFor: () => new Map([['k', 'Ruth']]) });
   btn(/Add another round/).click(); type($('.note-paste'), 'when she talks about her mum hold it longer', 'input'); await wait(320); assert.strictEqual(asked.length, 0);
   btn(/unclear ones with AI/).click(); await wait(80);
   assert.ok(asked.length === 1 && typeof asked[0].user === 'string' && /my mother/.test(asked[0].user)); assert.ok(/Worked out from the cut/.test($('.nd-row').textContent) && /“when she talks about her mum hold it longer”/.test($('.nd-row').textContent), $('.nd-row').textContent);

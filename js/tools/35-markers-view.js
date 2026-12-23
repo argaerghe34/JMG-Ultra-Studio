@@ -3,6 +3,7 @@
    are there at all. Each is made the first time it's opened, and nothing here reads the sequence until it's shown. */
 (function () {
   'use strict';
+  // the panel loads js/tools in name order: this file's name puts it after 35-markers-notes.js and before 35-markers.js
   const US = window.US, h = US.h, ui = US.ui, N = US.markerNotes;
   const K = () => US.markerKit;
   const RES = US.app.is('resolve');
@@ -193,7 +194,7 @@
     }
     function setDraft(r) {
       draft = Object.assign(r, { seq });
-      for (const n of r.notes) n.take = n.warn ? false : n.start != null || r.ai ? true : !!n.bullet || r.kind === 'table' || r.kind === 'json';
+      for (const n of r.notes) n.take = n.warn ? false : n.start != null || r.ai || n.apart ? true : !!n.bullet || r.kind === 'table' || r.kind === 'json';
       if (!touched.from) from.value = r.from || ''; if (!touched.date) date.value = r.date || N.today(); if (!touched.name) name.value = N.nextName(list());
       drawDraft();
     }
@@ -234,7 +235,7 @@
           let t = K().parseTime(v, d.seq.fps, d.seq.drop); if (t == null) { redraw(); return; }
           if (d.seq.zero > 0 && t >= d.seq.zero - 0.001) t -= d.seq.zero;
           const len = n.end != null && n.start != null ? n.end - n.start : 0; n.start = t; n.end = len ? t + len : null; n.how = 'you'; n.why = ''; n.approx = false; n.warn = d.seq.duration > 0 && t > d.seq.duration ? 'after the end of the sequence' : ''; n.take = !n.warn; redraw(); } });
-        const tag = n.warn ? h('span.note-tag.warn', n.warn) : n.how && n.how !== 'said' ? h('span.note-tag' + (n.how === 'guess' ? '.warn' : ''), { title: n.why || '' }, N.HOW[n.how]) : n.missed ? h('span.note-tag', 'The AI left this out') : n.approx ? h('span.note-tag', 'About here') : null;
+        const tag = n.warn ? h('span.note-tag.warn', n.warn) : n.how && n.how !== 'said' ? h('span.note-tag' + (n.how === 'guess' ? '.warn' : ''), { title: n.why || '' }, N.HOW[n.how]) : n.missed ? h('span.note-tag', 'The AI left this out') : n.approx ? h('span.note-tag', 'About here') : n.start == null && n.apart ? h('span.note-tag.warn', 'No time written – where?') : null;
         const theirs = String(n.raw || '').trim(), differs = d.ai && theirs && theirs.replace(/\W+/g, '') !== n.text.replace(/\W+/g, '');
         return h('div.nd-row' + (n.take ? '' : '.off'),
           h('input', { type: 'checkbox', checked: !!n.take, title: 'Add this note', onchange: e => { n.take = e.target.checked; redraw(); } }),

@@ -38,6 +38,10 @@ test('WhatsApp: the message’s clock time is not a time in the film; who said e
   assert.deepStrictEqual(r.notes.map(n => [n.start, n.who, n.text]), [[78, 'Sarah', 'too long'], [160, 'Tom Hall', 'the name is wrong should be Levy'], [null, 'Sarah', 'Great otherwise']]);
   assert.strictEqual(r.date, '2026-12-12');
 });
+test('a line without a time under a timed one: a request of its own unless it carries the sentence on', () => {
+  const r = N.read('0:01 too dark\nwhen she talks about the candles, hold it longer\nmusic is too loud\nyoung mum photo is upside down\n0:10 lovely shot but I would like it to stay on the screen until\nJonathan has finished speaking\n0:20 cut this\nand the one after');
+  assert.deepStrictEqual(r.notes.map(n => [n.start, n.text, !!n.apart]), [[1, 'too dark', false], [10, 'lovely shot but I would like it to stay on the screen until Jonathan has finished speaking', false], [20, 'cut this and the one after', false], [null, 'when she talks about the candles, hold it longer', true], [null, 'music is too loud', true], [null, 'young mum photo is upside down', true]]);
+});
 test('people as headings, times on their own line, several times in one note', () => {
   const r = N.read('Notes from Sam:\n1:10, 2:40 and 3:05 – the title is misspelt\n\nRachel:\n4:00\ntoo dark\n5:00 cut this');
   assert.deepStrictEqual(r.notes.map(n => [n.start, n.who, n.text]), [[70, 'Sam', 'the title is misspelt'], [160, 'Sam', 'the title is misspelt'], [185, 'Sam', 'the title is misspelt'], [240, 'Rachel', 'too dark'], [300, 'Rachel', 'cut this']]);
