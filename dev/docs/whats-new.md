@@ -23,6 +23,8 @@
 
 **Fixed:**
 
+- **Resolve could close just after an export from the panel.** It was rare, and earlier versions could do it too. The panel now leaves a finished export in Resolve's Render Queue for about ten seconds before clearing it.
+- **Presses near the edge of a button** always count.
 - **Hebrew and Arabic in animated titles** were drawn backwards. Titles you've already made need making again: *Restyle every title* does them in one go.
 - **mVFX titles** stay on the sequence you started on, even if you open another while they're being added.
 - **Ask:** the newest answer no longer hides behind the chat box.
@@ -30,7 +32,7 @@
 - **Story:** the start and end marks show their colour in Premiere.
 - **The tour's** card no longer runs off the bottom of the panel.
 
-@@TESTED@@
+Tested in Premiere Pro 27.0.1 and DaVinci Resolve Studio 21.2 on a Mac. In Premiere, the animations cost nothing we could measure while the panel is at rest or a sequence plays. **Not yet tested on Windows.** Cut-out freeze frames have only been tried on a test clip, so look closely at hair and shoulders on a real interview.
 
 ## What's new in 1.3.55
 

@@ -5,6 +5,22 @@ run each test below, record the result here, and remove the entry once it passes
 GitHub page). The user asked for this on 23 Nov 2026. Follow the usual rules: only the test project, and only when
 Premiere/Resolve isn't in use (ask first).
 
+## 1.3.56 – animations across the panel, the logo's click and extras (pull request 64)
+Tested on 23 Dec 2026 on the Mac, joined with mVFX, on the test projects; this covers 1.3.55's list too:
+- ✅ **Premiere 27.0.1:** 58-shell, 53-fit, 35, 40-assistant, 40b, 40e, 75, 22w, 20-silence, 33b, 51-quickfx, 30-safezones, 54–54d. With real
+  mouse input: sidebar, tabs, search, a dialog closed and what's under it pressed, button edges, Clappy's six states and a joke, the logo,
+  five clicks for the clapperboard, Animations off. All 34 tours, each step's light and card. Pad markers while a sequence plays.
+- ✅ **The cost** (`dev/perf/motion.js`, M4 Pro, one core = 100%): at rest and while playing nothing beyond the runs' own spread; 33 clicks in
+  12 s: panel +8 to 10, Premiere +6. No late frames. A pad button left waiting for its end used to fade, and cost Premiere and the screen about
+  10 each through a whole playback: it blinks now.
+- ✅ **Resolve Studio 21.2:** the same tests (without 54c), 45-footagetl, 69-binexport, 33, 33d; the same clicks; all tours.
+- **Resolve closed itself twice** in 33b, on the first export after it was opened. Its crash record: SmRecordManager::GetRecord, a render job
+  looked up after the panel had taken it off the queue. Jobs now leave the queue ten seconds after they end. Never reproduced on demand (over
+  130 exports on 1.3.55 and this version), so watch for it: crash records are in Resolve's Application Support folder, crash_archive.txt.
+Still to run:
+- **Windows, both editors:** all of the above; the animations on a slower computer, with a heavy sequence playing.
+- **By hand:** the light theme with the logo's extras; the tick after a real export of 20 s or more; Ask with a real AI in the editors.
+
 ## 1.3.56 – mVFX: pictures, numbers, cut-out freeze frames, whole-film tools (pull request 63)
 - ✅ **Premiere 27.0.1, Mac – passed 23 Dec 2026, screen unlocked:** `node dev/e2e/run.js 54`, 4 of 4 (54, 54b, 54c, 54d).
   The first run failed two, and found two faults no unit test could: photos could not be read at all in Premiere's panel
@@ -13,7 +29,9 @@ Premiere/Resolve isn't in use (ask first).
   Looked at: the cut-out, the marked page, a count-up and a Hebrew name, as exported. The slow push survives a Restyle
   (keys 100, 104). Making a new mVFX track on a sequence that's behind brings it to the front. In the panel, a chosen
   photo is still in the preview after another tab.
-- Resolve, Mac: `node dev/e2e/run.js --resolve 54`
+- ✅ **Resolve Studio 21.2, Mac – passed 23 Dec 2026:** 54, 54b, 54d. The first run of 54d failed: titles weren't taken off a timeline that isn't the
+  open one (DeleteClips refuses it). Fixed.
+- Name everyone… with real names from Story, in Resolve: not run (nobody in the test project has a name).
 - By hand, on a real interview cut with speakers named in Story: Name everyone… – each name lands while that person is on
   screen; a freeze on a real person (Cut out, Name behind) – look at the hair and shoulders; Page, marked with a real scan
 - Windows: the tab opens, the cut-out freeze frames say they need a Mac, a page is marked by dragging a box, a slow photo adds
@@ -334,26 +352,11 @@ Still to run:
 58-shell leaves the hidden games menu open; close it before looking at the panel.
 
 ## 1.3.55 – Ask works by itself, Clappy, the new logo, one place to paste notes (pull requests 61 and 62)
-Released on 23 Dec 2026 without running in an editor, as the user asked. All of this is still to run, on the test projects:
-- **Everything together, Premiere and Resolve, Mac then Windows:** `node dev/e2e/run.js 58-shell`, `35`, `40-assistant`, `40b`,
-  `40e`, `75-ask-shots`, `22w` (and the same with `--resolve`).
-- **Ask, on “Ask only when it matters”:** “put a cross dissolve on every cut” runs without a question, on a copy, and the plan
-  ticks itself off; “add the TikTok safe zone guide to my sequence” stops first; “take Miriam's line out of this sequence
-  itself, not a copy” asks once. Then *Ask before changes*: one yes for the plan, and none for reading. Press Stop half-way:
-  the plan shows Stopped. Tried with Claude Opus 5.6 on made-up interviews and a stand-in Premiere only.
-- **Clappy** moves smoothly in both editors, in each state; a joke; the Classic sidebar in a short panel; Producer's button.
-- **The logo** in the top bar, on the opening screen and in Window › Extensions (Premiere) and Workspace › Workflow Integrations
-  (Resolve), dark and light. Five clicks on it still bring the clapperboard.
+Released on 23 Dec 2026 without running in an editor; tested the same evening with 1.3.56 (above), in Premiere and Resolve on the Mac.
+Still to run:
+- **Ask with a real AI in the editors** (it was tried with Claude Opus 5.6 on a stand-in Premiere): “put a cross dissolve on every cut” runs
+  on a copy without a question; “add the TikTok safe zone guide to my sequence” stops first.
+- **Client notes by hand:** New markers on Clips and Both – tick, move, delete; Stop half-way through a long list, then Add again; switch
+  sequence and press Move straight away.
+- **Windows, both editors.**
 
-### One place to paste notes, and ticking off
-Unit tests (the real Resolve commands with a stand-in Resolve) and the preview only. Nothing has run in an editor yet.
-In Premiere and Resolve, Mac then Windows, on the test projects:
-- `node dev/e2e/run.js 35` (and `--resolve 35`).
-- **Client notes, New markers go on: Timeline, Clips, then Both:** paste an email, Add as a checklist, tick, untick, **Move it
-  to the playhead**, Delete. With Both, the timeline's marker and the clip's change together (also with *Turns green*).
-- **Just markers** on this sequence; then on clips selected in the Project panel / Media Pool, also with no sequence open.
-- **Stop** half-way through adding a long list, then Add again: it goes on, and nothing is on twice.
-- **Switch sequence** and press Move or Delete straight away: only the note's own sequence changes.
-- **Ticking:** the tick, and the last note of a round; quickly down a list by mouse, and with D. Ticked rows leave about a
-  second after the pointer leaves the list, also when it leaves the panel. Dark and light; Reduce motion on: nothing moves.
-- **Client notes switched off** with the gear: Add & export says where notes are pasted, and *Switch it on* opens it.
