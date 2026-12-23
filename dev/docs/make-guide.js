@@ -10,7 +10,7 @@ for (const f of ['tools-cut.md', 'tools-find.md', 'tools-finish.md', 'tools-stor
 }
 // the rail's order (js/core/app.js US.PLACES, 19 Nov 2026): Story, Edit, Deliver, Advanced, Ask – then the tools in development
 const ORDER = [[null, ['Story']], ['Story', ['Story wiki', 'Word cloud']], ['Edit', ['Quick effects', 'Markers', 'Safe Zones', 'Silence Cut', 'Beat Cut', 'Producer']],
-  ['Deliver', ['Final Check', 'Deliver']], ['Advanced', ['Selects', 'Subclip Maker', 'Timeline Footage', 'Export from Bin', 'MC Selects', 'Take Sets', 'Podcast', 'mVFX', 'B-roll finder', 'Auto Sync', 'Download']], ['Ask', ['Assistant']],
+  ['Deliver', ['Final Check', 'Deliver']], ['Advanced', ['Selects', 'Subclip Maker', 'Timeline Footage', 'Export from Bin', 'MC Selects', 'Take Sets', 'Podcast', 'mVFX', 'B-roll finder', 'Auto Sync', 'Download']], ['Ask', ['Ask']],
   ['Advanced › In development', ['Colour', 'Camera Switch', 'B-roll', 'Sound Check', 'Song Splitter', 'Memory Box']]];
 // every tool in Advanced (js/core/app.js US.ADVANCED_TOOLS, plus the ones a tool file adds itself) must be in ORDER
 const advancedNames = (function () {
