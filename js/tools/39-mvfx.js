@@ -469,7 +469,7 @@
   /* ---------- the tab ---------- */
   US.addIcon && US.addIcon('mvfx', 'M2.5 4.5h15v11h-15zM2.5 8h15M6 4.5v11M14 4.5v11M8.5 12.5l2-2.5 1.5 1.5 1.5-2');
   US.tools.register({
-    id: 'mvfx', name: 'mVFX', short: 'mVFX', icon: 'mvfx', group: 'finish', order: 28.6,
+    id: 'mvfx', name: 'mVFX', icon: 'mvfx', group: 'finish', order: 28.6,
     blurb: 'A documentary titles pack: animated names, titles, dates, timelines, quotes, credits and hand-drawn marks, plus moving film grain and dust, overlays, backgrounds, freeze frames, camera moves, transitions and looks.',
     hostFns: ['mvfxClip', 'mvfxApply', 'mvfxDropped', 'mvfxFreeze', 'mvfxMove', 'mvfxLook', 'mvfxTemplates', 'editRead', 'editSelection', 'editApply', 'importFiles', 'findGuideItem', 'sequenceInfo'],
     create() {

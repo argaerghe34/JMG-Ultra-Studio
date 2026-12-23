@@ -15,12 +15,12 @@
       stand-in in Advanced › In development, and its file is loaded the first time it is opened (US.loadPaused). */
   US.PAUSED_FILES = { songs: '12-songs.js', broll: '23-broll.js', cameras: '24-cameras.js', sound: '31-sound.js', colour: '34-colour.js', memorybox: '46-memorybox.js' };
   const PAUSED_STUBS = {
-    songs: { name: 'Song Splitter', short: 'Songs', icon: 'songs', group: 'find', order: 12, blurb: 'Splits a concert or event into songs, applause and talk. Markers, subclips or a sequence per song.' },
-    broll: { name: 'B-roll', short: 'B-roll', icon: 'broll', group: 'cut', order: 23, blurb: 'Cover jump cuts and long talking heads with your best B-roll.' },
-    cameras: { name: 'Camera Switch', short: 'Cams', icon: 'cameras', group: 'cut', order: 24, blurb: 'Cut between the camera angles of an interview, at sentence ends.' },
-    sound: { name: 'Sound Check', short: 'Sound', icon: 'sound', group: 'finish', order: 31, blurb: 'Loudness for YouTube, podcast or broadcast, plus clipping, hum, wind and gaps. Changes nothing.' },
-    colour: { name: 'Colour', short: 'Colour', icon: 'palette', group: 'finish', order: 29, blurb: 'Looks and LUTs previewed on your shot, grading, camera matching and log footage.' },
-    memorybox: { name: 'Memory Box', short: 'Memory Box', icon: 'cloud', order: 46, blurb: 'A family’s photos and videos from Memory Box, in one bin, with their stories, people and dates.' }
+    songs: { name: 'Song Splitter', icon: 'songs', group: 'find', order: 12, blurb: 'Splits a concert or event into songs, applause and talk. Markers, subclips or a sequence per song.' },
+    broll: { name: 'B-roll', icon: 'broll', group: 'cut', order: 23, blurb: 'Cover jump cuts and long talking heads with your best B-roll.' },
+    cameras: { name: 'Camera Switch', icon: 'cameras', group: 'cut', order: 24, blurb: 'Cut between the camera angles of an interview, at sentence ends.' },
+    sound: { name: 'Sound Check', icon: 'sound', group: 'finish', order: 31, blurb: 'Loudness for YouTube, podcast or broadcast, plus clipping, hum, wind and gaps. Changes nothing.' },
+    colour: { name: 'Colour', icon: 'palette', group: 'finish', order: 29, blurb: 'Looks and LUTs previewed on your shot, grading, camera matching and log footage.' },
+    memorybox: { name: 'Memory Box', icon: 'cloud', order: 46, blurb: 'A family’s photos and videos from Memory Box, in one bin, with their stories, people and dates.' }
   };
   const pausedLoads = {};
   /** Load one more script into the panel (a <script> tag). -> Promise */
@@ -105,11 +105,11 @@
       (p.id === 'advanced' ? adv : out).push({ key: 'place:' + p.id, place: p.id, name: p.name, icon: p.icon, title: p.name + (tools.length > 1 ? ' – ' + tools.map(d => d.name).join(', ') : tools[0].blurb ? ' – ' + tools[0].blurb : '') });
     }
     const own = US.tools.list().filter(d => US.onRail(d) && !US.placeOf(d.id));
-    for (const d of own) out.push({ key: 'tool:' + d.id, tool: d.id, name: d.short || d.name, icon: d.icon, title: d.name + (d.blurb ? ' – ' + d.blurb : '') });
+    for (const d of own) out.push({ key: 'tool:' + d.id, tool: d.id, name: d.name, icon: d.icon, title: d.name + (d.blurb ? ' – ' + d.blurb : '') });
     for (const id of US.favs.list()) {
       if (own.some(d => d.id === id)) continue;
       const d = US.tools.get(id);
-      out.push({ key: 'tool:' + id, tool: id, fav: true, name: d.short || d.name, icon: d.icon, title: `${d.name} – starred${d.blurb ? '. ' + d.blurb : ''} (right-click to move or remove)` });
+      out.push({ key: 'tool:' + id, tool: id, fav: true, name: d.name, icon: d.icon, title: `${d.name} – starred${d.blurb ? '. ' + d.blurb : ''} (right-click to move or remove)` });
     }
     return out.concat(adv);
   }
@@ -181,7 +181,7 @@
     return listed.concat(extra);
   };
   US.tools = {
-    /** register({id, name, short, icon, group, blurb, order, apps?: ['premiere'] (only there), create: () => ({el, onShow?, onHide?})}) */
+    /** register({id, name, icon, group, blurb, order, apps?: ['premiere'] (only there), create: () => ({el, onShow?, onHide?})}) */
     register(def) {
       if (def.apps && US.app && !def.apps.includes(US.app.id)) return;
       // re-registering (development hot reload) replaces the old tool and its screen
@@ -427,7 +427,7 @@
     els.rail.classList.toggle('places', !US.classicRail());
     if (els.rail.parentNode) els.rail.parentNode.classList.toggle('places', !US.classicRail());
     if (!US.classicRail()) return buildPlaces();
-    const add = d => els.rail.appendChild(h('button.rail-btn', { dataset: { id: d.id }, title: d.name + (d.blurb ? ' – ' + d.blurb : ''), onclick: () => open(d.id) }, US.icon(d.icon, 19), h('span', d.short || d.name)));
+    const add = d => els.rail.appendChild(h('button.rail-btn', { dataset: { id: d.id }, title: d.name + (d.blurb ? ' – ' + d.blurb : ''), onclick: () => open(d.id) }, US.icon(d.icon, 19), h('span', d.name)));
     const list = US.tools.list().filter(US.onRail);
     const home = list.find(d => d.id === 'home'); if (home) add(home);
     // the featured tool (Story – the heart of the app) sits right under Home
@@ -545,7 +545,7 @@
     const tools = pid && pid !== 'advanced' ? US.placeTools(pid) : [];
     els.placeTabs.classList.toggle('hidden', tools.length < 2);
     if (tools.length < 2) return;
-    tools.forEach(d => els.placeTabs.appendChild(h('button.place-tab' + (d.id === id ? '.on' : ''), { dataset: { tool: d.id }, role: 'tab', title: (d.blurb || d.name) + (US.favs.has(d.id) ? ' (starred: on the sidebar)' : ''), onclick: () => open(d.id) }, US.icon(d.icon, 14), h('span.pt-long', d.name), h('span.pt-short', d.short || d.name), US.favs.has(d.id) ? h('span.pt-star', { 'aria-hidden': 'true' }, '★') : null)));
+    tools.forEach(d => els.placeTabs.appendChild(h('button.place-tab' + (d.id === id ? '.on' : ''), { dataset: { tool: d.id }, role: 'tab', title: (d.blurb || d.name) + (US.favs.has(d.id) ? ' (starred: on the sidebar)' : ''), onclick: () => open(d.id) }, US.icon(d.icon, 14), h('span', d.name), US.favs.has(d.id) ? h('span.pt-star', { 'aria-hidden': 'true' }, '★') : null)));
   }
   US.rebuildRail = () => { if (els.rail) buildRail(); if (currentId) markRail(currentId); };
 

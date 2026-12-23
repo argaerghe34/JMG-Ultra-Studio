@@ -235,7 +235,7 @@
   });
 
   US.tools.register({
-    id: 'sound', name: 'Sound Check', short: 'Sound', icon: 'sound', group: 'finish', order: 31,
+    id: 'sound', name: 'Sound Check', icon: 'sound', group: 'finish', order: 31,
     blurb: 'Loudness for YouTube, podcast or broadcast, plus clipping, hum, wind and gaps. Changes nothing.',
     hostFns: ['renderAudio', 'presets', 'setPlayhead', 'showInSource', 'soundGain', 'soundDuck', 'muteTrack', 'cloneSequence', 'sequenceInfo'],
     create() {

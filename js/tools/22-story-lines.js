@@ -251,7 +251,7 @@
 
   /* ================= the tab ================= */
   US.tools.register({
-    id: 'storylines', name: 'Pro View', short: 'Pro View', icon: 'log', group: 'find', place: 'story', order: 22.2, wide: true,
+    id: 'storylines', name: 'Pro View', icon: 'log', group: 'find', place: 'story', order: 22.2, wide: true,
     blurb: 'Every line and its details in one table – themes, your searches, answers and moments – best with a wide panel.',
     create() {
       const P = US.proView;

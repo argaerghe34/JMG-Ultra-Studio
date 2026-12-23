@@ -59,7 +59,7 @@ test('Settings › Quick start opens the guide in the panel, near the top; Searc
 test('every tab, button and Settings section the quick start names still exists', () => {
   const r = panel(), text = corpus(), settings = norm(r.settingsText);
   const placeByName = new Map(r.places.map(p => [p.name, p]));
-  const toolNames = new Set(r.tools.flatMap(d => [d.name, d.short]).filter(Boolean));
+  const toolNames = new Set(r.tools.map(d => d.name));
   const bad = [];
   for (const phrase of boldPhrases()) {
     if (/\.$/.test(phrase)) continue;   // a step's title
@@ -67,7 +67,7 @@ test('every tab, button and Settings section the quick start names still exists'
     const place = placeByName.get(parts[0]);
     if (place && parts.length > 1) {
       // “Edit › Silence Cut”: a tab of that place on the rail
-      for (const p of parts.slice(1)) if (!place.tools.some(d => d.name === p || d.short === p)) bad.push(`“${phrase}”: ${p} isn’t a tab in ${place.name}`);
+      for (const p of parts.slice(1)) if (!place.tools.some(d => d.name === p)) bad.push(`“${phrase}”: ${p} isn’t a tab in ${place.name}`);
       continue;
     }
     if (parts[0] === 'Settings' && parts.length > 1) {

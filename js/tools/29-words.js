@@ -214,7 +214,7 @@
   /* ---------- the tab ---------- */
   const COLOURS = ['#3d7ff0', '#e2483f', '#3fbf4a', '#f08a24', '#a35bd6', '#18898f', '#c33ea8', '#c9a87f'];
   US.tools.register({
-    id: 'words', name: 'Word cloud', short: 'Words', icon: 'cloud', group: 'find', order: 23,
+    id: 'words', name: 'Word cloud', icon: 'cloud', group: 'find', order: 23,
     blurb: 'The words and phrases said most, as a cloud. Click one to see every time it’s said, and build a sequence of them.',
     hostFns: ['storyCue', 'storyPlace', 'newSequence'],
     create() {

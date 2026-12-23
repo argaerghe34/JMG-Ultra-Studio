@@ -92,7 +92,7 @@
   }
 
   US.tools.register({
-    id: 'footagetl', name: 'Timeline Footage', short: 'Footage', icon: 'film', group: 'selects', order: 11.5,
+    id: 'footagetl', name: 'Timeline Footage', icon: 'film', group: 'selects', order: 11.5,
     blurb: 'Every clip used in an edit, in a bin of its own – and a string out of them all at full length.',
     hostFns: ['listSequences', 'listBins', 'footageRead', 'footageEmptyCopy', 'createSubclips', 'placeClips'],
     tour: [

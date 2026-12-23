@@ -123,7 +123,7 @@
     const user = `Project: ${ctx.project ? ctx.project.name : '(none open)'}. ${US.say('Active sequence')}: ${ctx.sequence ? `${ctx.sequence.name} (${US.fmtDur(ctx.sequence.duration)})` : '(none)'}. ${US.say('Clips selected in the Project panel')}: ${ctx.selection || 0}.\n\nRequest: ${text}`;
     job && job.set({ who: 'ai', msg: `${US.ai.label()} is planning your request` });
     // the instructions and action list are the same every time: cached, so follow-up requests read them at a fraction of the price
-    const r = await US.ai.json({ system: [{ text: system, cache: '1h' }], user, schema: planSchema(), maxTokens: 4000, effort: 'low', fast: true, feature: 'Assistant plan' });
+    const r = await US.ai.json({ system: [{ text: system, cache: '1h' }], user, schema: planSchema(), maxTokens: 4000, effort: 'low', fast: true, feature: 'Ask plan' });
     return validatePlan(r);
   }
   function validatePlan(r) {
@@ -777,11 +777,11 @@
   };
 
   US.tools.register({
-    id: 'assistant', name: 'Assistant', short: 'Ask', icon: 'ask', order: 40,
+    id: 'assistant', name: 'Ask', icon: 'ask', order: 40,
     hostFns: ['editRead', 'editSelection', 'editApply', 'editProject', 'cloneSequence', 'setLabels', 'renameItem', 'moveItems', 'binItems', 'placeClips', 'listSequences', 'listBins', 'deleteSequence', 'removeSequenceMarkers', 'removeClipMarkers', 'askBins', 'askFind', 'ensureBin', 'importFiles', 'itemsInfo', 'seqSet', 'trackSet', 'selectClips', 'clipEffects', 'extractRanges', 'updateMarkers', 'addSequenceMarkers', 'setPlayhead', 'exportFrame', 'newSequence', 'askStamp', 'askRemoveBins', 'dictateTranscribe'],
     blurb: 'Say what you want in plain English – it reads your project, asks when it isn’t sure, shows what it will do and does it.',
     create() {
-      const v = ui.toolView({ icon: 'ask', title: 'Assistant', blurb: 'One chat for everything: run a tool, change a sequence or the project, ask about your interviews or how to do something. It says what it understood and what it will do, and asks before it changes anything.',
+      const v = ui.toolView({ icon: 'ask', title: 'Ask', blurb: 'One chat for everything: run a tool, change a sequence or the project, ask about your interviews or how to do something. It says what it understood and what it will do, and asks before it changes anything.',
         help: h('div', h('p', 'Type what you want – or press the microphone and say it (your speech is turned into words on this computer). It reads your project as text (names, times, tracks, labels, effects, transcripts, and the written descriptions of your footage), tells you what it understood and its plan, and works step by step. Before a step that changes something you get a card to approve; choose how often it asks with the first menu under the chats, or press Always proceed on a card.'),
           h('p', 'Whatever you choose, it stops and warns you before anything risky: changing a sequence itself, deleting, a lot at once, long or heavy work, something that can’t be undone, a costly step, or footage leaving this computer. Change course pauses the plan so you can say what you’d like instead.'),
           h('p', 'While it works, the row above the chat box shows what it is doing; “Behind the scenes” lists every step in detail. Undo this reply takes back what one answer did; Undo all takes back everything the AI did in the chat – it says plainly what can’t be undone.'),

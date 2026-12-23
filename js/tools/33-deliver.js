@@ -383,7 +383,7 @@
 
   /* ---------- the tool ---------- */
   US.tools.register({
-    id: 'deliver', name: 'Deliver', short: 'Deliver', icon: 'deliver', group: 'finish', order: 33,
+    id: 'deliver', name: 'Deliver', icon: 'deliver', group: 'finish', order: 33,
     blurb: 'Every export in one go, render ranges, every sequence in a bin, YouTube chapters, episode text, timelines to and from other editors.',
     hostFns: ['encoderPresets', 'encoderListen', 'queueExport', 'queueItemExport', 'startEncoderBatch', 'autoReframe', 'exportFrame', 'guideStatus', 'showGuides', 'addSequenceMarkers', 'removeSequenceMarkers', 'deliverPresets', 'renderRanges', 'rangeTracks', 'rangeTrackOutput', 'addRangeTrack', 'addRenderRange', 'editRenderRange', 'removeRenderRange', 'queueRangeExport', 'presetExtension', 'setPlayhead', 'binSequences', 'listBins', 'nleExport', 'nleImport', 'openSequence', 'projectTree', 'importFiles', 'ensureBin', 'deleteSequence', 'fitToSize'],
     create() {

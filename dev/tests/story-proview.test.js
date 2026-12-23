@@ -28,7 +28,7 @@ const ids = rows => rows.map(r => r.id);
 
 test('the tab is called Pro View and keeps its id', () => {
   const d = US.tools.get('storylines');
-  assert.strictEqual(d.name, 'Pro View'); assert.strictEqual(d.short, 'Pro View'); assert.strictEqual(d.place, 'story');
+  assert.strictEqual(d.name, 'Pro View'); assert.strictEqual(d.place, 'story');
 });
 
 test('every Find search is kept: newest first, the same words again move up, results kept so nothing is searched or sent again', () => {

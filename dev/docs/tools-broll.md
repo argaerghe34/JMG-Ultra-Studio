@@ -7,4 +7,4 @@ When you cut interviews down, the picture jumps wherever two pieces of the same 
 3. Under **B-roll clips**, pick a bin (or select clips in the Project panel). With **Pick the best moments with Selects** on, the B-roll is analysed like Selects does (**Kind of footage** starts on *Any footage*: only technically unusable moments are left out) and the sharpest, steadiest moments are used first, each only once and never the same clip twice in a row.
 4. Press **Make a B-roll copy**. You get “*your sequence* – B-roll” with the cutaways on a new track called **B-roll**, picture only (switch on **Keep the B-roll's own sound** if you want it). The track is chosen so no interview or music is ever overwritten.
 
-Works well after Story's narrative cut. The Assistant understands *“cover the jump cuts with B-roll”*.
+Works well after Story's narrative cut. Ask understands *“cover the jump cuts with B-roll”*.

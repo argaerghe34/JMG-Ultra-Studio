@@ -68,7 +68,7 @@
   }
 
   US.tools.register({
-    id: 'memorybox', name: 'Memory Box', short: 'Memory Box', icon: 'cloud', order: 46,
+    id: 'memorybox', name: 'Memory Box', icon: 'cloud', order: 46,
     blurb: 'A family’s photos and videos from Memory Box, in one bin, with their stories, people and dates.',
     hostFns: ['mbScan', 'mbApply', 'importFiles'],
     create() {

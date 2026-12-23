@@ -8,8 +8,8 @@ const { US, $$, tick, boot, errors, w, ROOT } = require('./panel-dom');
 (async () => {
   await boot();
   const out = { errors };
-  out.places = US.PLACES.map(p => ({ id: p.id, name: p.name, tools: (p.id === 'advanced' ? [] : US.placeTools(p.id)).map(d => ({ id: d.id, name: d.name, short: d.short || '' })) }));
-  out.tools = US.tools.list().map(d => ({ id: d.id, name: d.name, short: d.short || '' }));
+  out.places = US.PLACES.map(p => ({ id: p.id, name: p.name, tools: (p.id === 'advanced' ? [] : US.placeTools(p.id)).map(d => ({ id: d.id, name: d.name })) }));
+  out.tools = US.tools.list().map(d => ({ id: d.id, name: d.name }));
   // Settings: the Quick start card near the top, and its button opens the guide
   US.tools.open('settings'); await tick();
   const view = w.document.querySelector('.view > :not(.hidden)');

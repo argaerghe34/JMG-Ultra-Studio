@@ -166,7 +166,7 @@
   /* ---------- the tool ---------- */
   const COLORS = ['var(--info)', 'var(--warn)', 'var(--ok)', 'var(--accent-hi)', 'var(--err)'];
   US.tools.register({
-    id: 'cameras', name: 'Camera Switch', short: 'Cams', icon: 'cameras', group: 'cut', order: 24,
+    id: 'cameras', name: 'Camera Switch', icon: 'cameras', group: 'cut', order: 24,
     blurb: 'Cut between the camera angles of an interview, at sentence ends.',
     hostFns: ['camerasApply', 'camerasPunch', 'cloneSequence', 'sequenceInfo'],
     create() {

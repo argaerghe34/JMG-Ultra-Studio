@@ -9,4 +9,4 @@ For interviews filmed on two or more cameras: it cuts between the angles at the 
 
 **Only one camera?** Camera Switch punches in instead: every other shot is zoomed (**Punch-in**, 105–140%, 115% to start), so a single-camera interview cuts like two angles.
 
-With Premiere's transcripts read into Story, the cuts fall between sentences and it knows who is speaking; without them it cuts in the pauses (and alternates). The Assistant understands *“cut between the cameras”*.
+With Premiere's transcripts read into Story, the cuts fall between sentences and it knows who is speaking; without them it cuts in the pauses (and alternates). Ask understands *“cut between the cameras”*.

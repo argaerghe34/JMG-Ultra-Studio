@@ -79,7 +79,7 @@
   }
 
   US.tools.register({
-    id: 'home', name: 'Home', short: 'Home', icon: 'home', order: 0,
+    id: 'home', name: 'Home', icon: 'home', order: 0,
     create() {
       const v = ui.toolView({ icon: 'home', title: 'Home', blurb: 'Pick a tool, or check everything works on this computer.' });
       const ctxLine = h('p');

@@ -132,7 +132,7 @@
   }
 
   US.tools.register({
-    id: 'silence', name: 'Silence Cut', short: 'Silence', icon: 'silence', group: 'cut', order: 20,
+    id: 'silence', name: 'Silence Cut', icon: 'silence', group: 'cut', order: 20,
     blurb: 'Removes pauses from interviews and talking heads. Always works on a copy.',
     hostFns: ['renderAudio', 'cloneSequence', 'extractRanges', 'addSequenceMarkers', 'lockedTracksWithClips', 'sequenceInfo', 'editApply', 'deleteSequence', 'openSequence'],
     create() {

@@ -250,7 +250,7 @@
   /* ---------- the tab ---------- */
   US.addIcon && US.addIcon('quickfx', 'M3 15 13 5M11 3l1 2 2 1-2 1-1 2-1-2-2-1 2-1zM15.5 10.5l.6 1.2 1.2.6-1.2.6-.6 1.2-.6-1.2-1.2-.6 1.2-.6zM5 3.5l.5 1 1 .5-1 .5-.5 1-.5-1-1-.5 1-.5z');
   US.tools.register({
-    id: 'quickfx', name: 'Quick effects', short: 'Effects', icon: 'quickfx', group: 'finish', order: 28.5,
+    id: 'quickfx', name: 'Quick effects', icon: 'quickfx', group: 'finish', order: 28.5,
     blurb: 'Transitions, effects, moves, speed and sound fades – one click adds it to the selected clips, or every clip.',
     hostFns: ['editRead', 'editSelection', 'editApply'],
     create() {

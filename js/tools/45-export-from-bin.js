@@ -211,7 +211,7 @@
   }
 
   US.tools.register({
-    id: 'binexport', name: 'Export from Bin', short: 'Clips to folder', icon: 'folder', group: 'finish', order: 46,
+    id: 'binexport', name: 'Export from Bin', icon: 'folder', group: 'finish', order: 46,
     blurb: 'Every clip in a bin to a folder at once – copies of the original files, or rendered (In to Out, with handles).',
     hostFns: ['listBins', 'bexRead', 'bexQueueRange', 'encoderPresets', 'deliverPresets', 'encoderListen', 'queueItemExport', 'startEncoderBatch', 'listSequences', 'presetExtension'],
     tour: [

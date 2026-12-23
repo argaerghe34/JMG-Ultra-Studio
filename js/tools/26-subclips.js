@@ -69,7 +69,7 @@
   }
 
   US.tools.register({
-    id: 'subclips', name: 'Subclip Maker', short: 'Subclips', icon: 'selects', group: 'selects', order: 11,
+    id: 'subclips', name: 'Subclip Maker', icon: 'selects', group: 'selects', order: 11,
     blurb: 'Every clip in a bin (its In to Out) or on the timeline (the part used) as a subclip, for browsing long clips.',
     hostFns: ['listBins', 'subRead', 'subMake'],
     create() {

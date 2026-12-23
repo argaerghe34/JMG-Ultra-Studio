@@ -194,7 +194,7 @@
   });
 
   US.tools.register({
-    id: 'beats', name: 'Beat Cut', short: 'Beats', icon: 'beats', group: 'cut', order: 21,
+    id: 'beats', name: 'Beat Cut', icon: 'beats', group: 'cut', order: 21,
     blurb: 'Finds the beat, adds beat markers and cuts your clips to the music.',
     hostFns: ['renderAudio', 'addClipMarkers', 'addSequenceMarkers', 'newSequence', 'placeClips', 'audioClipRange', 'clipRanges'],
     create() {

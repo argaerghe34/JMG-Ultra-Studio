@@ -21,7 +21,7 @@
         body.appendChild(tools.length ? h('div.tiles', tools.map(card)) : ui.empty({ icon: 'info', title: 'Nothing here yet.' }));
         const dev = US.PAUSED_TOOLS.map(id => US.tools.get(id)).filter(Boolean);
         if (dev.length) body.appendChild(h('div', { dataset: { section: 'in-development' } }, ui.section('In development', [
-          ui.note('These are still being made: some parts may not work yet, and the Assistant doesn’t use them. Try them on a copy.', 'warn'),
+          ui.note('These are still being made: some parts may not work yet, and Ask doesn’t use them. Try them on a copy.', 'warn'),
           h('div.tiles', dev.map(card))
         ], { open: false, hint: dev.map(d => d.name).join(', ') })));
       }

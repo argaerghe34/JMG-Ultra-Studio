@@ -2818,7 +2818,7 @@
 
   /* ================= the tool ================= */
   US.tools.register({
-    id: 'story', name: 'Story', short: 'Story', icon: 'story', group: 'cut', order: 22,
+    id: 'story', name: 'Story', icon: 'story', group: 'cut', order: 22,
     blurb: 'Step by step from your interviews to a cut: themes, specific lines and moments, a sequence or a narrative, and documents to share.',
     // every command Story's files call (dev/tests/story-hostfns.test.js keeps this list whole), and the promo's B-roll
     // step (US.broll.cover in 22-story-broll.js: brollPlace, binList, cloneSequence), so Check my setup sees them all

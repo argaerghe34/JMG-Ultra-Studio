@@ -169,7 +169,7 @@
 
   /* ---------- the tool ---------- */
   US.tools.register({
-    id: 'takes', name: 'Take Sets', short: 'Takes', icon: 'selects', group: 'selects', order: 13,
+    id: 'takes', name: 'Take Sets', icon: 'selects', group: 'selects', order: 13,
     blurb: 'Retakes grouped by what they say, the best take of each kept, the rest cut from a copy.',
     hostFns: ['cloneSequence', 'extractRanges', 'addSequenceMarkers', 'lockedTracksWithClips', 'openSequence', 'setPlayhead', 'sequenceInfo', 'deleteSequence', 'renameItem'],
     create() {
