@@ -49,6 +49,9 @@ const usage = (a, b, g) => Object.fromEntries(Object.keys(g).map(k => [k, { cpu:
   const len = +(await jsx('app.project.activeSequence ? String(Number(app.project.activeSequence.end) / 254016000000) : "0"'));
   if (!(len > SECS + 2)) { console.error(`Open a sequence longer than ${SECS + 2} seconds first (this one: ${len} s).`); process.exit(2); }
   const g = groups(); if (!g.panel.length || !g.premiere.length) { console.error('Couldn’t find Premiere’s or the panel’s process.'); process.exit(2); }
+  // with the display asleep nothing is drawn, so there would be nothing to measure
+  { const x = gpuTimes(); await js("await new Promise(r => { let n = 0; const t = setInterval(() => { US.toggleLog(); if (++n > 9) { clearInterval(t); US.toggleLog(false); r(); } }, 150); })"); const y = gpuTimes();
+    if (!g.screen.some(p => y[p] > x[p])) { console.error('The screen seems to be asleep or locked: nothing is being drawn. Wake it, then run this again.'); process.exit(2); } }
   const version = await js('return US.version + " " + (US.build && US.build.from || "")'), was = await js('return US.settings.get("ui.motion", null)'), wasTool = await js('return US.tools.current');
   await js(`window.__work = { stop: false, n: 0 };
     window.__steps = [() => US.tools.open('markers'), () => seg(1), () => seg(0), () => US.tools.open('silence'), () => US.tools.open('home'), () => fold(), () => US.tools.open('deliver'), () => seg(1), () => seg(0), () => US.tools.open('settings'), () => seg(2), () => seg(0), () => US.ui.toast({ title: 'Measuring', type: 'info', timeout: 900 }), () => US.toggleLog(true), () => US.toggleLog(false), () => US.tools.open('assistant')];
