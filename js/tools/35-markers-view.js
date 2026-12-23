@@ -5,7 +5,7 @@
 (function () {
   'use strict';
   // the panel loads js/tools in name order: this file's name puts it after 35-markers-notes.js and before 35-markers.js
-  const US = window.US, h = US.h, ui = US.ui, N = US.markerNotes;
+  const US = window.US, h = US.h, ui = US.ui, M = US.motion, N = US.markerNotes;
   const K = () => US.markerKit;
   const RES = US.app.is('resolve');
   const job = (title, fn) => US.jobs.run({ title, tool: 'markers' }, fn);
@@ -53,7 +53,8 @@
     let marks = Promise.resolve();
     const inTurn = fn => { const p = marks.then(fn); marks = p.catch(() => {}); return p; };
 
-    async function read() {
+    /** moving: after something the person did here; a look by itself changes the list quietly. */
+    async function read(moving = false) {
       const token = ++tokens, s = curSeq(); err = null;
       if (!s) { seq = null; xs = []; stay.clear(); err = noSeq(); draw(); return; }
       const same = !!seq && seq.id === s.id;
@@ -78,7 +79,7 @@
       if (token !== tokens) return;
       if (!same) stay.clear();
       if (!curNote()) cur = '';
-      draw();
+      draw(moving);
     }
     /* Work on markers waits its turn, and by then another sequence (or project) may be open, or the note gone: so it takes
        what was clicked – the note, its sequence's id, the project's store – and looks the note up again when it starts. */
@@ -131,7 +132,10 @@
     }
     function setNow(k) { for (const [key, on] of [[cur, false], [k, true]]) { const row = rowOf(key); if (row) row.classList.toggle('now', on); } cur = k; drawHead(); }
     /** Where a row is in the panel's scrolling part: how far to scroll to see all of it (0: it's in view). */
-    const outBy = (row, by = 0) => { const v = row.closest('.view'); if (!v) return 0; const a = row.getBoundingClientRect(), z = v.getBoundingClientRect(); return a.top - by < z.top ? a.top - by - z.top : a.bottom - by > z.bottom ? a.bottom - by - z.bottom : 0; };
+    const outBy = (row, by = 0) => { const v = row.closest('.view'); if (!v) return 0; const a = row.getBoundingClientRect(), z = v.getBoundingClientRect(); by += lag(row); return a.top - by < z.top ? a.top - by - z.top : a.bottom - by > z.bottom ? a.bottom - by - z.bottom : 0; };
+    /** How far a row still gliding is from its place: what counts is where it will be. */
+    const lag = row => { const m = M.on() && /^matrix\(([^)]+)\)/.exec(window.getComputedStyle(row).transform); return m ? +m[1].split(',')[5] || 0 : 0; };
+    const bring = row => { if (lag(row)) row.closest('.view').scrollTop += outBy(row); else row.scrollIntoView({ block: 'nearest' }); };
     /** Scrolls to a note – after the tick of the one just finished has been seen, when there's no room for both. */
     async function reveal(k, from) {
       const row = rowOf(k), by = row ? outBy(row) : 0; if (!by) return;
@@ -142,7 +146,7 @@
         if (cur !== k) return; if (pressing && !hold.busy()) settle();
         if (!rowOf(k) || !outBy(rowOf(k))) return;
       }
-      const r = rowOf(k); if (r) r.scrollIntoView({ block: 'nearest' });
+      const r = rowOf(k); if (r) bring(r);
     }
     function go(x, from) { if (!x) return; setNow(keyOf(x)); if (x.note.start != null && seq) jump(seq.id, x.note.start); reveal(cur, from); }
     function step(by) {
@@ -153,7 +157,7 @@
     function finish(status) {
       const x = curNote(); if (!x) { step(1); return; }
       // working down with the button: the ones finished before this one needn't wait, or the next would wander down the screen
-      if (!hold.busy()) { const n = stay.size; for (const k of Array.from(stay)) if (k !== cur && !US.markerDone.playing(rowOf(k))) stay.delete(k); if (stay.size < n) drawList(); }
+      if (!hold.busy()) { const n = stay.size; for (const k of Array.from(stay)) if (k !== cur && !US.markerDone.playing(rowOf(k))) stay.delete(k); if (stay.size < n) glideList(drawList); }
       const i = xs.indexOf(x), todo = chosen().filter(y => y !== x && y.note.status === 'todo'), next = todo.find(y => xs.indexOf(y) > i) || todo[0];
       setStatus(x, status);
       if (next) go(next, rowOf(keyOf(x))); else { setNow(''); ui.toast({ type: 'ok', title: 'That was the last one', text: 'Copy the reply for the client when you’re ready.' }); }
@@ -236,7 +240,7 @@
       const row = h('div.note-row', { style: { borderLeftColor: hex(n.color != null ? n.color : 1) } },
         h('div.note-top', box,
           n.start != null ? h('button.btn.small.ghost.marker-tc', { title: 'Move the playhead here', onclick: () => go(x) }, tcOf(n.start)) : h('span.note-whole', 'Whole film'),
-          h('button.note-text', { title: isOpen ? 'Hide what they wrote' : 'Show what they wrote and where it came from', onclick: () => { if (isOpen) open.delete(k); else open.add(k); drawList(); } }, keep(n.text))),
+          h('button.note-text', { title: isOpen ? 'Hide what they wrote' : 'Show what they wrote and where it came from', onclick: () => { if (isOpen) open.delete(k); else open.add(k); glideList(drawList); const more = !isOpen && rowOf(k) && rowOf(k).querySelector('.note-more'); if (more) M.play(more, [{ opacity: 0, transform: 'translateY(-6px)' }, { opacity: 1, transform: 'none' }], { key: 'enter' }); } }, keep(n.text))),
         h('div.note-meta', keep(N.label(r, n)), kind ? ` · ${kind}` : '', n.how === 'guess' ? ' · place is a guess' : '', skipped, n.gone ? ' · its marker isn’t on this cut' : ''),
         near.length ? h('div.note-near', near.slice(0, 3).map(y => h('div', `Also here – ${personOf(y) || y.round.name}${y.round !== r ? ` (${y.round.name})` : ''}: `, keep(y.note.text.slice(0, 140))))) : null,
         isOpen ? h('div.note-more',
@@ -265,7 +269,7 @@
         const gone = clicked.map(x => noteNow(x, st, seqId)).filter(Boolean), g = gone.filter(x => x.note.guid && !x.note.gone).map(x => x.note.guid).concat((await findTwins(gone, st)).map(x => x.note.twin), gone.flatMap(x => x.note.off || []));
         if (g.length) await US.host.call('removeSequenceMarkers', { seqId, guids: g });
         const ids = new Set(gone.map(keyOf)), l = list(st).map(r => roundNow(r.id, st)); for (const r of l) r.notes = r.notes.filter(n => !ids.has(r.id + '/' + n.id));
-        N.save(l.filter(r => r.notes.length && r.id !== roundId), st); if (isNow(st) && onCount) onCount(); read();
+        N.save(l.filter(r => r.notes.length && r.id !== roundId), st); if (isNow(st) && onCount) onCount(); read(true);
       } catch (e) { ui.showError(e); }
     }); };
     const showSource = r => ui.modal({ title: `${r.name}${r.from ? ` – ${r.from}` : ''}`, wide: true, body: h('div', r.date ? h('div.field-hint', N.niceDate(r.date), r.subject ? ' · ' : '', keep(r.subject || '')) : null, r.summary ? h('p', keep(r.summary)) : null, h('div.note-source.whole', keep(r.source || ''))), buttons: [{ label: 'Close', value: true, kind: 'primary' }] });
@@ -284,16 +288,23 @@
     const rowOf = k => { const r = rows.get(k); return r ? r.el : null; };
     const hold = US.markerDone.hold(listBox, settle);
     /** The ticked rows leave – with the current note kept in view, if it was. */
-    function settle() { const a = rowOf(cur), seen = a && !outBy(a); stay.clear(); drawList(); const b = rowOf(cur); if (seen && b && outBy(b)) b.scrollIntoView({ block: 'nearest' }); }
+    function settle() { glideList(() => { const a = rowOf(cur), seen = a && !outBy(a); stay.clear(); drawList(); const b = rowOf(cur); if (seen && b && outBy(b)) b.scrollIntoView({ block: 'nearest' }); }); }
     function refilter() { if (hold.waiting()) hold.now(); else settle(); }
+    /** The rows, and what is below them, glide to where `change` puts them; one or a few that leave fade where they were. */
+    let gliding = false;
+    function glideList(change) {
+      if (!M.on() || !listBox.isConnected) { change(); return; }
+      gliding = true;
+      try { M.glide(() => Array.from(rowsBox.children).concat(M.below(listBox)), change, { t: 'settle' }); } finally { gliding = false; }
+    }
     /** true the first time, and when what's shown there has changed. */
     const fresh = (el, sig) => { sig = JSON.stringify(sig); if (el._sig === sig) return false; el._sig = sig; return true; };
     function drawHead() {
       const t = N.tally(xs), closed = t.done + t.skipped, c = !!curNote();
-      count.textContent = `${closed} of ${t.all} finished${t.skipped ? ` · ${t.skipped} skipped` : ''}`; fill.style.width = `${t.all ? Math.round(closed / t.all * 100) : 0}%`;
+      count.textContent = `${closed} of ${t.all} finished${t.skipped ? ` · ${t.skipped} skipped` : ''}`; fill.style.transform = `scaleX(${t.all ? Math.round(closed / t.all * 100) / 100 : 0})`;
       if (fresh(mainBtn, c)) { US.clear(mainBtn); US.append(mainBtn, [c ? US.icon('check', 16) : null, h('span', c ? 'Done, next' : 'Start')]); mainBtn.title = c ? 'Tick this note and go to the next one' : 'Go to the first note'; }
       skipBtn.disabled = !c;
-      statusPick.set(F.status); statusPick.children[0].textContent = `To do (${t.todo})`; statusPick.children[1].textContent = `Done (${t.done})`;
+      if (statusPick.get() !== F.status) statusPick.set(F.status); statusPick.children[0].textContent = `To do (${t.todo})`; statusPick.children[1].textContent = `Done (${t.done})`;
     }
     function drawFilters() {
       const rs = Array.from(new Map(xs.map(x => [x.round.id, x.round])).values()), people = Array.from(new Set(xs.map(personOf).filter(Boolean)));
@@ -315,7 +326,8 @@
       if (card.parentNode !== checklist) { US.clear(checklist); checklist.appendChild(card); }
       drawFilters(); drawHead();
       const all = shown(), s = all.slice(0, 300), keys = new Set(s.map(keyOf));
-      for (const [k, r] of Array.from(rows)) if (!keys.has(k)) { r.el.remove(); rows.delete(k); }
+      const gone = Array.from(rows).filter(([k]) => !keys.has(k)), fade = gliding && gone.length < 4;
+      for (const [k, r] of gone.reverse()) { if (fade) M.leave(r.el, null, { t: 'tap' }); else r.el.remove(); rows.delete(k); }
       let at = rowsBox.firstChild;
       for (const x of s) {
         const k = keyOf(x), near = N.nearby(x, xs), sig = sigOf(x, near); let r = rows.get(k);
@@ -376,6 +388,7 @@
       held = box.value.trim() && !b ? was : null;   // no sequence for a checklist: what was changed by hand waits
       if (!box.value.trim() || !b) { draft = null; drawDraft(); return; }
       setDraft(N.read(box.value, { fps: b.fps, zero: b.zero, drop: b.drop, duration: b.duration, offset: offset() }), b, was);
+      if (!was) M.enter(review.querySelectorAll('.nd-row'), { t: 'settle' });   // just pasted; not while the words are being typed or changed
     }
     const warnOf = (t, b) => (t == null ? '' : t < -0.001 ? 'before the start' : b.duration > 0 && t > b.duration + 0.001 ? 'after the end of the sequence' : '');
     /** What was changed by hand in the list, kept when the same words are read again (for the clips, or another sequence). */
@@ -607,7 +620,7 @@
           return { summary: `${r.name} was removed, so its notes weren’t added` };
         }
         try { st.flush(); } catch (e) { /* saved in a moment anyway */ }
-        if (box.value === words) cleared(); F.round = ''; F.who = ''; F.status = 'todo';
+        if (box.value === words) cleared(); F.round = ''; F.who = ''; F.status = 'todo'; landed = true;
         return { summary: `${r.name}: ${US.plural(taken, 'note')} added${timed ? `, ${US.plural(timed, 'marker')} on “${d.seq.name}”` : ''}` };
       });
     }
@@ -636,7 +649,12 @@
       const want = xs.length && !adding && !draft ? addBtn : addCard;
       if (addBox.firstChild !== want) { US.clear(addBox); addBox.appendChild(want); }
     }
-    function draw() { drawList(); drawElsewhere(); drawAdd(); drawRounds(); const b = basis(); if (box.value.trim() && (!draft || (b && draft.seq.id !== b.id))) recount(); }
+    let landed = false;   // a round was just added: its notes come in
+    function draw(moving) {
+      const had = landed && new Set(rows.values()); if (moving && !landed) glideList(drawList); else drawList();
+      if (landed) { landed = false; M.enter(Array.from(rows.values()).filter(r => !had.has(r)).map(r => r.el), { from: 'above', t: 'settle' }); }
+      drawElsewhere(); drawAdd(); drawRounds(); const b = basis(); if (box.value.trim() && (!draft || (b && draft.seq.id !== b.id))) recount();
+    }
     US.append(el, [checklist, elsewhere, addBox, roundsBox]);
     return { el, read, _: { state: () => ({ xs, draft, seq }), box }, key(k) { if (k === 'n') step(1); else if (k === 'p') step(-1); else if (k === 'd') finish('done'); else return false; return true; }, 
       /** Have the markers changed, other than by us? One of ours on its way while we look: the next look tells. */
@@ -660,7 +678,7 @@
         const A = await US.host.call('sequenceInfo', { seqId: oldSel.get() }), B = await K().readSequence(newSel.get());
         j.check();
         const rows = N.carry(A, B.info, A.markers || []); rows.forEach(r => { r.take = r.state === 'sure' || r.state === 'check'; });
-        plan = { A, B, rows }; draw();
+        plan = { A, B, rows }; draw(); M.enter(out.querySelectorAll('.marker-row'));
         const n = s => rows.filter(r => r.state === s).length;
         return { summary: rows.length ? `${n('sure')} found, ${n('check')} to check, ${n('gone')} gone${n('there') ? `, ${n('there')} already there` : ''}` : 'No markers on that cut’s timeline' };
       });
@@ -710,7 +728,7 @@
         const seqs = (await US.host.call('listSequences')) || [], hits = [];
         for (let i = 0; i < seqs.length; i++) { j.check(); j.set({ who: 'premiere' }).progress(i / seqs.length, `Sequence ${i + 1} of ${seqs.length} · ${seqs[i].name}`); let s = null; try { s = await US.host.call('sequenceInfo', { seqId: seqs[i].id, clips: false }); } catch (e) { continue; } for (const m of s.markers || []) if (`${m.name || ''} ${m.comment || ''}`.toLowerCase().includes(q)) hits.push({ s: seqs[i], m, fps: s.fps || 25 }); }
         US.clear(out);
-        out.appendChild(hits.length ? h('div.marker-list', hits.slice(0, 300).map(x => h('button.note-hit', { style: { borderLeftColor: hex(x.m.color || 0) }, title: 'Open the sequence here', onclick: () => jump(x.s.id, x.m.start) }, h('b', keep(x.m.name || 'Marker')), h('span.field-hint', keep(x.s.name), ` · ${US.fmtDur(x.m.start)}`)))) : ui.empty({ title: 'No markers match' }));
+        out.appendChild(hits.length ? h('div.marker-list', hits.slice(0, 300).map(x => h('button.note-hit', { style: { borderLeftColor: hex(x.m.color || 0) }, title: 'Open the sequence here', onclick: () => jump(x.s.id, x.m.start) }, h('b', keep(x.m.name || 'Marker')), h('span.field-hint', keep(x.s.name), ` · ${US.fmtDur(x.m.start)}`)))) : ui.empty({ title: 'No markers match' })); M.enter(out.querySelectorAll('.note-hit'));
         return { summary: `${US.plural(hits.length, 'marker')} in ${US.plural(new Set(hits.map(x => x.s.id)).size, 'sequence')}` };
       });
     }

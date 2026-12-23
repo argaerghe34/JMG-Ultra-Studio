@@ -6,9 +6,9 @@ const { JSDOM } = require(path.join(ROOT, 'dev', 'node_modules', 'jsdom'));
 const css = fs.readFileSync(path.join(ROOT, 'css', 'tools', 'markers-done.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
 const wait = ms => new Promise(r => setTimeout(r, ms));
 
-function page({ reduced = false, rows = 1 } = {}) {
+function page({ reduced = false, rows = 1, wanted = true } = {}) {
   const dom = new JSDOM(`<!doctype html><body><div class="card"><div class="card-title">Client notes<span class="right">1 of 3</span></div><div class="note-bar"><i></i></div><div class="note-list">${'<div class="note-row"><div class="note-top"><input class="note-tick" type="checkbox"><button class="note-text">Too dark</button></div></div>'.repeat(rows)}</div></div><input id="pick" type="checkbox"><input id="other"></body>`, { runScripts: 'outside-only', pretendToBeVisual: true });
-  const w = dom.window; w.US = {}; w.matchMedia = q => ({ matches: reduced && /reduce/.test(q) });
+  const w = dom.window; w.US = { motion: { wanted: () => wanted } }; w.matchMedia = q => ({ matches: reduced && /reduce/.test(q) });
   for (const f of ['js/core/util.js', 'js/tools/35-markers-done.js']) vm.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), dom.getInternalVMContext(), { filename: f });
   const $ = s => w.document.querySelector(s), $$ = s => Array.from(w.document.querySelectorAll(s)), html = $('.card').outerHTML;
   const ended = (el, name) => { const e = new w.Event('animationend', { bubbles: true }); e.animationName = name; el.dispatchEvent(e); };
@@ -54,6 +54,10 @@ test('less motion asked for: nothing moves and nothing is added; and nothing at 
   const p = page({ reduced: true }), box = p.$('#pick'); p.tick(p.$('.note-row')); p.D.round(p.$('.card'), 'x'); box.checked = true; p.D.small(box);
   assert.strictEqual(p.deco(), 0); assert.strictEqual(p.$$('.md-row, .md-card, .md-small').length, 0); assert.strictEqual(p.D._live.length, 0); assert.ok(p.$('.note-tick').checked);
   p.D.tick(null); p.D.round(null, ''); p.D.small(null);
+});
+test('switched off in Settings › Layout › Animations: the same, whatever the computer says', () => {
+  const p = page({ wanted: false }), box = p.$('#pick'); p.tick(p.$('.note-row')); p.D.round(p.$('.card'), 'x'); box.checked = true; p.D.small(box);
+  assert.strictEqual(p.deco(), 0); assert.strictEqual(p.$$('.md-row, .md-card, .md-small').length, 0); assert.strictEqual(p.D._live.length, 0);
 });
 test('ticked rows leave the list only once the pointer and the typing have left it', async () => {
   const p = page(), list = p.$('.note-list'); let n = 0; const H = p.D.hold(list, () => n++, 30);

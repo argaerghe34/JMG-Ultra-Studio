@@ -37,7 +37,7 @@ function rounds(...lists) {   // each: [name, how many notes]
   // ticked: the same elements, in the same places, with the decoration; the numbers follow
   let rows = $$('.note-row'); fire(list, 'pointerenter'); tick(rows[1]); tick(rows[2]);
   assert.deepStrictEqual($$('.note-row').map((r, i) => r === rows[i]), Array(6).fill(true), 'nothing was made again'); assert.ok(rows[1].matches('.closed.md-row') && rows[2].matches('.closed.md-row.now') && !rows[1].matches('.now') && rows[1].querySelector('.md-wash'));
-  assert.ok(/2 of 6 finished/.test(card.textContent) && $('.note-bar i').style.width === '33%' && /To do \(4\)/.test($('.note-filters').textContent) && /Client notes \(4\)/.test($('.marker-views').textContent));
+  assert.ok(/2 of 6 finished/.test(card.textContent) && $('.note-bar i').style.transform === 'scaleX(0.33)' && /To do \(4\)/.test($('.note-filters').textContent) && /Client notes \(4\)/.test($('.marker-views').textContent));
   await wait(1100); assert.strictEqual($$('.note-row').length, 6, 'never taken away under the pointer'); assert.ok(!$('.md-wash'));
   // unticking: quiet, still in its place
   tick(rows[2]); assert.ok(!rows[2].matches('.closed') && !$('.md-wash') && !rows[2].matches('.md-row')); assert.strictEqual(note(2).doneAt, undefined);
