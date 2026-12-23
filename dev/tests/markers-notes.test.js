@@ -74,21 +74,24 @@ test('the AI: text only, lines numbered; its answer checked against the message'
 });
 
 test('rounds: names, who and when on the marker, a colour per person, found again by what the marker says', () => {
+  const was = US.ctx;   // the other test files share US: put back whatever happens
   US.ctx = { project: { path: '/tmp/none-notes.prproj' } };
-  const mk = (name, from, notes) => ({ id: name, name, from, date: '2026-12-15', source: 'a\nb\nc\nd', seqId: 's1', notes: notes.map((n, i) => Object.assign({ id: 'n' + i, name: n.text, seqId: 's1', status: 'todo', raw: n.text, lines: [i], who: '' }, n)) });
-  const r1 = mk('Round 1', 'Sarah', [{ start: 10, end: null, text: 'Too dark', guid: 'g1' }, { start: 20, end: null, text: 'Too loud', who: 'Tom', guid: 'g2', status: 'done', reply: 'down 3 dB' }]);
-  const r2 = mk('Round 2', 'Rachel', [{ start: 11, end: null, text: 'Too bright', guid: 'g3' }, { start: null, end: null, text: 'Bigger logo' }]);
-  assert.strictEqual(N.nextName([r1, r2]), 'Round 3');
-  assert.strictEqual(N.commentOf(r1, r1.notes[1]), '— Tom · Round 1 · 15 Dec 2026');
-  const cs = [N.colourFor('Sarah', [r1, r2]), N.colourFor('Tom', [r1, r2]), N.colourFor('Rachel', [r1, r2])]; assert.ok(new Set(cs).size === 3 && !cs.includes(0));
-  const xs = N.notesOn('s1', [r1, r2]);
-  assert.deepStrictEqual(xs.map(x => x.note.start), [10, 11, 20, null]);
-  assert.deepStrictEqual(N.nearby(xs[0], xs).map(x => x.note.text), ['Too bright']);
-  const ch = N.relink(xs, [{ guid: 'new', start: 12, end: 12, name: 'Too dark', comment: N.commentOf(r1, r1.notes[0]) }, { guid: 'g3', start: 11, end: 11, name: 'Too bright', comment: '' }]);
-  assert.ok(ch && r1.notes[0].guid === 'new' && r1.notes[0].start === 12 && r1.notes[1].gone && !r2.notes[0].gone);
-  const rep = N.reply(xs); assert.ok(/Round 1 – Sarah, 15 Dec 2026[\s\S]*Done:\n- 00:00:20:00 Too loud – down 3 dB/.test(rep) && /Still to do:\n- 00:00:11:00 Too bright\n- Bigger logo/.test(rep), rep);
-  assert.ok(/'=1\+1/.test(N.notesCSV([{ round: r1, note: Object.assign({}, r1.notes[0], { text: '=1+1' }) }])), 'no formulas in the spreadsheet');
-  assert.deepStrictEqual(N.around(r1, r1.notes[1], 1).map(l => [l.text, l.own]), [['a', false], ['b', true], ['c', false]]);
+  try {
+    const mk = (name, from, notes) => ({ id: name, name, from, date: '2026-12-15', source: 'a\nb\nc\nd', seqId: 's1', notes: notes.map((n, i) => Object.assign({ id: 'n' + i, name: n.text, seqId: 's1', status: 'todo', raw: n.text, lines: [i], who: '' }, n)) });
+    const r1 = mk('Round 1', 'Sarah', [{ start: 10, end: null, text: 'Too dark', guid: 'g1' }, { start: 20, end: null, text: 'Too loud', who: 'Tom', guid: 'g2', status: 'done', reply: 'down 3 dB' }]);
+    const r2 = mk('Round 2', 'Rachel', [{ start: 11, end: null, text: 'Too bright', guid: 'g3' }, { start: null, end: null, text: 'Bigger logo' }]);
+    assert.strictEqual(N.nextName([r1, r2]), 'Round 3');
+    assert.strictEqual(N.commentOf(r1, r1.notes[1]), '— Tom · Round 1 · 15 Dec 2026');
+    const cs = [N.colourFor('Sarah', [r1, r2]), N.colourFor('Tom', [r1, r2]), N.colourFor('Rachel', [r1, r2])]; assert.ok(new Set(cs).size === 3 && !cs.includes(0));
+    const xs = N.notesOn('s1', [r1, r2]);
+    assert.deepStrictEqual(xs.map(x => x.note.start), [10, 11, 20, null]);
+    assert.deepStrictEqual(N.nearby(xs[0], xs).map(x => x.note.text), ['Too bright']);
+    const ch = N.relink(xs, [{ guid: 'new', start: 12, end: 12, name: 'Too dark', comment: N.commentOf(r1, r1.notes[0]) }, { guid: 'g3', start: 11, end: 11, name: 'Too bright', comment: '' }]);
+    assert.ok(ch && r1.notes[0].guid === 'new' && r1.notes[0].start === 12 && r1.notes[1].gone && !r2.notes[0].gone);
+    const rep = N.reply(xs); assert.ok(/Round 1 – Sarah, 15 Dec 2026[\s\S]*Done:\n- 00:00:20:00 Too loud – down 3 dB/.test(rep) && /Still to do:\n- 00:00:11:00 Too bright\n- Bigger logo/.test(rep), rep);
+    assert.ok(/'=1\+1/.test(N.notesCSV([{ round: r1, note: Object.assign({}, r1.notes[0], { text: '=1+1' }) }])), 'no formulas in the spreadsheet');
+    assert.deepStrictEqual(N.around(r1, r1.notes[1], 1).map(l => [l.text, l.own]), [['a', false], ['b', true], ['c', false]]);
+  } finally { US.ctx = was; }
 });
 
 test('a new cut: markers follow their shot; moved, trimmed, repeated, removed and already there', () => {
