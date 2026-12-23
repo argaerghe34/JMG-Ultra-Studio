@@ -638,7 +638,7 @@ test('the recommended set: one model a job; one download brings what is missing 
     M.setJob('look', 'us:old'); M.setJob('find', ''); S = M.theSet(); assert.deepStrictEqual([S.here, S.used, S.items[0].other, S.items[2].used], [true, false, 'us:old', false]);
     M.useSet(); assert.ok(M.theSet().used);
     // the list of choices marks the recommended one
-    const P2 = M.pickers(M.inventoryFrom({ chosen: M.jobs() })); assert.deepStrictEqual(P2.look.options.map(o => o.label), ['Off', 'Old', 'EYE (recommended)']);
+    const P2 = M.pickers(M.inventoryFrom()); assert.deepStrictEqual(P2.look.options.map(o => o.label), ['Off', 'Old', 'EYE (recommended)']);
   } finally { ear.install = inst; https.get = keepGet; srv.close(); K.forEach((k, i) => US.settings.set(k, keep[i])); T.undo(); }
 });
 
