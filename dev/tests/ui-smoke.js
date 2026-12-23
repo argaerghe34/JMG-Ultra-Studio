@@ -32,7 +32,7 @@ US.host.call = async (fn, a) => {
   }
 };
 US.ctx = { project: { name: 'Test', path: path.join(process.env.HOME, 'test.prproj') }, sequence: { id: 's1', name: 'Cut', fps: 25, duration: 30 } };
-for (const f of ['22-story-glossary', '22-story-clips', '22-story-heat', '22-story-script', '22-story-reference', '22-story-crops', '22-story-drag', '22-story-voices', '22-story-proof', '22-story-ai', '22-story-board', '22-story-export', '22-story-moments', '22-story-narrative', '22-story-questions', '22-story-context', '22-story-ask', '22-story-timeline', '22-story', '14-footage', '40-assistant-chat', '40-assistant', '41-edit', '42-recipes', '29-words', '35-markers-done', '35-markers-notes', '35-markers-view', '35-markers', '36-clipcolour', '36-quickfx', '39-mvfx-fusion', '39-mvfx-looks', '39-mvfx-motion', '39-mvfx-pack', '39-mvfx', '37-producer', '38-wiki']) run(`js/tools/${f}.js`);
+for (const f of ['22-story-glossary', '22-story-clips', '22-story-heat', '22-story-script', '22-story-reference', '22-story-crops', '22-story-drag', '22-story-voices', '22-story-proof', '22-story-ai', '22-story-board', '22-story-export', '22-story-moments', '22-story-narrative', '22-story-questions', '22-story-context', '22-story-ask', '22-story-timeline', '22-story', '14-footage', '40-assistant-chat', '40-assistant', '41-edit', '42-recipes', '29-words', '35-markers-done', '35-markers-notes', '35-markers-view', '35-markers', '36-clipcolour', '36-quickfx', '39-mvfx-fusion', '39-mvfx-looks', '39-mvfx-motion', '39-mvfx-my-pictures', '39-mvfx-numbers', '39-mvfx-pack', '39-mvfx-pics', '39-mvfx-film', '39-mvfx', '37-producer', '38-wiki']) run(`js/tools/${f}.js`);
 const T = US.transcript, S = US.story;
 US.tools.open = () => {}; // no app shell here; the test drives the Story screen directly
 
@@ -575,7 +575,8 @@ US.tools.open = () => {}; // no app shell here; the test drives the Story screen
     const tiles = mt.el.querySelectorAll('.mvfx-tile');
     if (tiles.length !== 6) errors.push(`mvfx: ${tiles.length} animated names`);
     const groups = mt.el.querySelectorAll('.mvfx-groups .seg');
-    if (groups.length !== 12) errors.push(`mvfx: ${groups.length} groups`);
+    if (groups.length !== 14) errors.push(`mvfx: ${groups.length} groups`);
+    if (mt.el.querySelectorAll('.mvfx-film .btn').length !== 3 || mt.el.querySelectorAll('.mvfx-style').length !== 5) errors.push('mvfx: whole-film tools or styles missing');
     // an animated title: drawn frame by frame (a stand-in canvas here), the still stretch linked, then one clip asked for
     {
       const drawn = [], fake = { font: '10px x', measureText(t) { return { width: Array.from(t).length * (parseFloat((/(\d+)px/.exec(this.font) || [0, 10])[1]) * 0.5) }; }, fillText(t) { drawn.push(t); } };

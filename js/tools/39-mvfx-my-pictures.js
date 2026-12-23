@@ -11,6 +11,7 @@
   if (!M) return;
   const { make, field: F, CAP, lines, easeOut, easeInOut, clamp01, rng, cssFont, smooth } = M;
   const canvas = (w, h) => { const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w)); c.height = Math.max(1, Math.round(h)); return c; };
+  const pen = c => (c.getContext ? c.getContext('2d') : null);   // no canvas in the unit tests
   /** A steady move with soft ends – what a rostrum camera does: no creeping start, no stop with a jerk. */
   const steady = (p, a = 0.22) => { p = clamp01(p); return p < a ? p * p / (2 * a) / (1 - a) : p < 1 - a ? (p - a / 2) / (1 - a) : 1 - (1 - p) * (1 - p) / (2 * a) / (1 - a); };
   const mix = (a, b, k) => a + (b - a) * k;
@@ -19,7 +20,7 @@
   /* ---------- grounds: what a picture lies on ---------- */
   const GROUND = { dark: ['#1d1e21', '#08090a'], table: ['#2a2520', '#0b0908'], paper: ['#e9e2d2', '#bfb49c'] };
   function ground(W, H, style) {
-    const c = canvas(W, H), x = c.getContext('2d'); if (!x) return null;
+    const c = canvas(W, H), x = pen(c); if (!x) return null;
     const [a, b] = GROUND[style] || GROUND.dark, g = x.createRadialGradient(W * 0.5, H * 0.42, 0, W * 0.5, H * 0.5, W * 0.72);
     g.addColorStop(0, a); g.addColorStop(1, b); x.fillStyle = g; x.fillRect(0, 0, W, H);
     const r = rng('ground' + style), n = Math.round(W * H / 900);   // a little tooth, so a wide gradient doesn't band
@@ -32,7 +33,7 @@
   }
   /** The picture through a CSS filter, once, on a canvas of its own (at most `max` pixels wide). */
   function treat(img, w, h, filter, max = 2600) {
-    const k = Math.min(1, max / Math.max(w, h)), c = canvas(w * k, h * k), x = c.getContext('2d'); if (!x) return null;
+    const k = Math.min(1, max / Math.max(w, h)), c = canvas(w * k, h * k), x = pen(c); if (!x) return null;
     filtered(x, filter); x.imageSmoothingQuality = 'high'; x.drawImage(img, 0, 0, c.width, c.height); filtered(x, 'none');
     return c;
   }
@@ -42,7 +43,7 @@
   const STAND = {
     /** Someone by a window: the room and the person on layers of their own. */
     person(w, h) {
-      const room = canvas(w, h), who = canvas(w, h), all = canvas(w, h), r = room.getContext('2d'), p = who.getContext('2d'), a = all.getContext('2d'); if (!r) return null;
+      const room = canvas(w, h), who = canvas(w, h), all = canvas(w, h), r = pen(room), p = pen(who), a = pen(all); if (!r) return null;
       let g = r.createLinearGradient(0, 0, w, 0); g.addColorStop(0, '#9fa9a8'); g.addColorStop(0.45, '#6f7470'); g.addColorStop(1, '#3a3834'); r.fillStyle = g; r.fillRect(0, 0, w, h);
       r.fillStyle = '#dfe6e2'; r.fillRect(w * 0.06, h * 0.1, w * 0.2, h * 0.5); r.fillStyle = '#6b706c'; r.fillRect(w * 0.155, h * 0.1, w * 0.012, h * 0.5); r.fillRect(w * 0.06, h * 0.34, w * 0.2, h * 0.016);
       r.fillStyle = '#54504a'; r.fillRect(w * 0.7, h * 0.2, w * 0.2, h * 0.28); r.fillStyle = '#8b8273'; r.fillRect(w * 0.715, h * 0.225, w * 0.17, h * 0.23);
@@ -58,7 +59,7 @@
     },
     /** Hills and a road at evening. seed changes the light and the shape. */
     place(w, h, seed) {
-      const c = canvas(w, h), x = c.getContext('2d'); if (!x) return null;
+      const c = canvas(w, h), x = pen(c); if (!x) return null;
       const r = rng('place' + seed * 7919 + 'x'), warm = seed % 2 === 0, g = x.createLinearGradient(0, 0, 0, h * 0.7);
       g.addColorStop(0, warm ? '#8a8f9a' : '#7f97a3'); g.addColorStop(1, warm ? '#e2c49a' : '#d5dcd6'); x.fillStyle = g; x.fillRect(0, 0, w, h);
       for (let k = 0; k < 4; k++) {
@@ -70,7 +71,7 @@
     },
     /** A typed page, its words known. */
     page(w, h) {
-      const c = canvas(w, h), x = c.getContext('2d'); if (!x) return null;
+      const c = canvas(w, h), x = pen(c); if (!x) return null;
       x.fillStyle = '#ebe5d6'; x.fillRect(0, 0, w, h);
       const r = rng('page'); for (let i = 0; i < 900; i++) { x.fillStyle = `rgba(90,70,40,${r() * 0.05})`; x.fillRect(r() * w, r() * h, 1 + r() * 4, 1 + r() * 4); }
       const words = [], px = w * 0.0285, lh = px * 1.75, left = w * 0.12, right = w * 0.88; let y = h * 0.1, line = 0;
@@ -84,7 +85,7 @@
     },
     /** A piece of coast with hills, a river and towns. */
     map(w, h) {
-      const c = canvas(w, h), x = c.getContext('2d'); if (!x) return null;
+      const c = canvas(w, h), x = pen(c); if (!x) return null;
       x.fillStyle = '#c9d2cf'; x.fillRect(0, 0, w, h);
       const r = rng('coast'), pts = []; for (let i = 0; i <= 26; i++) { const u = i / 26; pts.push([w * (0.3 + 0.1 * Math.sin(u * 5) + (r() - 0.5) * 0.05), h * u]); }
       const shore = smooth(pts, 8), land = d => { x.beginPath(); x.moveTo(w, 0); x.lineTo(shore[0][0] + d, 0); for (const p of shore) x.lineTo(p[0] + d, p[1]); x.lineTo(w, h); x.closePath(); };
@@ -144,7 +145,7 @@
   Object.assign(M.TYPES, {
     /** The whole frame filled: a ground (dark, table, paper) or a picture out of focus. {style, pic} */
     ground: {
-      lay(it, e) { const p = it.pic && e.pic(it.pic); let c = null; if (p) { c = canvas(e.W, e.H); const x = c.getContext('2d'), s = Math.max(e.W / p.w, e.H / p.h) * 1.15; if (x) { filtered(x, `blur(${Math.round(e.unit * 0.035)}px) brightness(0.42) saturate(0.8)`); x.drawImage(p.img, (e.W - p.w * s) / 2, (e.H - p.h * s) / 2, p.w * s, p.h * s); filtered(x, 'none'); } } else c = ground(e.W, e.H, it.style); return c ? { c } : null; },
+      lay(it, e) { const p = it.pic && e.pic(it.pic); let c = null; if (p) { c = canvas(e.W, e.H); const x = pen(c), s = Math.max(e.W / p.w, e.H / p.h) * 1.15; if (x) { filtered(x, `blur(${Math.round(e.unit * 0.035)}px) brightness(0.42) saturate(0.8)`); x.drawImage(p.img, (e.W - p.w * s) / 2, (e.H - p.h * s) / 2, p.w * s, p.h * s); filtered(x, 'none'); } } else c = ground(e.W, e.H, it.style); return c ? { c } : null; },
       draw(ctx, it, t, how) { how.shadow(false); ctx.globalAlpha = 1; ctx.drawImage(it.c, 0, 0); }
     },
     /**
@@ -219,13 +220,13 @@
         const flat = !p.subject, o = { p, part: it.part, hold: !!it.hold, total: e.total, near: it.near != null ? it.near : 0.1, far: it.far != null ? it.far : 0.04, slide: it.slide || 0, back: !!it.back, flat };
         const back = p.behind || p.img, style = it.style || 'photo', blur = k => Math.max(1, Math.round(Math.min(2600, Math.max(p.w, p.h)) * k));
         if (it.part === 'behind') {
-          if (style === 'paper') { o.treated = canvas(p.w, p.h); const x = o.treated.getContext('2d'), g = ground(p.w, p.h, 'paper'); if (x && g) x.drawImage(g, 0, 0); }
+          if (style === 'paper') { o.treated = canvas(p.w, p.h); const x = pen(o.treated), g = ground(p.w, p.h, 'paper'); if (x && g) x.drawImage(g, 0, 0); }
           else o.treated = style === 'photo' ? (flat ? null : treat(back, p.w, p.h, `blur(${blur(0.0022)}px)`)) : treat(back, p.w, p.h, style === 'dark' ? `grayscale(0.7) brightness(0.17) blur(${blur(0.005)}px)` : `grayscale(0.9) brightness(0.5) contrast(0.92) blur(${blur(0.0035)}px)`);
         } else {
           if (flat) return null;
           o.front = style === 'paper' ? treat(p.subject, p.w, p.h, 'grayscale(1) contrast(1.08) brightness(1.04)') : p.subject;
           if (it.edge) {   // a white paper edge, as if cut out with scissors
-            const k = Math.min(1, 2600 / Math.max(p.w, p.h)), c = canvas(p.w * k, p.h * k), x = c.getContext('2d'), n = 28, d = Math.max(2, Math.max(c.width, c.height) * 0.0042);
+            const k = Math.min(1, 2600 / Math.max(p.w, p.h)), c = canvas(p.w * k, p.h * k), x = pen(c), n = 28, d = Math.max(2, Math.max(c.width, c.height) * 0.0042);
             if (x) { for (let i = 0; i < n; i++) x.drawImage(p.subject, Math.cos(i / n * Math.PI * 2) * d, Math.sin(i / n * Math.PI * 2) * d, c.width, c.height); x.globalCompositeOperation = 'source-in'; x.fillStyle = '#f6f2e8'; x.fillRect(0, 0, c.width, c.height); o.rim = c; }
           }
         }
@@ -313,7 +314,7 @@
   /* ---------- a newspaper ---------- */
   /** The front page as a picture: masthead, date line, headline, the story in columns (then lines that only look like type), a photo. */
   function newspaper(v, e, photo) {
-    const w = 1500, h = 1900, c = canvas(w, h), x = c.getContext('2d'); if (!x) return null;
+    const w = 1500, h = 1900, c = canvas(w, h), x = pen(c); if (!x) return null;
     const T = v.text || {}, serif = e.fonts.serif, r = rng('news' + (T.head || '')), left = 90, right = w - 90, ink = '#24211d';
     x.fillStyle = '#e7e0cf'; x.fillRect(0, 0, w, h);
     for (let i = 0; i < 2600; i++) { x.fillStyle = r() < 0.6 ? `rgba(110,90,55,${r() * 0.06})` : `rgba(255,255,255,${r() * 0.12})`; x.fillRect(r() * w, r() * h, 1 + r() * 3, 1 + r() * 3); }

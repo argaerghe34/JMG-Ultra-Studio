@@ -3,7 +3,7 @@
 // frame plan reuses one picture for the still stretch.
 const assert = require('assert');
 const { load, test } = require('./harness');
-const US = load(['time', 'js/tools/39-mvfx-motion.js', 'js/tools/39-mvfx-pack.js']);
+const US = load(['time', 'js/tools/39-mvfx-motion.js', 'js/tools/39-mvfx-my-pictures.js', 'js/tools/39-mvfx-numbers.js', 'js/tools/39-mvfx-pack.js']);
 const M = US.mvfxMotion, P = US.mvfxPack;
 
 /** A 2D context that measures by letter count and remembers what was drawn. */
@@ -13,14 +13,14 @@ function ctx() {
     measureText(t) { return { width: Array.from(t).length * parseFloat(/(\d+)px/.exec(c.font)[1]) * 0.5 }; },
     fillText(t, x, y) { calls.push(['text', t, x, y, c.globalAlpha, c.fillStyle, c.font, c.filter]); }, fillRect(x, y, w, h) { calls.push(['rect', w, h, c.globalAlpha]); },
     lineTo(x, y) { calls.push(['to', x, y]); }, moveTo(x, y) { calls.push(['from', x, y]); }, stroke() { calls.push(['stroke', c.globalAlpha, c.lineWidth]); }, fill() { calls.push(['fill', c.globalAlpha]); } };
-  for (const k of ['save', 'restore', 'beginPath', 'closePath', 'rect', 'clip', 'translate', 'rotate']) c[k] = () => {};
+  for (const k of ['save', 'restore', 'beginPath', 'closePath', 'rect', 'clip', 'translate', 'rotate', 'arc', 'quadraticCurveTo', 'bezierCurveTo']) c[k] = () => {};
   return c;
 }
 const values = (p, text) => { const v = P.defaults(p, { serif: 'Baskerville', sans: 'Avenir Next', mono: 'Menlo', hand: 'Bradley Hand' }); Object.assign(v.text, text || {}); return v; };
 const drawAt = (p, v, t, W = 1920, H = 1080) => { const c = ctx(), s = M.prepare(c, W, H, p, v, v.duration); c.calls.length = 0; M.draw(c, s, t); return { c, s, text: c.calls.filter(x => x[0] === 'text') }; };
 
 test('every animated preset lays out and draws from start to end, at 16:9, 4K and upright, without throwing; nothing is left at the end', () => {
-  for (const p of M.PRESETS) for (const [W, H] of [[1920, 1080], [3840, 2160], [1080, 1920]]) {
+  for (const p of M.PRESETS.filter(x => !x.pics)) for (const [W, H] of [[1920, 1080], [3840, 2160], [1080, 1920]]) {
     const v = values(p), c = ctx(), s = M.prepare(c, W, H, p, v, v.duration);
     assert.ok(s.items.length, p.id + ' has something to draw');
     assert.ok(s.inEnd > 0 && s.inEnd <= s.outStart && s.outStart < s.total, `${p.id}: in ${s.inEnd} out ${s.outStart} of ${s.total}`);
@@ -29,7 +29,7 @@ test('every animated preset lays out and draws from start to end, at 16:9, 4K an
     assert.ok(c.calls.filter(x => x[0] === 'text').every(x => x[4] < 0.01), p.id + ': letters gone at the end');
     assert.ok(P.GROUPS.some(g => g.id === p.group) && p.label && p.sub, p.id + ' listed');
   }
-  assert.strictEqual(new Set(M.PRESETS.map(p => p.id)).size, 34);
+  assert.strictEqual(new Set(M.PRESETS.map(p => p.id)).size, M.PRESETS.length);   // the ones drawn on pictures need a real canvas: dev/mvfx-preview.html
 });
 
 test('letters arrive one by one in a mixed order, soft at first, all there for the hold, and leave again', () => {

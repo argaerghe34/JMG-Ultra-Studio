@@ -140,9 +140,10 @@
       { target: 'text:Check the sound', title: 'Sound Check (in development)', text: 'Checks the loudness, fixes it and ducks the music under speech – on a copy.' }
     ],
     mvfx: [
-      { target: '.mvfx-grid', title: 'mVFX', text: 'Documentary titles, moving film grain and dust, overlays, camera moves and looks. Every tile plays what it does. Click one to choose it; double-click it, press its +, or drag it to the editor to add it.' },
+      { target: '.mvfx-film', title: 'Many titles at once', text: 'Name everyone who speaks, make a card at every marker, or give every title in the film one style. You see a list before anything is added.' },
+      { target: '.mvfx-grid', title: 'mVFX', text: 'Documentary titles, numbers, your own photos, scans and maps, freeze frames, film grain, camera moves and looks. Every tile plays what it does. Click one to choose it; double-click it, press its +, or drag it to the editor to add it.' },
       { target: '.mvfx-bar', title: 'Always in reach', text: 'The chosen preset and its button stay here while you scroll through the settings.' },
-      { target: 'text:Colours and fonts', title: 'Your look', text: 'Colours and fonts for the whole pack.' }
+      { target: '.mvfx-styles', title: 'Your look', text: 'One press sets fonts and colours for the whole pack. Fine-tune them under Colours and fonts.' }
     ],
     memorybox: [
       { target: 'text:Connect', title: 'Memory Box (in development)', text: 'Bring a family’s photos and videos from Memory Box into one bin, in story order, each with its story, people, date and place.' }

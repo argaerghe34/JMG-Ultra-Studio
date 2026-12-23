@@ -11,7 +11,7 @@
   const canvas = (w, h) => { const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w)); c.height = Math.max(1, Math.round(h)); return c; };
 
   /* ---------- what macOS is asked ---------- */
-  const JXA = `ObjC.import('Vision'); ObjC.import('Foundation'); ObjC.import('CoreImage');
+  const JXA = `ObjC.import('Vision'); ObjC.import('Foundation'); ObjC.import('CoreImage'); ObjC.import('AppKit');
 function run(argv) {
   const pic = argv[0], out = argv[1], want = argv[2], r4 = x => Math.round(x * 1e4) / 1e4, res = { n: 0, words: null, err: '' };
   const h = $.VNImageRequestHandler.alloc.initWithURLOptions($.NSURL.fileURLWithPath(pic), $({})), ask = [];
@@ -70,7 +70,7 @@ function run(argv) {
       throw new US.UserError('BAD_INPUT', { title: `“${path.basename(file)}” can’t be read as a picture.`, action: 'Save it as a JPEG or PNG, then choose that.', detail: String((e && e.message) || e) });
     }
   }
-  const jpegOf = c => new Promise(r => c.toBlob(async b => r(Buffer.from(await b.arrayBuffer())), 'image/jpeg', 0.95));
+  const jpegOf = async c => (document.hidden ? Buffer.from(c.toDataURL('image/jpeg', 0.95).split(',')[1], 'base64') : new Promise(r => c.toBlob(async b => r(Buffer.from(await b.arrayBuffer())), 'image/jpeg', 0.95)));
 
   /** The background without the person: what's round them grown inwards, soft (it's only ever seen at their edge, out of focus). */
   function fillBehind(img, w, h, mask) {

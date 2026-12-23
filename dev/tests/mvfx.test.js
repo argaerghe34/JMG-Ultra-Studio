@@ -2,7 +2,7 @@
 // templates Resolve gets, and the five looks (.cube files, Lumetri settings).
 const assert = require('assert');
 const { load, test } = require('./harness');
-const US = load(['time', 'js/tools/36-quickfx.js', 'js/tools/39-mvfx-fusion.js', 'js/tools/39-mvfx-looks.js', 'js/tools/39-mvfx-motion.js', 'js/tools/39-mvfx-pack.js']);
+const US = load(['time', 'js/tools/36-quickfx.js', 'js/tools/39-mvfx-fusion.js', 'js/tools/39-mvfx-looks.js', 'js/tools/39-mvfx-motion.js', 'js/tools/39-mvfx-my-pictures.js', 'js/tools/39-mvfx-numbers.js', 'js/tools/39-mvfx-pack.js']);
 const P = US.mvfxPack, F = US.mvfxFusion, L = US.mvfxLooks;
 
 /** A 2D context that remembers what was drawn. */
@@ -18,10 +18,10 @@ function ctx() {
 }
 global.document.createElement = () => ({ width: 0, height: 0, getContext: () => ctx(), classList: { add() {} }, setAttribute() {}, appendChild() {}, style: {} });
 
-test('the pack: 34 animated and 61 other original presets in twelve groups, unique ids, every text layer names a field of its preset', () => {
-  assert.strictEqual(P.PRESETS.length, 95);
-  assert.strictEqual(P.PRESETS.filter(p => p.kind === 'motion').length, 34);
-  assert.deepStrictEqual(P.GROUPS.map(g => g.id), ['names', 'titles', 'time', 'words', 'marks', 'overlays', 'backgrounds', 'freeze', 'moves', 'transitions', 'looks', 'plain']);
+test('the pack: 51 animated and 61 other original presets in fourteen groups, unique ids, every text layer names a field of its preset', () => {
+  assert.strictEqual(P.PRESETS.length, 112);
+  assert.strictEqual(P.PRESETS.filter(p => p.kind === 'motion').length, 51);
+  assert.deepStrictEqual(P.GROUPS.map(g => g.id), ['names', 'titles', 'time', 'words', 'marks', 'pictures', 'numbers', 'overlays', 'backgrounds', 'freeze', 'moves', 'transitions', 'looks', 'plain']);
   assert.strictEqual(new Set(P.PRESETS.map(p => p.id)).size, P.PRESETS.length);
   for (const p of P.PRESETS) {
     assert.ok(P.GROUPS.some(g => g.id === p.group), p.id + ' group');

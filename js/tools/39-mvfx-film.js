@@ -53,13 +53,21 @@
       if (!hit) hit = { start: own[0].start + delay, seconds: want, seen: false };
       out.push({ name: p.name, start: r2(hit.start), seconds: r2(hit.seconds), seen: hit.seen, have: titled(info, p.name) });
     }
-    // two people introduced at once: the second waits for the first to go
+    // two people introduced one straight after the other: never both at once
     out.sort((a, b) => a.start - b.start);
-    for (let i = 1; i < out.length; i++) { const end = out[i - 1].start + out[i - 1].seconds + 0.2; if (out[i].start < end) { const shift = end - out[i].start; if (out[i].seconds - shift >= least) { out[i].start = r2(end); out[i].seconds = r2(out[i].seconds - shift); } else out[i - 1].seconds = r2(Math.max(least, out[i].start - 0.2 - out[i - 1].start)); } }
+    for (let i = 1; i < out.length; i++) {
+      const a = out[i - 1], b = out[i], gap = 0.2;
+      if (b.start >= a.start + a.seconds + gap) continue;
+      a.seconds = r2(Math.max(least, Math.min(a.seconds, b.start - gap - a.start)));   // the first makes way…
+      const late = a.start + a.seconds + gap - b.start;
+      if (late > 0) { b.start = r2(b.start + late); b.seconds = r2(Math.max(1.5, b.seconds - late)); }   // …and if it can't in time, the second comes a little later
+    }
     return out;
   }
   /** A card for each marker with a name. -> [{text, start, seconds, colour, have}] */
   const planMarkers = (markers, info, seconds) => (markers || []).filter(m => String(m.name || '').trim()).sort((a, b) => a.start - b.start).map(m => ({ text: String(m.name).trim(), start: r2(m.start), seconds: m.end > m.start + 1 ? r2(Math.min(15, m.end - m.start)) : seconds, colour: m.color || m.colour || '', have: titled(info, m.name) }));
+  /** “Chapter two / The flood” -> the words for a card's lines. */
+  const partsOf = text => String(text || '').split(/\s+\/\s+/).map(s => s.trim());
   /** Every animated title in a sequence, read back from what's beside its frames. read(dir) -> title.json's contents or null. */
   function titlesIn(info, read) {
     const out = [];
@@ -123,5 +131,5 @@
     }
     return out;
   }
-  US.mvfxFilm = { onScreen, titled, planNames, planMarkers, titlesIn, restyled, readTitle, openSeq, findPeople, addAll, takeOff, restyleAll, rolesNow, rememberRole };
+  US.mvfxFilm = { onScreen, titled, planNames, planMarkers, partsOf, titlesIn, restyled, readTitle, openSeq, findPeople, addAll, takeOff, restyleAll, rolesNow, rememberRole };
 })();

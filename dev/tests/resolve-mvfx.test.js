@@ -4,7 +4,7 @@
 const assert = require('assert'), fs = require('fs'), path = require('path'), os = require('os');
 const { load, test } = require('./harness');
 const { setup } = require('./resolve-render-kit');
-const US = load(['time', 'js/tools/36-quickfx.js', 'js/tools/39-mvfx-fusion.js', 'js/tools/39-mvfx-looks.js', 'js/tools/39-mvfx-pack.js']);
+const US = load(['time', 'js/tools/36-quickfx.js', 'js/tools/39-mvfx-fusion.js', 'js/tools/39-mvfx-looks.js', 'js/tools/39-mvfx-motion.js', 'js/tools/39-mvfx-my-pictures.js', 'js/tools/39-mvfx-numbers.js', 'js/tools/39-mvfx-pack.js']);
 const P = US.mvfxPack, F = US.mvfxFusion;
 
 function withTimeline() {

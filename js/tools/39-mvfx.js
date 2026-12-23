@@ -23,10 +23,18 @@
     if (proj && !RES) { const d = path.join(path.dirname(proj), 'JMG Ultra Studio', 'mVFX'); try { fs.mkdirSync(d, { recursive: true }); fs.accessSync(d, fs.constants.W_OK); return d; } catch (e) { /* read-only */ } }
     return US.fsx.ensureDir(path.join(US.fsx.exportsDir(), 'mVFX'));
   }
+  /**
+   * A canvas as a file's bytes. canvas.toBlob waits for the page to be idle, which a panel hidden behind another one
+   * hardly ever is: then the picture is made at once instead.
+   */
+  async function bytesOf(canvas, type = 'image/png', q) {
+    if (document.hidden) return Buffer.from(canvas.toDataURL(type, q).split(',')[1], 'base64');
+    const blob = await new Promise(r => canvas.toBlob(r, type, q));
+    return Buffer.from(await blob.arrayBuffer());
+  }
   async function writePNG(canvas, file) {
     if (fs.existsSync(file)) return file;   // same name = same picture (Windows Premiere holds imported stills open)
-    const blob = await new Promise(r => canvas.toBlob(r, 'image/png'));
-    fs.writeFileSync(file, Buffer.from(await blob.arrayBuffer()));
+    fs.writeFileSync(file, await bytesOf(canvas));
     return file;
   }
   /** Paint a preset's picture at W×H to a PNG (art only for titles, the whole look for overlays). -> file */
@@ -189,8 +197,7 @@
       ctx.clearRect(0, 0, W, H); ctx.save(); ctx.globalAlpha = a;
       P().paint(ctx, W, H, preset, v, { t: k, frame: 0 });
       ctx.restore();
-      const blob = await new Promise(r => c.toBlob(r, 'image/png'));
-      fs.writeFileSync(file(i), Buffer.from(await blob.arrayBuffer()));
+      fs.writeFileSync(file(i), await bytesOf(c));
       made.set(key, i); drawn++;
       job && job.progress(0.1 + 0.7 * (i + 1) / n, `Drawing the title · frame ${i + 1} of ${n}`);
     }
@@ -223,8 +230,7 @@
       if (fr.same != null) { try { fs.linkSync(file(fr.same), file(fr.i)); } catch (e) { fs.copyFileSync(file(fr.same), file(fr.i)); } continue; }
       ctx.clearRect(0, 0, W, H);
       M().draw(ctx, scene, fr.t);
-      const blob = await new Promise(r => (preset.opaque ? c.toBlob(r, 'image/jpeg', 0.93) : c.toBlob(r, 'image/png')));
-      fs.writeFileSync(file(fr.i), Buffer.from(await blob.arrayBuffer()));
+      fs.writeFileSync(file(fr.i), await (preset.opaque ? bytesOf(c, 'image/jpeg', 0.93) : bytesOf(c)));
       drawn++;
       job && job.progress(0.05 + 0.75 * (fr.i + 1) / list.length, `Drawing the title · frame ${fr.i + 1} of ${list.length}`);
     }
@@ -321,8 +327,7 @@
       job && job.check && job.check();
       ctx.clearRect(0, 0, W, H);
       P().paint(ctx, W, H, preset, { alpha: 1 }, { text: false, t: 1, frame: k, loop: plan.loop });   // full strength: the clip's opacity is the Strength
-      const blob = await new Promise(r => c.toBlob(r, 'image/png'));
-      fs.writeFileSync(loopFile(k), Buffer.from(await blob.arrayBuffer()));
+      fs.writeFileSync(loopFile(k), await bytesOf(c));
       drawn++;
       job && job.progress(0.05 + 0.75 * (k + 1) / plan.loop, `Drawing ${preset.label.toLowerCase()} · frame ${k + 1} of ${plan.loop}`);
     }
@@ -505,7 +510,7 @@
     blurb: 'A documentary titles pack: animated names, titles, dates, timelines, quotes, credits and hand-drawn marks, plus moving film grain and dust, overlays, backgrounds, freeze frames, camera moves, transitions and looks.',
     hostFns: ['mvfxClip', 'mvfxApply', 'mvfxDropped', 'mvfxFreeze', 'mvfxMove', 'mvfxLook', 'mvfxTemplates', 'editRead', 'editSelection', 'editApply', 'importFiles', 'findGuideItem', 'sequenceInfo'],
     create() {
-      const v = ui.toolView({ icon: 'mvfx', title: 'mVFX', blurb: 'Pick a preset, type the words, then add it: press the button in the bar at the bottom, the + on a tile, double-click a tile, or drag it out to the editor. Names, titles, dates, quotes, credits and marks arrive animated; film grain and dust move like real film; movements and looks go on the clips you select.', help: h('div', h('p', 'Twelve groups: names, titles, dates, quotes and credits, marks, overlays, backgrounds, freeze frames, movements, transitions, looks and plain text. Every tile plays what it does. Click one, fill in the words (names from Story are offered), set colours, fonts, size and position.'), h('p', 'Four ways to add it: the button in the bar at the bottom (always in view), the + on a tile, a double-click on a tile, or dragging a tile out to the editor. A dragged picture (vignette, letterbox, film gate, paper, scan lines, light leaks, backgrounds) lands where you drop it; everything else goes at the playhead, or on the selected clips (the clip under the playhead when nothing is selected) – an editor doesn’t tell a panel where a drop lands.'), h('p', RES ? 'Resolve lays titles and generators at the playhead, 5 seconds long – trim them in the Timeline. Plain text presets are Fusion titles you can change in the Inspector. Movements can’t be keyframed by add-ons (Punch is a still punch-in) and transitions can’t be added, so those say so. Install the pack once; new templates show after a restart.' : 'Text you can change in Premiere’s Properties panel: every Plain text preset, and any animated title with “Words as text layers” switched on (its letters then fade in together instead of one by one). Each line is Premiere’s own text on tracks named “mVFX 1, 2, 3…” above the edit.')) });
+      const v = ui.toolView({ icon: 'mvfx', title: 'mVFX', blurb: 'Titles, numbers, your own photos and scans, freeze frames and film looks. Pick a preset, fill it in, then add it: the button at the bottom, the + on a tile, a double-click, or drag it out to the editor.', help: h('div', h('p', 'For the whole film: “Name everyone” puts a lower third on each person the first time they speak on screen (from Story), “Titles from markers” makes a card at every named marker, and “Restyle every title” gives them all the style you choose.'), h('p', 'Fourteen groups: names, titles, dates, quotes and credits, marks, pictures and pages, numbers, overlays, backgrounds, freeze frames, movements, transitions, looks and plain text. Every tile plays what it does. Click one, fill in the words (names from Story are offered), set colours, fonts, size and position.'), h('p', 'Four ways to add it: the button in the bar at the bottom (always in view), the + on a tile, a double-click on a tile, or dragging a tile out to the editor. A dragged picture (vignette, letterbox, film gate, paper, scan lines, light leaks, backgrounds) lands where you drop it; everything else goes at the playhead, or on the selected clips (the clip under the playhead when nothing is selected) – an editor doesn’t tell a panel where a drop lands.'), h('p', RES ? 'Resolve lays titles and generators at the playhead, 5 seconds long – trim them in the Timeline. Plain text presets are Fusion titles you can change in the Inspector. Movements can’t be keyframed by add-ons (Punch is a still punch-in) and transitions can’t be added, so those say so. Install the pack once; new templates show after a restart.' : 'Text you can change in Premiere’s Properties panel: every Plain text preset, and any animated title with “Words as text layers” switched on (its letters then fade in together instead of one by one). Each line is Premiere’s own text on tracks named “mVFX 1, 2, 3…” above the edit.')) });
       const status = h('div.pad-status'), say = (t, kind = '') => { status.textContent = US.say(t); status.className = 'pad-status' + (kind ? ' ' + kind : ''); };
       let group = get('group', 'names'), preset = P().byId(get('preset', 'nm-rule')) || P().PRESETS[0], values = valuesFor(preset), scope = get('scope', 'selection');
       if (!P().GROUPS.some(g => g.id === group)) group = preset.group;   // a group from an older version
@@ -645,7 +650,7 @@
       }
 
       /* ---------- adding it: the bar, a tile's +, a double-click, a drag ---------- */
-      const btnLabel = p => p.kind === 'move' ? `Apply ${p.label}` : p.kind === 'look' ? `Apply the ${p.label} look` : p.kind === 'transition' ? (RES ? `Lay ${p.label} over the playhead` : `Add ${p.label} at the cuts`) : p.kind === 'freeze' ? 'Hold the frame at the playhead' : `Add ${p.label} at the playhead`;
+      const btnLabel = p => p.kind === 'move' ? `Apply ${p.label}` : p.kind === 'look' ? `Apply the ${p.label} look` : p.kind === 'transition' ? (RES ? `Lay ${p.label} over the playhead` : `Add ${p.label} at the cuts`) : p.kind === 'freeze' || p.group === 'freeze' ? 'Hold the frame at the playhead' : `Add ${p.label} at the playhead`;
       const onClipsKind = p => p.kind === 'move' || p.kind === 'look' || (p.kind === 'transition' && !RES);
       const valuesOf = p => (p === preset ? values : valuesFor(p));
       /** Apply preset p now. how: {dropped: it was dragged out of the panel} */
@@ -784,7 +789,7 @@
       }
       /** The picture whole, to mark on: a box over the words of a page, or the places along a route. */
       function markOn(a, change) {
-        const W = 640, k = Math.min(W / a.w, 460 / a.h), c = h('canvas.mvfx-mark', { width: Math.round(a.w * k), height: Math.round(a.h * k) }), at = e => { const b = c.getBoundingClientRect(); return [Math.max(0, Math.min(1, (e.clientX - b.left) / b.width)), Math.max(0, Math.min(1, (e.clientY - b.top) / b.height))]; }, note = h('div.field-hint'), pen = values.colours.pen || '#b8402a';
+        const W = 640, k = Math.min(W / a.w, 520 / a.h), c = h('canvas.mvfx-mark', { width: Math.round(a.w * k), height: Math.round(a.h * k) }), at = e => { const b = c.getBoundingClientRect(); return [Math.max(0, Math.min(1, (e.clientX - b.left) / b.width)), Math.max(0, Math.min(1, (e.clientY - b.top) / b.height))]; }, note = h('div.field-hint'), pen = values.colours.pen || '#b8402a';
         let drag = null;
         const draw = () => {
           const x = c.getContext('2d'); if (!x) return; x.drawImage(a.img, 0, 0, c.width, c.height); x.lineWidth = 2; x.strokeStyle = pen; x.fillStyle = pen;
@@ -835,13 +840,13 @@
         const cards = P().PRESETS.filter(p => p.kind === 'motion' && ['titles', 'time', 'names'].includes(p.group) && (p.fields || []).length), rows = list.map(m => Object.assign({ on: !m.have }, m, { body: h('div.mvfx-list-body', h('b', US.keep(m.text)), m.have ? h('span.field-hint', 'already has a title') : null) }));
         put(filmBox, h('div.field-hint', `A card at each named marker in “${info.name}”. A marker with a length sets how long its card stays. For a card with two lines, put a slash in the marker’s name: “Chapter two / The flood”.`),
           ui.field('Look', ui.select({ value: cardStyle, options: cards.map(p => ({ value: p.id, label: p.label + ' – ' + p.sub })), onChange: x => { cardStyle = x; set('film.card', x); } })),
-          checklist(rows, 'titles from markers', m => { const pr = P().byId(cardStyle) || P().byId('ti-chapter'), v = valuesFor(pr), parts = m.text.split(/\s+\/\s+/); v.text = {}; (pr.fields || []).forEach((f, i) => { v.text[f.id] = parts[i] || ''; }); v.duration = m.seconds; return { preset: pr, values: v, at: m.start }; }));
+          checklist(rows, 'titles from markers', m => { const pr = P().byId(cardStyle) || P().byId('ti-chapter'), v = valuesFor(pr), parts = FM().partsOf(m.text); v.text = {}; (pr.fields || []).forEach((f, i) => { v.text[f.id] = parts[i] || ''; }); v.duration = m.seconds; return { preset: pr, values: v, at: m.start }; }));
         return { summary: `${US.plural(rows.length, 'marker')} found` };
       });
       const restyle = filmRun('restyle every title', async job => { const r = await FM().restyleAll({ fonts: values.fonts, colours: values.colours }, job), t = `${US.plural(r.done, 'title')} restyled${r.kept ? ` · ${r.kept} already that way` : ''}${r.failed.length ? ` · ${r.failed.length} couldn’t be: ${r.failed[0].why}` : ''}`; put(filmBox, ui.note(t, r.failed.length ? 'warn' : 'info')); say(t, r.failed.length ? 'warn' : 'ok'); return { summary: t }; });
       const film = ui.section('For the whole film', [
-        h('div.mvfx-film', ui.button('Name everyone…', { small: true, icon: 'mvfx', title: 'From Story’s transcripts: each person’s name, the first time they speak on screen', onClick: nameEveryone }), ui.button('Titles from markers…', { small: true, icon: 'mvfx', title: 'A card at every named marker', onClick: fromMarkers }), ui.button('Restyle every title', { small: true, icon: 'mvfx', title: 'The fonts and colours chosen here, on every animated title in the open sequence', onClick: restyle })),
-        h('div.field-hint', 'Name everyone and Titles from markers show you a list first. Restyle gives every animated title in the open sequence the fonts and colours chosen above.'), filmBox], { open: get('film.open', true), hint: 'many titles at once' });
+        h('div.mvfx-film', ui.button('Name everyone…', { small: true, icon: 'mvfx', title: 'From Story’s transcripts: each person’s name, the first time they speak on screen', onClick: nameEveryone }), ui.button('Titles from markers…', { small: true, icon: 'mvfx', title: 'A card at every named marker', onClick: fromMarkers }), ui.button('Restyle every title', { small: true, icon: 'mvfx', title: 'The style chosen below – its fonts and colours – on every animated title in the open sequence', onClick: restyle })),
+        filmBox], { open: get('film.open', true), hint: 'many titles at once' });
 
       function drawBar() {
         US.clear(bar);
@@ -915,7 +920,7 @@
         drawPreview();
       }
       const install = RES ? ui.section('Resolve’s Effects Library', [h('div.field-hint', 'Every preset is also a Fusion title or generator you can drag from Effects Library › Titles / Generators › JMG Ultra Studio. The one you add from here is written (with your words in it) just before it’s inserted.'), h('div.row', { style: { marginTop: '6px' } }, ui.button('Install the whole pack', { small: true, icon: 'check', onClick: () => US.jobs.run({ title: 'mVFX: install the pack', tool: 'mvfx' }, async job => { const r = await installAll(job); say(r.summary, 'ok'); return r; }) }), h('span.field-hint', (() => { const i = get('installed', null); return i ? `${i.n} templates installed ${new Date(i.at).toLocaleDateString()}` : 'not installed yet'; })()))], { open: !get('installed', null), hint: 'Fusion templates' }) : null;
-      put(v.body, groupSeg, grid, editor, film, install, bar);
+      put(v.body, film, groupSeg, grid, editor, install, bar);
       drawGrid(); drawEditor();
       fontsReady().then(() => { fonts = null; rev++; if (!shown) return; drawEditor(); });
       return { el: v.el, onShow() { shown = true; t0 = performance.now(); drawPreview(); wake(); }, onHide() { shown = false; once = null; if (raf) cancelAnimationFrame(raf); raf = null; } };
@@ -939,6 +944,32 @@
       if (+p.seconds > 0) v.duration = +p.seconds;
       const r = await apply(preset, v, Object.assign({ scope: p.scope === 'all' ? 'all' : 'selection' }, +p.at >= 0 ? { at: +p.at } : {}), job);
       return { summary: r.summary };
+    }
+  });
+
+  /** Ask: a name on everyone who speaks, or a card at every marker, on the copy it works on. */
+  US.actions && US.actions.register && US.actions.register({
+    id: 'mvfx.names', tool: 'mvfx', title: 'Name everyone who speaks (mVFX lower thirds)', changes: true, onCopy: true,
+    describe: 'Adds a lower third for every named person in Story’s transcripts of the open sequence, the first time they speak while on screen. People who already have one, and names the AI wasn’t sure of, are left out.',
+    params: { look: { type: 'string', default: '', desc: 'Which names preset: Ruled, Stacked, Inline, Centred or Signed (empty = the one used last)' }, roles: { type: 'string', default: '', desc: 'Titles or roles, as name=role pairs: “Ruth Cohen=Baker; Sam Levy=Neighbour”' } },
+    examples: ['put lower thirds on everyone', 'name everyone who speaks in this cut'], match: () => null,
+    run: async (p, job) => {
+      const F2 = US.mvfxFilm, pr = (p.look && presetNamed(p.look)) || P().byId(get('film.name', 'nm-rule')) || P().byId('nm-rule'), roles = new Map(String(p.roles || '').split(/[;\n]/).map(x => x.split('=')).filter(x => x.length === 2).map(([n, r]) => [n.trim().toLowerCase(), r.trim()]));
+      const found = await F2.findPeople(job), list = found.list.filter(x => !x.have && x.sure);
+      if (!list.length) return { summary: 'Everyone Story knows by name already has a title here.' };
+      const r = await F2.addAll(list.map(x => { const v = valuesFor(pr); v.text = { name: x.name, role: roles.get(x.name.toLowerCase()) || x.role || '' }; v.duration = x.seconds; return { preset: pr, values: v, at: x.start }; }), job);
+      return { summary: `${US.plural(r.added.length, 'name')} added: ${list.map(x => x.name).join(', ')}${r.failed.length ? ` · ${r.failed.length} didn’t go on` : ''}` };
+    }
+  });
+  US.actions && US.actions.register && US.actions.register({
+    id: 'mvfx.markers', tool: 'mvfx', title: 'Title cards from markers (mVFX)', changes: true, onCopy: true,
+    describe: 'Adds an animated card at every named marker in the open sequence, with the marker’s name as its words (“Chapter two / The flood” fills two lines). Markers that already have one are left out.',
+    params: { look: { type: 'string', default: '', desc: 'Which preset, e.g. Chapter, Film title, Series card, Marked day (empty = the one used last)' } }, examples: ['make chapter cards from my markers'], match: () => null,
+    run: async (p, job) => {
+      const F2 = US.mvfxFilm, pr = (p.look && presetNamed(p.look)) || P().byId(get('film.card', 'ti-chapter')) || P().byId('ti-chapter'), info = await F2.openSeq(), list = F2.planMarkers(info.markers, info, 4.5).filter(m => !m.have);
+      if (!list.length) return { summary: 'There are no named markers without a title here.' };
+      const r = await F2.addAll(list.map(m => { const v = valuesFor(pr), parts = F2.partsOf(m.text); v.text = {}; (pr.fields || []).forEach((f, i) => { v.text[f.id] = parts[i] || ''; }); v.duration = m.seconds; return { preset: pr, values: v, at: m.start }; }), job);
+      return { summary: `${US.plural(r.added.length, 'card')} added${r.failed.length ? ` · ${r.failed.length} didn’t go on` : ''}` };
     }
   });
 
