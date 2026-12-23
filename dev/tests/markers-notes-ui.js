@@ -37,7 +37,18 @@ const open = id => { US.ctx = { project: { name: 'P', path: path.join(process.en
   const seg = re => $$('.marker-views .seg').find(b => re.test(b.textContent));
   // as it always opened: the pad first, nothing of the new things on it
   assert.strictEqual($$('.pad-btn').length, 9); assert.ok(!$('.note-paste'), 'client notes aren’t made until opened');
-  assert.deepStrictEqual($$('.marker-views .seg').map(b => b.textContent), ['Markers', 'Client notes', 'More']);
+  assert.deepStrictEqual($$('.marker-views .seg').map(b => b.textContent), ['Pad', 'List', 'Add & export', 'Client notes', 'More']);
+  // three views: one shows at a time; which markers is shared by List and Add & export; the pad's message and keys go with you
+  const showing = () => ['.pad-btn', '.marker-search', '.marker-out'].map(s => !$(s).closest('.hidden'));
+  assert.deepStrictEqual(showing(), [true, false, false]);
+  seg(/^List$/).click(); await wait(); assert.deepStrictEqual(showing(), [false, true, false]); assert.ok(!$('.marker-where').classList.contains('hidden'));
+  assert.ok(/No markers yet/.test($('.empty').textContent)); btn(/^Add markers$/, $('.empty')).click(); await wait();
+  assert.deepStrictEqual(showing(), [false, false, true]); assert.ok(!$('.marker-where').classList.contains('hidden') && btn(/^At every cut$/) && btn(/^Remove duplicates$/));
+  assert.ok(/No markers to export yet/.test(t.el.textContent));
+  const n0 = SEQS.s1.markers.length; w.document.dispatchEvent(new w.KeyboardEvent('keydown', { key: '1', bubbles: true })); await wait(60);
+  assert.ok(SEQS.s1.markers.length === n0 + 1, 'the pad’s keys work beside Add & export'); assert.ok(!$('.pad-status').closest('.hidden') && $('.pad-status').textContent, 'and its message shows there');
+  assert.ok(/Exports the marker in the List/.test(t.el.textContent)); SEQS.s1.markers.length = n0; g--;
+  seg(/^Pad$/).click(); await wait(); assert.ok($('.marker-where').classList.contains('hidden') && $('.pad-status').closest('.marker-pane'));
   // an email, pasted and checked
   seg(/Client notes/).click(); await wait();
   type($('.note-paste'), 'From: Sarah Miller <s@x.com>\nDate: 15 Dec 2026\n\n1:18 too dark\naround 2:03ish swap the shot\n\nBigger logo please\nThanks\nSarah', 'input'); await wait(320);
@@ -80,7 +91,7 @@ const open = id => { US.ctx = { project: { name: 'P', path: path.join(process.en
   assert.ok(!calls.some(c => c[0] === 'exportFrame')); type($$('select').find(s => /still to do/.test(s.textContent) && !s.closest('.hidden')), 'todo'); btn(/^Save the pictures$/).click(); await wait(80);
   assert.strictEqual(calls.filter(c => c[0] === 'exportFrame').length, 2); const dir = path.dirname(calls.find(c => c[0] === 'exportFrame')[1].outBase); assert.ok(/swap the shot/.test(fs.readFileSync(path.join(dir, 'Markers.html'), 'utf8')) && fs.readdirSync(dir).length === 3);
   for (const re of [/^Client notes/, /Carry markers/, /Pictures of markers/]) tog(re).click();
-  assert.ok($$('.marker-views .seg').length === 0 && $$('.pad-btn').length === 9 && !$('.pad-btn').closest('.hidden'), 'all off: the tab as it was'); $('.marker-views .icon-btn').click();
+  assert.deepStrictEqual($$('.marker-views .seg').map(b => b.textContent), ['Pad', 'List', 'Add & export'], 'all off: just the three'); assert.ok($$('.pad-btn').length === 9); $('.marker-views .icon-btn').click();
   // sorting, next, replace; and coming back to the panel reads again only when something changed
   t.onShow(); await wait(40); type($('.marker-tools select'), 'name'); await wait(); assert.strictEqual($('.marker-name').value, 'Hold the shot longer when she talks about her mother.'.slice(0, 60)); type($('.marker-tools select'), 'time'); btn(/^Next ›$/).click(); await wait(); assert.ok($('.marker-row.now'));
   assert.strictEqual(JSON.stringify(US.markerKit.replaceIn([{ name: 'A (x)', comment: 'a (X)' }], '(x)', '$&').map(c => c.fields)), JSON.stringify([{ name: 'A $&', comment: 'a $&' }]));

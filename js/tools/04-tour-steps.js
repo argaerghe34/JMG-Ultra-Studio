@@ -76,11 +76,12 @@
       { target: '.pad-grid', title: 'Your favourites', text: 'Star a button to keep it at the top.', tip: 'Undo works as usual: ⌘Z / Ctrl+Z in Premiere. A greyed-out button says why when you click it.' }
     ],
     markers: [
-      { target: 'text:Marker pad', title: 'Marker pad', text: 'Each pad adds a marker at the playhead – press its number key for speed.' },
-      { target: 'text:Add markers', title: 'Add markers in bulk', text: 'From pasted notes, at every cut, or every so often.' },
+      { target: 'text:Marker pad', open: { view: 'pad' }, title: 'Marker pad', text: 'Each pad adds a marker at the playhead – press its number key for speed.' },
+      { target: '.marker-search', open: { view: 'list' }, title: 'List', text: 'Every marker, on one line each: search, pick colours, rename, move or delete. Tick several to change them together.', tip: 'The pad’s number keys still work here.' },
+      { target: 'text:Add markers', open: { view: 'add' }, title: 'Add markers in bulk', text: 'From pasted notes, at every cut, or every so often.' },
       { target: '.marker-views', title: 'Client notes, and more', text: 'Paste a client’s email: each note becomes a marker you can tick off, with who said it and when. More carries markers to a new cut. The gear chooses which of these you see.' },
-      { target: 'text:Export and tidy up', title: 'Export and tidy up', text: 'Save the markers as a list, a spreadsheet or YouTube chapters, and remove duplicates.' },
-      { target: 'text:Colour the selected clips', title: 'Colour the selected clips', text: 'Select clips in the Timeline, then press a colour – or “A different colour” for the next one along. This changes the clips themselves, in your sequence.', tip: 'In Premiere it uses Premiere’s own Edit › Label, so Undo takes it back.' }
+      { target: 'text:Export and tidy up', open: { view: 'add' }, title: 'Export and tidy up', text: 'Save the markers as a list, a spreadsheet or YouTube chapters, and remove duplicates.' },
+      { target: 'text:Colour the selected clips', open: { view: 'pad' }, title: 'Colour the selected clips', text: 'Select clips in the Timeline, then press a colour – or “A different colour” for the next one along. This changes the clips themselves, in your sequence.', tip: 'In Premiere it uses Premiere’s own Edit › Label, so Undo takes it back.' }
     ],
     safezones: [
       { target: '@head', title: 'Safe Zones', text: 'Social crops and where each app puts its buttons, so your text stays clear – or letterbox bars to any shape.', tip: 'Deliver hides the guides automatically when it exports.' }

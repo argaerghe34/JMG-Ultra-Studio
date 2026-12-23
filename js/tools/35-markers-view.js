@@ -25,7 +25,7 @@
 
   /* ---------- the gear: what the tab shows ---------- */
   function featuresCard(onChange) {
-    return ui.card(h('div.card-title', 'What this tab shows'), h('div.field-hint', 'The marker pad, the list and Add markers are always here. Switch the rest on or off.'),
+    return ui.card(h('div.card-title', 'What this tab shows'), h('div.field-hint', 'The Pad, the List and Add & export are always here. Switch the rest on or off.'),
       N.FEATURES.map(f => ui.toggle({ label: f.name, hint: f.hint, value: N.on(f.id), onChange: x => { N.setOn(f.id, x); onChange(f.id); } })),
       ui.field('When a client note is done, its marker', ui.segmented({ value: US.settings.get('markers.doneColour', 'keep'), onChange: x => US.settings.set('markers.doneColour', x), options: [{ value: 'keep', label: 'Stays as it is' }, { value: 'green', label: 'Turns green' }] })),
       ui.field('Colour of new client notes', ui.segmented({ value: US.settings.get('markers.noteColour', 'person'), onChange: x => US.settings.set('markers.noteColour', x), options: [{ value: 'person', label: 'One for each person' }, { value: 'red', label: 'All red' }] }), 'A colour written in the notes – [blue] – always wins.'));

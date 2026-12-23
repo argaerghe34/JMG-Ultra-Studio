@@ -9,6 +9,8 @@
 .marker-texts .field-hint { flex-basis: 100%; }
 .marker-name { flex: 1 1 120px; min-width: 80px; font-weight: 600; }
 .marker-comment { flex: 2 1 160px; min-width: 100px; }
+@media (max-width: 560px) { .marker-row { flex-wrap: wrap; } .marker-row > .marker-texts { order: 1; flex: 1 0 100%; } .marker-row > .icon-btn { margin-left: auto; } }   /* a narrow panel: name and comment get a line of their own */
+@media (max-width: 380px) { .marker-row select.marker-colour { width: 72px; } }
 .marker-bulk { flex-wrap: wrap; gap: 4px; align-items: center; margin: 4px 0; }
 .marker-chips { gap: 4px; flex-wrap: wrap; margin: 6px 0 2px; }
 .marker-chip { display: inline-flex; align-items: center; gap: 4px; background: var(--surface-2); border: 1px solid var(--border); border-radius: 12px; padding: 1px 8px 1px 4px; color: var(--text-2); cursor: pointer; opacity: .45; font-family: var(--font); }
@@ -44,12 +46,13 @@
 .pad-edit .pad-secs { width: 64px; }
 .pad-edit .pad-key { width: 44px; text-align: center; }
 .pad-colour.on { outline: 2px solid var(--text); outline-offset: 1px; }
-/* Markers: the views (Markers, Client notes, More) and the gear */
+/* Markers: the views (Pad, List, Add & export, Client notes, More) and the gear */
 .marker-views { display: flex; align-items: center; gap: 6px; }
 .marker-views .segmented { flex: 1 1 auto; min-width: 0; }
 .marker-views .icon-btn { flex: none; }
 .marker-views .icon-btn.on { background: var(--accent-soft); }
 .marker-pane { display: flex; flex-direction: column; gap: 14px; }
+.marker-views + div + .marker-where { margin-bottom: 0; } .marker-where + div .pad-status { margin: 0; min-height: 0; } .marker-where + div .pad-status:empty { display: none; }
 .marker-pane.hidden, .marker-pane > div:empty, .marker-views + div:empty { display: none; }
 .marker-row.now { border-color: var(--accent); }
 .marker-tools { gap: 6px; margin: 6px 0; align-items: center; }
