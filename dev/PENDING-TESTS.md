@@ -5,7 +5,7 @@ run each test below, record the result here, and remove the entry once it passes
 GitHub page). The user asked for this on 23 Nov 2026. Follow the usual rules: only the test project, and only when
 Premiere/Resolve isn't in use (ask first).
 
-## Not released yet – working to the memory there is (31 Dec 2026)
+## 1.3.56.1 – working to the memory there is (released 31 Dec 2026, editors untested at the user's request)
 Premiere closed itself (macOS: GUARD_EXC_RECLAIM_ACCOUNTING_FAILURE, in Adobe's usage reporting) three seconds into laying Ask's lines, on a
 24 GB Mac that was short of memory. Long builds now go in smaller steps then, and Story reads a string-out once a build (`js/core/memory.js`,
 `layersOf` in `jsx/tools/story.jsx`). Unit tests pass; not yet run in an editor:

@@ -1,3 +1,14 @@
+## What's new in 1.3.56.1
+
+**Easier on your computer's memory.** Ultra Studio now checks how much memory is free. When there's plenty, nothing changes. When it's short:
+
+- **Long builds go in smaller steps**, in Story, Selects and footage string-outs. You get the same lines and layers, only more slowly.
+- **The AI model on your computer makes room** when nothing is using it, and loads again when it's next needed.
+- **Automatic looking and listening to footage waits.** You can still start it yourself.
+- **When memory is nearly gone**, a message suggests saving your project.
+
+**Lighter on long string-outs.** Building lines from a sequence in Premiere now reads that sequence once, not again for every few lines.
+
 ## What's new in 1.3.56
 
 **The whole panel moves.** Buttons press, lists glide into order, and screens come in from the side you went to. The change itself happens at once and the movement follows, so you never wait for it. Prefer it still? Switch off *Settings › Layout › Animations*. It also stays still when your computer is set to reduce motion.
