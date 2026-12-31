@@ -203,6 +203,26 @@ test('one model at a time: an answer is never cut off by another model or the id
   } finally { M.start = keepStart; T.undo(); }
 });
 
+test('short of memory: the model goes only when nobody uses, starts or waits for it, and the next question starts it again', async () => {
+  const T = tinyCatalogue(), started = [], spawn = fakeSpawn(started), keepStart = M.start;
+  try {
+    M.start = (id, o) => keepStart(id, Object.assign({ spawn }, o));
+    assert.strictEqual(await M.rest(), false, 'nothing is running');
+    const p = M.start('tiny'); assert.strictEqual(await M.rest(), false, 'it is starting'); await p;
+    let finish; const long = M.use('tiny', {}, () => new Promise(r => { finish = r; }));
+    await soon(30);
+    assert.strictEqual(await M.rest(), false, 'it is answering'); assert.ok(started[0].alive);
+    finish('answer'); assert.strictEqual(await long, 'answer');
+    // let go, with a question arriving at that very moment: it is answered by a fresh start of the same model
+    const [went, got] = await Promise.all([M.rest(), M.use('tiny', {}, async url => url)]);
+    assert.strictEqual(went, true); assert.ok(/^http:\/\/127\.0\.0\.1:/.test(got));
+    assert.deepStrictEqual(started.map(x => x.alive), [false, true]);
+    // a question already waiting its turn: the model stays for it
+    const [got2, went2] = await Promise.all([M.use('tiny', {}, async url => url), M.rest()]);
+    assert.ok(got2); assert.strictEqual(went2, false); assert.ok(started[1].alive);
+  } finally { M.start = keepStart; T.undo(); }
+});
+
 test('an app update that wants a newer helper: the one here goes on working, the newer one is offered, and a computer can keep its own version', async () => {
   const T = tinyCatalogue(), started = [], key = M.platformKey();
   try {

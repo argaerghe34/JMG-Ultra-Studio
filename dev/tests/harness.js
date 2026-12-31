@@ -19,7 +19,9 @@ function load(extra = []) {
     global.Node = function () {};
     global.addEventListener = () => {};
     global.getComputedStyle = () => ({ getPropertyValue: () => '' });
-    for (const f of ['util', 'platform', 'store', 'host', 'jobs', 'motion', 'ui', 'app']) vm.runInThisContext(fs.readFileSync(path.join(ROOT, 'js', 'core', f + '.js'), 'utf8'), { filename: f + '.js' });
+    for (const f of ['util', 'platform', 'store', 'host', 'jobs', 'motion', 'ui', 'app', 'memory']) vm.runInThisContext(fs.readFileSync(path.join(ROOT, 'js', 'core', f + '.js'), 'utf8'), { filename: f + '.js' });
+    // tests don't depend on how much memory this computer has free; memory.test.js sets it itself
+    global.US.memory._probe = async () => ({ level: 'ok', free: 0.5 });
     loaded = new Set();
   }
   for (const f of extra) {

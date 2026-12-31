@@ -51,9 +51,9 @@
     if (!p.clips.length) throw new US.UserError('NOTHING_FOUND', { title: `There’s no footage in “${read.sequence}”.`, action: 'Choose the sequence with your edit on it (titles, graphics and adjustment layers aren’t footage).', detail: skippedText(p) });
     job.check();
     const bins = (await US.host.call('listBins')).map(b => b.path), binName = binNameFor(read.sequence, bins), binPath = `JMG Ultra Studio/${binName}`;
-    const ids = [], CH = 20;
-    for (let i = 0; i < p.clips.length; i += CH) {
-      job.check(); job.set({ who: 'premiere' }).progress(0.05 + 0.4 * i / p.clips.length, `Putting clips in the bin · ${Math.min(p.clips.length, i + CH)} of ${p.clips.length}`);
+    const ids = [], pace = US.memory.pacer(job);
+    for (let i = 0, CH; i < p.clips.length; i += CH) {
+      CH = await pace(20); job.check(); job.set({ who: 'premiere' }).progress(0.05 + 0.4 * i / p.clips.length, `Putting clips in the bin · ${Math.min(p.clips.length, i + CH)} of ${p.clips.length}`);
       const part = p.clips.slice(i, i + CH);
       ids.push(...await US.host.call('createSubclips', { binPath, items: part.map(c => ({ id: c.id, start: c.kind === 'still' ? 0 : c.start, end: c.kind === 'still' ? STILL_SECS : c.end, name: c.name })) }));
     }
@@ -64,9 +64,8 @@
       const seqNames = (await US.host.call('listSequences')).map(s => s.name);
       const seq = await US.host.call('footageEmptyCopy', { seqId: read.seqId, name: stringNameFor(read.sequence, seqNames), binPath });
       let cursor = 0, placed = 0; const notPlaced = [];
-      const PC = 8;
-      for (let i = 0; i < p.clips.length; i += PC) {
-        job.check(); job.progress(0.5 + 0.5 * i / p.clips.length, `Laying clips end to end · ${Math.min(p.clips.length, i + PC)} of ${p.clips.length}`);
+      for (let i = 0, PC; i < p.clips.length; i += PC) {
+        PC = await pace(8); job.check(); job.progress(0.5 + 0.5 * i / p.clips.length, `Laying clips end to end · ${Math.min(p.clips.length, i + PC)} of ${p.clips.length}`);
         const part = p.clips.slice(i, i + PC);
         try {
           const r = await US.host.call('placeClips', { seqId: seq.id, cursor, clips: part.map(c => Object.assign({ id: c.id, in: c.start, out: c.end }, c.kind === 'audio' ? { video: false } : {})) });

@@ -550,7 +550,7 @@
     };
     const journal = entry => journalAdd(chat, Object.assign({ step: title }, entry), hooks);
     // a step that changes something: what it made is found by comparing the project before and after
-    const withChanges = fn => withHands(async job => { const before = await snapshot(); try { return await fn(job, before); } finally { await noteChanges(chat, before, title, hooks); } });
+    const withChanges = fn => withHands(async job => { if (US.memory) await US.memory.before(job); const before = await snapshot(); try { return await fn(job, before); } finally { await noteChanges(chat, before, title, hooks); } });
     let said = '', refusal = '';
     const REFUSED = 'The editor turned this step down – it did not run. Don’t repeat it unchanged: carry on without it, ask them what they’d like instead, or finish.';
     const refusedNow = () => refusal || (said ? `The editor did not approve this step – it did not run. Instead they say: “${said}”. Go by that.` : REFUSED);

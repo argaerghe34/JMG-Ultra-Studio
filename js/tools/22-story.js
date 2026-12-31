@@ -907,17 +907,19 @@
     let cursor = 0, how = '', layers = 0, oneHalf = 0;
     const missing = new Set();
     const total = plan.clips.length;
+    const pace = US.memory.pacer(job), all = plan.clips.filter(c => c.range).map(c => c.range), keep = US.uid('build-');
     try {
       for (let i = 0; i < total;) {
         job.check();
-        // up to 6 lines at a time, all from the sequence or all from their clips
+        // up to 6 lines at a time (fewer while the computer is short of memory), all from the sequence or all from their clips
+        const most = await pace(6);
         const fromSeq = !!plan.clips[i].range;
-        let j = i; while (j < total && j - i < 6 && !!plan.clips[j].range === fromSeq) j++;
+        let j = i; while (j < total && j - i < most && !!plan.clips[j].range === fromSeq) j++;
         const chunk = plan.clips.slice(i, j);
         const g = groups[chunk[0].group];
         job.progress(i / total * 0.85, `Placing line ${i + 1} of ${total}${g && g.name ? ' · ' + g.name : ''}${fromSeq ? ' with everything in the sequence' : ''}`);
         const r = fromSeq
-          ? await US.host.call('storyPlaceFromSequence', { seqId: seq.id, srcSeqId: src.id, cursor, ranges: chunk.map(c => c.range), layersBin: `${binBase()}/Layers` })
+          ? await US.host.call('storyPlaceFromSequence', { seqId: seq.id, srcSeqId: src.id, cursor, ranges: chunk.map(c => c.range), all, keep, last: !plan.clips.slice(j).some(c => c.range), layersBin: `${binBase()}/Layers` })
           : await US.host.call('storyPlace', { seqId: seq.id, cursor, method: look.method, binPath: `${binBase()}/Story clips – ${seq.name}`, clips: chunk.map(c => ({ id: c.id, in: c.in, out: c.out, label: c.label, name: c.name })) });
         if (fromSeq) { how = r.how; layers += r.layers || 0; oneHalf += r.oneHalf || 0; (r.missing || []).forEach(n => missing.add(n)); }
         chunk.forEach((c, k) => { c.placed = r.placed[k]; });
@@ -925,6 +927,7 @@
         i = j;
       }
     } catch (e) {
+      if (all.length) US.host.call('storyPlaceFromSequence', { forget: true }).catch(() => {});   // what it kept of the sequence
       // stopped or failed while placing: an empty new sequence goes again; a part-filled one stays, known to Story
       const got = plan.clips.filter(c => c.placed);
       if (!got.length) { try { await US.host.call('deleteSequence', { seqId: seq.id }); } catch (er) { /* leave it */ } }

@@ -327,8 +327,15 @@ test('working on a sequence (Premiere): each line comes from it – the multicam
     const fromSeq = calls.filter(c => c[0] === 'storyPlaceFromSequence');
     assert.strictEqual(fromSeq.length, 1);
     assert.strictEqual(fromSeq[0][1].srcSeqId, 's1');
+    assert.ok(fromSeq[0][1].keep && fromSeq[0][1].last && fromSeq[0][1].all.length === 2, 'the sequence is read once for the build');
     // each line where it's heard on the sequence: 100 s in, less the 5 s it starts into the recording, with its handles
     { const got = fromSeq[0][1].ranges.map(x => [+x.start.toFixed(2), +x.end.toFixed(2)]), exp = heard.map(l => [+(95 + l.start - 0.5).toFixed(2), +(95 + l.end + 0.5).toFixed(2)]); assert.deepStrictEqual(got, exp, 'ranges ' + JSON.stringify(got) + ' vs ' + JSON.stringify(exp)); }
+    // short of memory: the same lines, in smaller goes (31 Dec 2026)
+    { const n = calls.length, probe = US.memory._probe; US.memory._probe = async () => ({ level: 'critical', free: 0.03 }); US.memory._reset(); US.memory._tick = 0.001;
+      try { await S.buildSequence(US.jobs.testJob(), { name: 'Selects', groups: [{ name: 'A', label: 1, lineIds: heard.map(l => l.id) }], look: Object.assign(S.lookOptions(), { handles: 0.5, strong: { first: false, highlight: false } }) }); } finally { US.memory._probe = probe; US.memory._reset(); US.memory._tick = 1; }
+      const goes = calls.splice(n).filter(c => c[0] === 'storyPlaceFromSequence').map(c => c[1]);
+      assert.deepStrictEqual(goes.map(g => [g.ranges.length, g.last]), [[1, false], [1, true]]);
+      assert.deepStrictEqual(goes.flatMap(g => g.ranges), fromSeq[0][1].ranges); assert.strictEqual(goes[0].keep, goes[1].keep); }
     // a line from an interview that isn't in the sequence: from its own clip, as before
     const own = calls.filter(c => c[0] === 'storyPlace');
     assert.deepStrictEqual(own.map(c => c[1].clips.map(x => x.id)), [['item1']], 'own: ' + JSON.stringify(calls.map(c => c[0])));

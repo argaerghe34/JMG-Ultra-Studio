@@ -374,6 +374,15 @@
     if (helper.timer && helper.timer.unref) helper.timer.unref();
   }
   /**
+   * Let the model go now if nobody is using it (the computer is short of memory: js/core/memory.js). Never while it
+   * answers, starts, or something waits for it; the next question starts it again as it was. -> true when it went
+   */
+  async function rest() {
+    const idle = () => !!helper.proc && !!helper.url && !helper.holds.size;
+    if (!idle() || inLine.waiting) return false;
+    return inLine(null, async () => { if (!idle()) return false; stop(); await allGone(); return true; });
+  }
+  /**
    * A panel that is cut off can't say goodbye (Resolve closes it that fast when it quits; so does a crash), and the
    * helper would stay, with its memory. So a tiny system command watches both, and stops the helper within a few
    * seconds of the panel going; it ends by itself when the helper does. Nothing is lost when it can't be started.
@@ -400,12 +409,12 @@
   /** One at a time, in the order they came. Stop works while waiting; the turn is then given up. */
   async function inLine(job, fn) {
     const before = line; let done; line = new Promise(r => { done = r; });
-    let t = null;
+    let t = null; inLine.waiting = (inLine.waiting || 0) + 1;   // those in the line, the one at its head too
     try {
       await (job && job.check ? Promise.race([before, new Promise((_, no) => { t = setInterval(() => { try { job.check(); } catch (e) { no(e); } }, 200); })]) : before);
       clearInterval(t);
       return await fn();
-    } finally { clearInterval(t); before.then(done); }
+    } finally { inLine.waiting--; clearInterval(t); before.then(done); }
   }
   const freePort = () => new Promise((resolve, reject) => { const s = require('net').createServer(); s.unref(); s.on('error', reject); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => resolve(p)); }); });
   function health(url) {
@@ -847,5 +856,5 @@
     return { summary: left.length ? `The models are here and in use, except ${left.join(' and ')}, which doesn’t run on this computer` : `${US.plural(S.items.length, 'model')} here and in use`, left };
   }
 
-  US.models = { theSet, useSet, downloadSet, sameId, inventory, inventoryFrom, jobs, setJob, pickers, BUILTIN, MANIFEST_URL, manifest, validManifest, list, get, totalBytes, fmtSize, dir, modelDir, fileOf, installed, remove, oldVersions, fetchFile, sha256File, download, runtime, runtimeOf, track, recommended, known, tooOld, startArgs, start, use, ask, decide, decider, stop, helper, touch, watch, checkUpdates, pendingUpdates, applyUpdates, updatesIn, autoUpdate, platformKey };
+  US.models = { theSet, useSet, downloadSet, sameId, inventory, inventoryFrom, jobs, setJob, pickers, BUILTIN, MANIFEST_URL, manifest, validManifest, list, get, totalBytes, fmtSize, dir, modelDir, fileOf, installed, remove, oldVersions, fetchFile, sha256File, download, runtime, runtimeOf, track, recommended, known, tooOld, startArgs, start, use, ask, decide, decider, stop, rest, helper, touch, watch, checkUpdates, pendingUpdates, applyUpdates, updatesIn, autoUpdate, platformKey };
 })();

@@ -5,6 +5,15 @@ run each test below, record the result here, and remove the entry once it passes
 GitHub page). The user asked for this on 23 Nov 2026. Follow the usual rules: only the test project, and only when
 Premiere/Resolve isn't in use (ask first).
 
+## Not released yet – working to the memory there is (31 Dec 2026)
+Premiere closed itself (macOS: GUARD_EXC_RECLAIM_ACCOUNTING_FAILURE, in Adobe's usage reporting) three seconds into laying Ask's lines, on a
+24 GB Mac that was short of memory. Long builds now go in smaller steps then, and Story reads a string-out once a build (`js/core/memory.js`,
+`layersOf` in `jsx/tools/story.jsx`). Unit tests pass; not yet run in an editor:
+- **Premiere, Mac:** `node dev/e2e/run.js` 66, 66b, 35, 40-assistant, 45-footagetl. Then the same lines built from a long string-out with
+  `US.memory._probe = async () => ({ level: 'critical', free: 0.03 })` and without: the two sequences must be the same.
+- **Resolve, Mac:** the same tests with `--resolve`.
+- **Windows, both editors:** `await US.memory.read(0)` gives a sensible level; a build with it forced to 'tight'.
+
 ## 1.3.56 – animations across the panel, the logo's click and extras (pull request 64)
 Tested on 23 Dec 2026 on the Mac, joined with mVFX, on the test projects; this covers 1.3.55's list too:
 - ✅ **Premiere 27.0.1:** 58-shell, 53-fit, 35, 40-assistant, 40b, 40e, 75, 22w, 20-silence, 33b, 51-quickfx, 30-safezones, 54–54d. With real

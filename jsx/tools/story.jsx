@@ -249,12 +249,7 @@
        Premiere lays both halves of a clip that has picture and sound; the half that isn't wanted is taken away again,
        and as that can cut into a layer placed before, every layer is checked afterwards and laid again if it was. */
     function trackIds(track) { var o = {}; for (var k = 0; k < track.clips.numItems; k++) o[track.clips[k].nodeId] = true; return o; }
-    function snapshot(seq) {
-        var s = { v: [], a: [] }, t;
-        for (t = 0; t < seq.videoTracks.numTracks; t++) s.v.push(trackIds(seq.videoTracks[t]));
-        for (t = 0; t < seq.audioTracks.numTracks; t++) s.a.push(trackIds(seq.audioTracks[t]));
-        return s;
-    }
+    function snapshot(tracks) { var s = []; for (var t = 0; t < tracks.numTracks; t++) s.push(trackIds(tracks[t])); return s; }
     // How close a laid clip must be to where it is wanted. Premiere puts picture on whole frames but sound to the
     // sample, so a cut between frames left picture and sound up to a frame apart: a tolerance under a frame then took
     // a wanted half away as "unwanted" (lines built with picture but no sound, or sound but no picture – fixed 23 Nov 2026).
@@ -306,8 +301,8 @@
     function placeHalf(seq, p, want) {
         var it = p.item, hadIn = 0, hadOut = 0;
         try { hadIn = it.getInPoint().seconds; hadOut = it.getOutPoint().seconds; } catch (e) { }
-        var before = snapshot(seq), track = p.video ? seq.videoTracks[p.index] : seq.audioTracks[p.index];
-        var others = p.video ? seq.audioTracks : seq.videoTracks, was = lockAll(others);
+        var track = p.video ? seq.videoTracks[p.index] : seq.audioTracks[p.index];
+        var others = p.video ? seq.audioTracks : seq.videoTracks, before = snapshot(others), was = lockAll(others);
         try {
             it.setInPoint(p.from, 4); it.setOutPoint(p.to, 4);
             track.overwriteClip(it, p.at);
@@ -315,7 +310,7 @@
             unlockAll(others, was);
             try { it.clearInPoint(); it.clearOutPoint(); if (hadIn > 0.0001) it.setInPoint(hadIn, 4); if (hadOut > hadIn + 0.05) it.setOutPoint(hadOut, 4); } catch (e) { }
         }
-        removeNew(others, p.video ? before.a : before.v, !p.video, want);
+        removeNew(others, before, !p.video, want);
     }
     /**
      * Lay a layer from a subclip with only its picture (or only its sound), so nothing else is laid with it. The
@@ -367,8 +362,43 @@
         out.multicams.sort(function (x, y) { return y.seconds - x.seconds; });
         return out;
     };
+    /**
+     * What a sequence has on its tracks around some moments: picture tracks first, then sound. Going through a long
+     * string-out makes thousands of short-lived objects in Premiere, so a build that lays its lines in several goes has
+     * it read once: the same `keep` gets the same reading again. spans: [[start, end]] in seconds, of the whole build.
+     */
+    var KEPT = null;
+    function layersOf(src, spans, keep) {
+        if (keep && KEPT && KEPT.key === keep) return KEPT.rows;
+        var rows = [], kinds = [{ tracks: src.videoTracks, video: true }, { tracks: src.audioTracks, video: false }];
+        for (var q = 0; q < kinds.length; q++) {
+            var coll = kinds[q].tracks;
+            for (var t = 0; t < coll.numTracks; t++) {
+                var clips = coll[t].clips, n = clips.numItems;
+                for (var k = 0; k < n; k++) {
+                    var c = clips[k], cs = c.start.seconds, ce = c.end.seconds, hit = false;
+                    for (var i = 0; i < spans.length && !hit; i++) hit = ce > spans[i][0] + 0.001 && cs < spans[i][1] - 0.001;
+                    if (!hit || c.disabled) continue;
+                    var pi = null; try { pi = c.projectItem; } catch (e) { }
+                    var sp = 1; try { sp = c.getSpeed() || 1; } catch (e2) { }
+                    rows.push({ item: pi, name: c.name, video: kinds[q].video, index: t, start: cs, end: ce, from: c.inPoint.seconds, speed: sp });
+                }
+            }
+        }
+        if (keep) KEPT = { key: keep, rows: rows };
+        return rows;
+    }
+    /**
+     * Lines with everything in the sequence they are heard in. a: {seqId, srcSeqId, cursor, ranges: [{start, end}], layersBin}
+     * For a build in several goes: all – every range of the build – with keep, a name for the build; last: true on its
+     * last go (or forget: true, laying nothing, when it stops early).
+     */
     fn.storyPlaceFromSequence = function (a) {
-        var seq = U.needSeq(a.seqId), src = U.needSeq(a.srcSeqId), cursor = a.cursor || 0, placed = [], missing = [], i, t, k, q;
+        if (a.forget) { KEPT = null; return { cursor: a.cursor || 0, placed: [], how: '', layers: 0, missing: [] }; }
+        try { return placeFromSequence(a); } finally { if (a.last || !a.keep) KEPT = null; }
+    };
+    function placeFromSequence(a) {
+        var seq = U.needSeq(a.seqId), src = U.needSeq(a.srcSeqId), cursor = a.cursor || 0, placed = [], missing = [], i, k;
         if (isMulticamSeq(src)) {
             for (i = 0; i < a.ranges.length; i++) {
                 var r = fn.placeClips({ seqId: a.seqId, clips: [{ id: src.projectItem.nodeId, 'in': a.ranges[i].start, out: a.ranges[i].end }], cursor: cursor });
@@ -382,25 +412,21 @@
         NEAR = Math.max(0.02, ft * 0.6);
         cursor = snapTo(cursor, ft);
         // every layer of every range: picture first, then sound (sound-only files lay nothing else)
-        var want = [], perRange = [];
+        var want = [], all = a.all || a.ranges, spans = [];
+        for (i = 0; i < all.length; i++) spans.push([snapTo(Math.max(0, all[i].start), fs), snapTo(all[i].end, fs)]);
+        var rows = layersOf(src, spans, a.keep);
         for (i = 0; i < a.ranges.length; i++) {
             var s0 = snapTo(Math.max(0, a.ranges[i].start), fs), s1 = snapTo(a.ranges[i].end, fs), mine = [];
-            if (s1 <= s0) { placed.push(null); perRange.push([]); continue; }
-            var kinds = [{ tracks: src.videoTracks, video: true }, { tracks: src.audioTracks, video: false }];
-            for (q = 0; q < kinds.length; q++) {
-                var coll = kinds[q].tracks;
-                for (t = 0; t < coll.numTracks; t++) for (k = 0; k < coll[t].clips.numItems; k++) {
-                    var c = coll[t].clips[k], cs = c.start.seconds, ce = c.end.seconds;
-                    if (ce <= s0 + 0.001 || cs >= s1 - 0.001 || c.disabled) continue;
-                    var pi = null; try { pi = c.projectItem; } catch (e) { }
-                    var sp = 1; try { sp = c.getSpeed() || 1; } catch (e) { }
-                    // a speed change (slow motion, a ramp) can't be copied as it is: the layer is listed as not copied
-                    if (!pi || Math.abs(sp - 1) > 0.001) { missing.push(c.name + (pi ? ' (speed changed)' : '')); continue; }
-                    var from = Math.max(s0, cs), to = Math.min(s1, ce);
-                    mine.push({ item: pi, name: c.name, video: kinds[q].video, index: t, speed: sp, at: cursor + (from - s0), from: c.inPoint.seconds + (from - cs) * sp, to: c.inPoint.seconds + (to - cs) * sp });
-                }
+            if (s1 <= s0) { placed.push(null); continue; }
+            for (k = 0; k < rows.length; k++) {
+                var c = rows[k], sp = c.speed;
+                if (c.end <= s0 + 0.001 || c.start >= s1 - 0.001) continue;
+                // a speed change (slow motion, a ramp) can't be copied as it is: the layer is listed as not copied
+                if (!c.item || Math.abs(sp - 1) > 0.001) { missing.push(c.name + (c.item ? ' (speed changed)' : '')); continue; }
+                var from = Math.max(s0, c.start), to = Math.min(s1, c.end);
+                mine.push({ item: c.item, name: c.name, video: c.video, index: c.index, speed: sp, at: cursor + (from - s0), from: c.from + (from - c.start) * sp, to: c.from + (to - c.start) * sp });
             }
-            want = want.concat(mine); perRange.push(mine);
+            want = want.concat(mine);
             placed.push(mine.length ? { start: cursor, end: cursor + (s1 - s0) } : null);
             cursor += s1 - s0;
         }
@@ -412,7 +438,7 @@
         for (i = 0; i < want.length; i++) if (!isThere(seq, want[i]) && placeOneHalf(seq, want[i], a.layersBin || 'JMG Ultra Studio/Story/Layers')) oneHalf++;
         for (i = 0; i < want.length; i++) if (!isThere(seq, want[i])) missing.push(want[i].name);
         return { cursor: cursor, placed: placed, how: 'tracks', layers: want.length, missing: missing, oneHalf: oneHalf };
-    };
+    }
 
     /* ---------- theme names above the clips (adjustment layer, or invisible label clips) ---------- */
     var LABEL_CLIP_NAME = 'Ultra Studio theme label';

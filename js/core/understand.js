@@ -707,6 +707,7 @@
   const load = { lag: 0, cpu: 0, last: null, battery: null, timer: null };
   function cpuNow() { let idle = 0, total = 0; for (const c of os.cpus()) { for (const k in c.times) total += c.times[k]; idle += c.times.idle; } return { idle, total }; }
   function sampleLoad() {
+    if (US.memory) US.memory.read(15000);
     const now = cpuNow();
     if (load.last) { const dt = now.total - load.last.total; if (dt > 0) load.cpu = load.cpu * 0.5 + (1 - (now.idle - load.last.idle) / dt) * 0.5; }
     load.last = now;
@@ -716,7 +717,8 @@
   /**
    * May background work run now? -> {ok, why}. Busy means: a job is running (an export, an analysis, Media Encoder),
    * the processor is loaded (playback, a render), the panel is slow to respond, or the battery is low and unplugged.
-   * `m` (tests): {job, cpu, lag, load1, cores, battery}
+   * It also waits while the computer is short of memory: a model would take up to a few GB more, in the background.
+   * `m` (tests): {job, cpu, lag, load1, cores, battery, memory}
    */
   function calm(m = {}) {
     const job = 'job' in m ? m.job : US.jobs.current, cpu = 'cpu' in m ? m.cpu : load.cpu, lag = 'lag' in m ? m.lag : load.lag;
@@ -724,6 +726,7 @@
     if (job) return { ok: false, why: `“${job.title || 'a job'}” is running` };
     if (cpu > 0.6) return { ok: false, why: `the computer is busy (processor at ${Math.round(cpu * 100)}%)` };
     if (l1 / cores > 0.9) return { ok: false, why: 'the computer is busy' };
+    if (('memory' in m ? m.memory : US.memory ? US.memory.now().level : 'ok') !== 'ok') return { ok: false, why: 'the computer is short of memory' };
     if (lag > 120) return { ok: false, why: 'the editor is busy (the panel is slow to respond)' };
     if (bat && !bat.charging && bat.level < 0.3) return { ok: false, why: `the battery is at ${Math.round(bat.level * 100)}% and not charging` };
     return { ok: true, why: '' };

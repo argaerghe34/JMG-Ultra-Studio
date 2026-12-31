@@ -114,6 +114,23 @@ test('every track of the sequence comes with each line: the camera with its own 
   assert.ok(P.camA.inPt === 0 && P.camA.outPt === 600 && P.room.inPt === 0, 'the clips’ own In/Out points are put back');
 });
 
+test('a build in several goes: the same as in one, with the sequence read once; nothing is kept after the last go, or when it stops', () => {
+  const all = [{ start: 10, end: 20 }, { start: 50, end: 55 }, { start: 95, end: 110 }], base = { seqId: 'out', srcSeqId: 'src' };
+  const one = makePremiere(); one.call('storyPlaceFromSequence', Object.assign({ cursor: 0, ranges: all }, base));
+  const P = makePremiere(), tracks = P.src._v.concat(P.src._a); let reads = 0;
+  for (const t of tracks) t._clips.splice(0, t._clips.length, ...t._clips.map(c => Object.create(c, { start: { get: () => { reads++; return c.start; } } })));
+  const clips = tracks.reduce((n, t) => n + t._clips.length, 0);
+  let cursor = 0; const missing = [];
+  const go = (i, more) => { const r = P.call('storyPlaceFromSequence', Object.assign({ cursor, ranges: [all[i]], all, keep: 'b1' }, more, base)); cursor = r.cursor; missing.push(...r.missing); };
+  go(0); go(1); go(2, { last: true });
+  assert.strictEqual(reads, clips, 'each clip read once, not once a go');
+  assert.deepStrictEqual(missing, []);
+  assert.deepStrictEqual(P.out._v.concat(P.out._a).map(lay), one.out._v.concat(one.out._a).map(lay), 'the same sequence');
+  go(0, { keep: 'b1' }); assert.strictEqual(reads, clips * 2, 'the last go let it go');
+  assert.deepStrictEqual(P.call('storyPlaceFromSequence', { forget: true }).placed, []);
+  go(1, { keep: 'b1' }); assert.strictEqual(reads, clips * 3, 'forgotten when a build stops');
+});
+
 test('the multicam’s own sequence: each line is the multicam clip itself, cut to the line (its sound with it)', () => {
   const P = makePremiere({ multicam: true });
   const r = P.call('storyPlaceFromSequence', { seqId: 'out', srcSeqId: 'src', cursor: 4, ranges: [{ start: 10, end: 20 }, { start: 50, end: 55 }] });

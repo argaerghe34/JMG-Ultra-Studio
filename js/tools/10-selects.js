@@ -293,10 +293,11 @@
 
     /** subclips for a list into a bin; returns Map key -> subclip id */
     async function subclipsFor(list, binPath, label, what) {
-      const ids = new Map();
-      for (let i = 0; i < list.length; i += 20) {
+      const ids = new Map(), pace = US.memory.pacer(job);
+      for (let i = 0, n; i < list.length; i += n) {
         job.check();
-        const chunk = list.slice(i, i + 20);
+        n = await pace(20);
+        const chunk = list.slice(i, i + n);
         job.set({ who: 'premiere' }).progress(i / list.length, `${what}: subclips ${i + 1}–${i + chunk.length} of ${list.length}`);
         const got = await US.host.call('createSubclips', { binPath, items: chunk.map(s => ({ id: s.clipId, start: s.start, end: s.end, label: labelFor(s, typeof label === 'function' ? label(s) : label), name: nameFor(s, rankOf.get(s.key)) })) });
         chunk.forEach((s, k) => ids.set(s.key, got[k]));
@@ -306,10 +307,11 @@
     /** A sequence of selects: each one laid straight from its clip (in to out, in its grade's colour) – or, when subclips were made, the subclip whole. */
     async function buildSequence(name, list, ids, binPath) {
       const seq = await US.host.call('newSequence', { name, binPath, likeId: list[0].clipId });
-      let cursor = 0; const marks = [];
-      for (let i = 0; i < list.length; i += 10) {
+      let cursor = 0; const marks = [], pace = US.memory.pacer(job);
+      for (let i = 0, n; i < list.length; i += n) {
         job.check();
-        const chunk = list.slice(i, i + 10);
+        n = await pace(10);
+        const chunk = list.slice(i, i + n);
         job.set({ who: 'premiere' }).progress(i / list.length, `${name}: placing ${i + 1}–${i + chunk.length} of ${list.length}`);
         const r = ids && chunk.every(s => ids.get(s.key)) ? await US.host.call('selectsPlaceWhole', { seqId: seq.id, ids: chunk.map(s => ids.get(s.key)), cursor })
           : await US.host.call('storyPlace', { seqId: seq.id, cursor, method: 'relabel', clips: chunk.map(s => ({ id: s.clipId, in: s.start, out: s.end, label: labelFor(s, TIER[tierOf(s)].label), name: nameFor(s, rankOf.get(s.key)) })) });

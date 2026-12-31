@@ -545,8 +545,10 @@ module.exports = (R, fns) => {
      * Lines with everything in the timeline they're heard in (as Premiere): every clip on its switched-on tracks between
      * each range's start and end, laid on the same tracks one after another from a.cursor – a multicam clip comes as the
      * multicam clip. a: {seqId, srcSeqId, cursor, ranges:[{start, end}]} -> {cursor, placed, how:'tracks', layers, missing}
+     * (all, keep and last – one reading for a build in several goes – are for Premiere: nothing is kept here.)
      */
     storyPlaceFromSequence(a) {
+      if (a.forget) return { cursor: a.cursor || 0, placed: [], how: '', layers: 0, missing: [] };
       const tl = R.needSeq(a.seqId), src = R.needSeq(a.srcSeqId);
       // on whole frames (as in Premiere): each line starts where the last one ended, with no frame over or missing
       const sf = R.fps(src) || 25, tf = R.fps(tl) || 25, snap = (x, f) => Math.round(x * f) / f;
